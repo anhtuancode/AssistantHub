@@ -92,7 +92,8 @@ export function switchTab(tabId, params = null) {
   } else if (tabId === 'tab-zalo') {
     initZaloTab(
       params && params.courseCode ? params.courseCode : null,
-      params && params.sessionNumber ? params.sessionNumber : null
+      params && params.sessionNumber ? params.sessionNumber : null,
+      params && params.classCode ? params.classCode : null
     );
   } else if (tabId === 'tab-teacher-point') {
     initTeacherPointTab();

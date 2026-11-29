@@ -30,7 +30,9 @@
         "Thiết kế lớp dựa trên mô tả thuộc tính của đối tượng."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 3,
+      "studentBookPageTo": 6
     },
     "3": {
       "sessionNumber": 3,
@@ -43,7 +45,9 @@
         "Vận dụng phương thức và kế thừa vào bài toán lập trình hướng đối tượng."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 3,
+      "studentBookPageTo": 6
     },
     "4": {
       "sessionNumber": 4,
@@ -56,7 +60,8 @@
         "Thực hành cài đặt và làm quen công cụ Qt Designer để thiết kế giao diện người dùng."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 7
     },
     "5": {
       "sessionNumber": 5,
@@ -82,7 +87,8 @@
         "Thực hành xây dựng giao diện sản phẩm số với trang đăng nhập và đăng ký."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 7
     },
     "7": {
       "sessionNumber": 7,
@@ -95,7 +101,8 @@
         "Thực hành xây dựng hoàn chỉnh giao diện trang chủ và trang thông tin."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 7
     },
     "8": {
       "sessionNumber": 8,
@@ -107,7 +114,8 @@
         "Thực hành thiết kế giao diện áp dụng bố cục hợp lý, cân đối trên Qt Designer và PyQt."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 7
     },
     "9": {
       "sessionNumber": 9,

@@ -100,22 +100,31 @@ export function buildStylePrompt(styleConfig) {
   const commonConstraints = [
     'TUYỆT ĐỐI KHÔNG tự bịa hoặc chèn họ tên riêng của học viên vào nội dung nhận xét.',
     'TUYỆT ĐỐI KHÔNG dùng ký tự Markdown (không dùng **, ##, *, `).',
-    'Chỉ dùng đại từ xưng hô là "con" (viết hoa "Con" ở đầu câu), văn phong tiếng Việt sạch đẹp để hiển thị trực tiếp trên MindX LMS.'
+    'Chỉ dùng đại từ xưng hô là "con" (viết hoa "Con" ở đầu câu), văn phong tiếng Việt sư phạm, chân thành, sạch đẹp để hiển thị trực tiếp trên MindX LMS.',
+    'BẮT BUỘC nhắc đích danh tên chủ đề/mô hình, tên linh kiện cụ thể (VD: động cơ, cảm biến mắt, Led-Bumper...) hoặc tên khối lệnh/kiến thức lập trình cụ thể của buổi học vào nhận xét; TUYỆT ĐỐI TRÁNH câu chung chung, sáo rỗng kiểu "phối hợp các linh kiện để giải quyết đề bài" hay "nắm bắt các bước ôn tập kiến thức".'
   ].join('\n- ');
+
+  const fewShotExample = `Ví dụ văn phong & độ chi tiết chuẩn (áp dụng linh hoạt theo chủ đề, linh kiện/khối lệnh thực tế của buổi học và ghi chú từng học viên):
+- Thái độ học tập: Trong buổi học [Tên chủ đề], con có thái độ hợp tác tốt, biết lắng nghe hướng dẫn và chủ động phối hợp với các bạn trong quá trình thực hiện thử thách.
+- Kỹ năng lắp ráp / Thực hành: Con đã nắm được cách kết nối các bộ phận cơ bản, biết sử dụng động cơ và bố trí các linh kiện như cảm biến mắt, Led-Bumper theo đúng yêu cầu mô hình. Tuy nhiên, khi lắp các cụm chi tiết phức tạp, con vẫn cần thêm thời gian để xác định vị trí lắp ráp hợp lý.
+- Kỹ năng lập trình / Tư duy logic: Con hiểu được các chức năng điều khiển cơ bản và có thể hoàn thành chương trình khi có gợi ý từ giáo viên.
+- Điều cần cải thiện: Con cần chủ động ôn lại cách sử dụng các khối lệnh, đặc biệt là cách kết hợp động cơ và cảm biến để robot vận hành chính xác theo mục tiêu đề bài.`;
 
   if (cfg.mode === 'custom') {
     const criteriaList = parseCustomCriteria(cfg.customCriteria);
     if (criteriaList.length > 0) {
       const numbered = criteriaList.map((c, idx) => `${idx + 1}. ${c}`).join('\n');
       const formatInstruction = cfg.outputFormat === 'bullets'
-        ? `Định dạng đầu ra BẮT BUỘC: Tách rõ từng dòng theo đúng tên tiêu chí (VD:\n${criteriaList.map(c => `- ${c}: [nội dung nhận xét]`).join('\n')}\n).`
-        : 'Định dạng đầu ra BẮT BUỘC: Lồng ghép mượt mà tất cả các tiêu chí trên theo đúng thứ tự thành 1 đoạn văn liền mạch, tự nhiên.';
+        ? `Định dạng đầu ra BẮT BUỘC: Tách rõ từng dòng theo đúng tên tiêu chí (VD:\n${criteriaList.map(c => `- ${c}: [2-3 câu ngắn cụ thể bám sát bài học]`).join('\n')}\n). Mỗi gạch đầu dòng viết rõ ràng 2–3 câu ngắn: nêu rõ phần con làm tốt trong bài, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể.`
+        : 'Định dạng đầu ra BẮT BUỘC: Lồng ghép mượt mà tất cả các tiêu chí trên theo đúng thứ tự thành 1 đoạn văn liền mạch, tự nhiên, bám sát tên chủ đề và linh kiện/khối lệnh của buổi học.';
 
       return `CHẾ ĐỘ TÙY CHỈNH TIÊU CHÍ (CUSTOM CRITERIA):
-Bắt buộc nhận xét đầy đủ 100% ${criteriaList.length} tiêu chí sau theo ĐÚNG THỨ TỰ, kết hợp dữ liệu từ Summary buổi học, xếp loại (Giỏi/Khá/...) và ghi chú riêng của học viên:
+Bắt buộc nhận xét đầy đủ 100% ${criteriaList.length} tiêu chí sau theo ĐÚNG THỨ TỰ, kết hợp dữ liệu từ Summary buổi học, linh kiện/khối lệnh, xếp loại (Giỏi/Khá/...) và ghi chú riêng của học viên:
 ${numbered}
 
 ${formatInstruction}
+
+${fewShotExample}
 
 Ràng buộc chung:
 - ${commonConstraints}`;
@@ -126,10 +135,11 @@ Ràng buộc chung:
   }
 
   const preset = COMMENT_PRESETS.find(p => p.id === cfg.presetId) || COMMENT_PRESETS[0];
+  const includeExample = preset.id !== 'concise';
   return `PHONG CÁCH HÀNH VĂN (${preset.name}):
 ${preset.instruction}
 
-Ràng buộc chung:
+${includeExample ? `${fewShotExample}\n\n` : ''}Ràng buộc chung:
 - ${commonConstraints}`;
 }
 

@@ -19,8 +19,8 @@
       "slideUrl": "",
       "reviewDocUrl": "",
       "studentBookPages": "4-5",
-      "studentBookPageFrom": "4",
-      "studentBookPageTo": "5"
+      "studentBookPageFrom": 3,
+      "studentBookPageTo": 8
     },
     "2": {
       "sessionNumber": 2,
@@ -33,7 +33,9 @@
         "Thiết kế được chương trình nhận dữ liệu nhập từ người dùng và xử lý ép kiểu."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 9,
+      "studentBookPageTo": 14
     },
     "3": {
       "sessionNumber": 3,
@@ -46,7 +48,9 @@
         "Áp dụng được toán tử và biểu thức logic vào viết chương trình Python."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 9,
+      "studentBookPageTo": 14
     },
     "4": {
       "sessionNumber": 4,
@@ -59,7 +63,9 @@
         "Thiết kế được sơ đồ khối từ thuật toán để viết chương trình giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 15,
+      "studentBookPageTo": 18
     },
     "5": {
       "sessionNumber": 5,
@@ -85,7 +91,9 @@
         "Thiết kế được thuật toán sử dụng vòng lặp hữu hạn để giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 19,
+      "studentBookPageTo": 22
     },
     "7": {
       "sessionNumber": 7,
@@ -98,7 +106,9 @@
         "Thiết kế được thuật toán và viết chương trình sử dụng vòng lặp while để giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 19,
+      "studentBookPageTo": 22
     },
     "8": {
       "sessionNumber": 8,
@@ -137,7 +147,9 @@
         "Thiết kế được thuật toán sử dụng danh sách để giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 23,
+      "studentBookPageTo": 26
     },
     "11": {
       "sessionNumber": 11,
@@ -152,8 +164,8 @@
       "slideUrl": "",
       "reviewDocUrl": "",
       "studentBookPages": "42-48",
-      "studentBookPageFrom": "42",
-      "studentBookPageTo": "48"
+      "studentBookPageFrom": 27,
+      "studentBookPageTo": 31
     },
     "12": {
       "sessionNumber": 12,
@@ -166,7 +178,8 @@
         "Thiết kế được chương trình có sử dụng hàm để chia nhỏ và giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 32
     },
     "13": {
       "sessionNumber": 13,
@@ -179,7 +192,8 @@
         "Thực hành tạo, gọi hàm có giá trị trả về để giải quyết bài toán lập trình."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 32
     },
     "14": {
       "sessionNumber": 14,

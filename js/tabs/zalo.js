@@ -8,6 +8,179 @@ import { toast } from '../services/toast.js';
 
 let allCurriculaData = null;
 let saveHwTimer = null;
+let aiClassCommentLines = []; // Mảng 2 dòng khi tạo bằng AI
+
+function getSelectedClassChips() {
+  const praise = [];
+  const discipline = [];
+  const progress = [];
+  document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn.active').forEach(btn => {
+    if (btn.style.display === 'none') return;
+    const val = btn.getAttribute('data-chip') || btn.textContent.trim();
+    const type = btn.getAttribute('data-chip-type');
+    if (type === 'praise') praise.push(val);
+    else if (type === 'discipline') discipline.push(val);
+    else progress.push(val);
+  });
+  return { praise, discipline, progress };
+}
+
+function resetClassCommentInputs() {
+  aiClassCommentLines = [];
+  document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn.active').forEach(btn => {
+    btn.classList.remove('active');
+  });
+  const noteInp = document.getElementById('input-zalo-class-note');
+  if (noteInp) noteInp.value = '';
+}
+
+function updateClassChipsVisibility(isCoding) {
+  document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn[data-group]').forEach(btn => {
+    const grp = btn.getAttribute('data-group');
+    const shouldShow = isCoding ? grp === 'C4K' : grp === 'ROB';
+    btn.style.display = shouldShow ? 'inline-flex' : 'none';
+    if (!shouldShow) btn.classList.remove('active');
+  });
+}
+
+function joinVietnameseList(items) {
+  const list = (items || []).map(x => String(x || '').trim()).filter(Boolean);
+  if (list.length === 0) return '';
+  if (list.length === 1) return list[0];
+  if (list.length === 2) return `${list[0]} và ${list[1]}`;
+  return `${list.slice(0, -1).join(', ')} và ${list[list.length - 1]}`;
+}
+
+function pickClassCommentVariant(pool, classCode = '', sessionNum = 1) {
+  if (!Array.isArray(pool) || pool.length === 0) return '';
+  let hash = Number(sessionNum) || 1;
+  const code = String(classCode || '');
+  for (let i = 0; i < code.length; i++) {
+    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  }
+  return pool[hash % pool.length];
+}
+
+const PARENT_NOTE_DISCIPLINE_ONLY = [
+  'Rất mong quý phụ huynh đồng hành nhắc nhở các con hạn chế nói chuyện riêng, chú ý lắng nghe hướng dẫn để tiếp thu bài tốt hơn ở buổi học tiếp theo ạ.',
+  'Để đảm bảo chất lượng buổi học cho cả lớp, nhờ quý phụ huynh trao đổi và nhắc nhở các con nghiêm túc, giữ kỷ luật và tập trung hơn trong giờ học tới ạ.',
+  'Nhờ quý phụ huynh nhắc nhở các con rèn thêm tính tự giác, lắng nghe hướng dẫn của giáo viên và tập trung hơn khi thực hành bài tập trên lớp ạ.'
+];
+
+const PARENT_NOTE_DISCIPLINE_AND_PROGRESS = [
+  'Nhờ quý phụ huynh nhắc nhở các con giữ trật tự, tập trung nghe giảng và ôn lại bài cũ để buổi học tới đạt kết quả tốt hơn ạ.',
+  'Nhờ quý phụ huynh phối hợp nhắc nhở các con giữ trật tự, tập trung trong giờ học và dành thời gian ôn lại kiến thức cũ để theo kịp tiến độ lớp ở buổi tới ạ.',
+  'Các con trong lớp đều rất năng động, tuy nhiên nhờ quý phụ huynh nhắc nhở thêm để các con giữ sự tập trung tốt hơn và chủ động ôn bài trước buổi học tới ạ.'
+];
+
+const PARENT_NOTE_PROGRESS_ONLY = [
+  'Kiến thức các buổi tới sẽ nâng cao dần, rất mong quý phụ huynh nhắc nhở các con ôn tập lại bài cũ để không bị chậm nhịp so với lớp ạ.',
+  'Nhờ quý phụ huynh động viên các con dành thêm thời gian xem lại kiến thức hôm nay và hoàn thành bài tập để buổi tới thực hành tự tin hơn ạ.'
+];
+
+function buildActiveClassCommentLines(classCode = '', sessionNum = 1) {
+  if (Array.isArray(aiClassCommentLines) && aiClassCommentLines.length > 0) {
+    return aiClassCommentLines;
+  }
+  const { praise, discipline, progress } = getSelectedClassChips();
+  const noteInp = document.getElementById('input-zalo-class-note');
+  const customNote = noteInp ? noteInp.value.trim() : '';
+
+  if (praise.length === 0 && discipline.length === 0 && progress.length === 0 && !customNote) {
+    return [];
+  }
+
+  const praisePhrase = joinVietnameseList(praise.map(x => x.toLowerCase()));
+  const disciplinePhrase = joinVietnameseList(discipline.map(x => x.toLowerCase()));
+
+  let attitudeText = '';
+  if (discipline.length > 0 && praise.length > 0) {
+    const templates = [
+      `Lớp ghi nhận điểm tích cực là ${praisePhrase}; tuy nhiên một số thời điểm vẫn còn tình trạng ${disciplinePhrase}, cần điều chỉnh để giữ nhịp học chung.`,
+      `Các con có ưu điểm là ${praisePhrase}, song trong giờ vẫn có lúc ${disciplinePhrase} làm giảm sự tập trung của cả lớp.`
+    ];
+    attitudeText = pickClassCommentVariant(templates, classCode, sessionNum);
+  } else if (discipline.length > 0) {
+    const templates = [
+      `Trong buổi học hôm nay, lớp còn tình trạng ${disciplinePhrase}, phần nào ảnh hưởng đến sự tập trung và tiến độ chung của cả lớp.`,
+      `Không khí lớp hôm nay khá sôi nổi nhưng một số thời điểm các con còn ${disciplinePhrase}, cần nghiêm túc hơn khi nghe giảng.`
+    ];
+    attitudeText = pickClassCommentVariant(templates, classCode, sessionNum);
+  } else if (praise.length > 0) {
+    const templates = [
+      `Cả lớp duy trì tinh thần học tập rất tích cực, ${praisePhrase}.`,
+      `Trong suốt buổi học hôm nay, các con giữ thái độ nghiêm túc và ${praisePhrase}.`,
+      `Không khí lớp học diễn ra hào hứng, các con ${praisePhrase}.`
+    ];
+    attitudeText = pickClassCommentVariant(templates, classCode, sessionNum);
+  } else {
+    attitudeText = 'Lớp giữ thái độ học tập ổn định và hợp tác trong suốt buổi học.';
+  }
+
+  const progressLower = joinVietnameseList(progress.map(x => x.toLowerCase()));
+  let progressText = '';
+  if (progress.length > 0 && customNote) {
+    progressText = `Về phần chuyên môn, ${progressLower}; ngoài ra ${customNote}.`;
+  } else if (progress.length > 0) {
+    const templates = [
+      `Về tiến độ và mức độ tiếp thu bài học, ghi nhận ${progressLower}.`,
+      `Trong phần thực hành nội dung hôm nay, ${progressLower}.`
+    ];
+    progressText = pickClassCommentVariant(templates, classCode, sessionNum);
+  } else if (customNote) {
+    progressText = `${customNote.charAt(0).toUpperCase()}${customNote.slice(1)}.`;
+  } else if (discipline.length > 0) {
+    progressText = 'Các bạn vẫn theo kịp nội dung chính của buổi học nhưng sẽ hoàn thành bài nhanh và chắc chắn hơn nếu giữ tập trung xuyên suốt.';
+  } else {
+    progressText = 'Các bạn tiếp thu bài tốt và hoàn thành trọn vẹn yêu cầu thực hành của buổi học.';
+  }
+
+  const lines = [
+    `- Thái độ & Nề nếp: ${attitudeText}`,
+    `- Tiến độ & Tiếp thu: ${progressText}`
+  ];
+
+  const needsReview = progress.some(c => /ôn lại|khá khó|chậm/i.test(c));
+  if (discipline.length > 0 && needsReview) {
+    lines.push(`- Lưu ý phụ huynh: ${pickClassCommentVariant(PARENT_NOTE_DISCIPLINE_AND_PROGRESS, classCode, sessionNum)}`);
+  } else if (discipline.length > 0) {
+    lines.push(`- Lưu ý phụ huynh: ${pickClassCommentVariant(PARENT_NOTE_DISCIPLINE_ONLY, classCode, sessionNum)}`);
+  } else if (needsReview) {
+    lines.push(`- Lưu ý phụ huynh: ${pickClassCommentVariant(PARENT_NOTE_PROGRESS_ONLY, classCode, sessionNum)}`);
+  }
+
+  return lines;
+}
+
+function getAnonymousStudentTendency(classCode, sessionNum) {
+  try {
+    if (typeof localStorage === 'undefined' || !classCode || !sessionNum) return '';
+    const key = `mindx_session_draft_${classCode}_${sessionNum}`;
+    const raw = localStorage.getItem(key);
+    if (!raw) return '';
+    const draft = JSON.parse(raw);
+    if (!draft || !Array.isArray(draft.students) || draft.students.length === 0) return '';
+
+    const present = draft.students.filter(s => (s.attendance || '').toUpperCase() !== 'ABSENT');
+    if (present.length === 0) return '';
+
+    const ratingCounts = {};
+    const notes = [];
+    present.forEach(s => {
+      const r = s.rating || 'Khá';
+      ratingCounts[r] = (ratingCounts[r] || 0) + 1;
+      if (s.note && String(s.note).trim()) {
+        notes.push(String(s.note).trim());
+      }
+    });
+
+    const summaryStr = Object.entries(ratingCounts).map(([r, c]) => `${c} ${r}`).join(', ');
+    const noteStr = notes.slice(0, 6).join('; ');
+    return `Tổng ${present.length} bạn có mặt (${summaryStr})${noteStr ? `. Ghi chú chung (ẩn danh): ${noteStr}` : ''}`;
+  } catch (_) {
+    return '';
+  }
+}
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -33,47 +206,83 @@ function getTeacherNameFromConfig() {
   return '';
 }
 
-export async function initZaloTab(defaultCourse = null, defaultSession = null) {
+export async function initZaloTab(defaultCourse = null, defaultSession = null, defaultClassCode = null) {
   allCurriculaData = await curriculumService.getAllCourses();
+
+  // Đọc ngữ cảnh lớp & buổi học đang mở ở tab Học viên / Duyệt & Lưu
+  let workspaceClassCode = '';
+  let workspaceSessionNum = null;
+  try {
+    const lastRaw = localStorage.getItem('mindx_last_active_workspace');
+    if (lastRaw) {
+      const parsed = JSON.parse(lastRaw);
+      if (parsed && parsed.cls) {
+        workspaceClassCode = (parsed.cls.classCode || parsed.cls.code || '').trim();
+      }
+      if (parsed && parsed.session && parsed.session.sessionNumber) {
+        workspaceSessionNum = parsed.session.sessionNumber;
+      }
+    }
+  } catch (_) {}
+
+  const activeWindowClass = (typeof window !== 'undefined' && window.__mindxActiveClassCode)
+    ? String(window.__mindxActiveClassCode).trim()
+    : '';
+
+  const resolvedClassCode = (defaultClassCode && String(defaultClassCode).trim())
+    || activeWindowClass
+    || workspaceClassCode
+    || localStorage.getItem('mindx_zalo_class_code')
+    || 'PVT-ROB-ARMA26';
+
+  const resolvedSession = defaultSession || workspaceSessionNum || null;
+  const resolvedCourse = defaultCourse
+    || (resolvedClassCode ? curriculumService.extractCourseCode(resolvedClassCode) : null);
 
   // Khôi phục tên GV & mã lớp đã lưu trong localStorage (ưu tiên tên GV từ tab Cấu hình)
   const teacherInp = document.getElementById('input-zalo-teacher-name');
   if (teacherInp) {
     const savedTeacher = localStorage.getItem('mindx_teacher_name') || getTeacherNameFromConfig() || 'Giáo viên';
     teacherInp.value = savedTeacher;
-    teacherInp.addEventListener('input', () => {
-      localStorage.setItem('mindx_teacher_name', teacherInp.value.trim());
-      renderZaloReportPreview();
-    });
+    if (!teacherInp.dataset.bound) {
+      teacherInp.dataset.bound = '1';
+      teacherInp.addEventListener('input', () => {
+        localStorage.setItem('mindx_teacher_name', teacherInp.value.trim());
+        renderZaloReportPreview();
+      });
+    }
   }
 
   const classCodeInp = document.getElementById('input-zalo-class-code');
   if (classCodeInp) {
-    const savedClass = localStorage.getItem('mindx_zalo_class_code') || 'PVT-ROB-ARMA26';
-    classCodeInp.value = savedClass;
-    classCodeInp.addEventListener('input', () => {
-      const val = classCodeInp.value.trim();
-      localStorage.setItem('mindx_zalo_class_code', val);
-      const detected = curriculumService.extractCourseCode(val);
-      const courseSelEl = document.getElementById('select-zalo-course');
-      if (detected && allCurriculaData && allCurriculaData.courses && allCurriculaData.courses[detected] && courseSelEl && courseSelEl.value !== detected) {
-        courseSelEl.value = detected;
-        populateZaloSessionDropdown();
-      }
-      renderZaloReportPreview();
-    });
+    classCodeInp.value = resolvedClassCode;
+    if (!classCodeInp.dataset.bound) {
+      classCodeInp.dataset.bound = '1';
+      classCodeInp.addEventListener('input', () => {
+        const val = classCodeInp.value.trim();
+        localStorage.setItem('mindx_zalo_class_code', val);
+        const detected = curriculumService.extractCourseCode(val);
+        const courseSelEl = document.getElementById('select-zalo-course');
+        if (detected && allCurriculaData && allCurriculaData.courses && allCurriculaData.courses[detected] && courseSelEl && courseSelEl.value !== detected) {
+          courseSelEl.value = detected;
+          populateZaloSessionDropdown();
+        }
+        renderZaloReportPreview();
+      });
+    }
   }
 
   // Khởi tạo dropdown khóa học
-  populateZaloCourseDropdown(defaultCourse);
+  populateZaloCourseDropdown(resolvedCourse);
 
   // Khởi tạo dropdown buổi học
-  populateZaloSessionDropdown(defaultSession);
+  populateZaloSessionDropdown(resolvedSession);
 
   // Lắng nghe sự kiện thay đổi
   const courseSel = document.getElementById('select-zalo-course');
   if (courseSel) {
     courseSel.onchange = () => {
+      resetClassCommentInputs();
       populateZaloSessionDropdown();
       renderZaloReportPreview();
     };
@@ -82,9 +291,12 @@ export async function initZaloTab(defaultCourse = null, defaultSession = null) {
   const sessionSel = document.getElementById('select-zalo-session');
   if (sessionSel) {
     sessionSel.onchange = () => {
+      resetClassCommentInputs();
       renderZaloReportPreview();
     };
   }
+
+  resetClassCommentInputs();
 
   // Sự kiện nút Báo bài & BTVN
   setupZaloActionButtons();
@@ -96,7 +308,99 @@ export async function initZaloTab(defaultCourse = null, defaultSession = null) {
 function setupZaloActionButtons() {
   const refreshBtn = document.getElementById('btn-refresh-zalo');
   if (refreshBtn) {
-    refreshBtn.onclick = () => renderZaloReportPreview();
+    refreshBtn.onclick = () => {
+      resetClassCommentInputs();
+      renderZaloReportPreview();
+    };
+  }
+
+  // Quick Chips & Note cho Nhận xét chung của lớp
+  document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn').forEach(btn => {
+    btn.onclick = () => {
+      btn.classList.toggle('active');
+      aiClassCommentLines = [];
+      renderZaloReportPreview();
+    };
+  });
+
+  const classNoteInp = document.getElementById('input-zalo-class-note');
+  if (classNoteInp && !classNoteInp.dataset.bound) {
+    classNoteInp.dataset.bound = '1';
+    classNoteInp.addEventListener('input', () => {
+      aiClassCommentLines = [];
+      renderZaloReportPreview();
+    });
+  }
+
+  const aiClassBtn = document.getElementById('btn-zalo-ai-class-comment');
+  if (aiClassBtn) {
+    aiClassBtn.onclick = async () => {
+      const courseSel = document.getElementById('select-zalo-course');
+      const sessionSel = document.getElementById('select-zalo-session');
+      const classCodeInp = document.getElementById('input-zalo-class-code');
+      const courseCode = courseSel ? (courseSel.value || 'ARMA') : 'ARMA';
+      const sessionNum = sessionSel ? (parseInt(sessionSel.value, 10) || 1) : 1;
+      const classCode = classCodeInp ? (classCodeInp.value.trim() || courseCode) : courseCode;
+
+      const course = allCurriculaData && allCurriculaData.courses ? allCurriculaData.courses[courseCode] : null;
+      const sessionData = (course && course.sessions)
+        ? course.sessions.find(s => s.sessionNumber === sessionNum)
+        : null;
+      const isCoding = isCodingCourse(courseCode, course);
+
+      const origHtml = aiClassBtn.innerHTML;
+      aiClassBtn.disabled = true;
+      aiClassBtn.innerHTML = '<span>⏳ Đang tạo nhận xét lớp...</span>';
+
+      try {
+        const [{ geminiClient }, { getGeminiConfig }] = await Promise.all([
+          import('../services/geminiClient.js'),
+          import('./config.js')
+        ]);
+
+        const { apiKey, model, provider } = await getGeminiConfig();
+        if (!apiKey) {
+          toast.warning('Vui lòng nhập API Key AI ở tab Cấu hình trước.');
+          return;
+        }
+
+        const { praise, discipline, progress } = getSelectedClassChips();
+        const customNote = classNoteInp ? classNoteInp.value.trim() : '';
+        const studentTendency = getAnonymousStudentTendency(classCode, sessionNum);
+
+        const resultText = await geminiClient.generateClassSummaryComment({
+          courseCode,
+          isRobotics: !isCoding,
+          lessonTitle: sessionData ? sessionData.title : `Buổi ${sessionNum}`,
+          lessonSummary: sessionData ? sessionData.summary : '',
+          hardwareAndCommands: sessionData ? sessionData.hardwareAndCommands : '',
+          praiseChips: praise,
+          disciplineChips: discipline,
+          progressChips: progress,
+          customNote,
+          studentTendency
+        }, apiKey, model, provider);
+
+        const parsedLines = String(resultText || '')
+          .split('\n')
+          .map(l => l.trim())
+          .filter(l => l.startsWith('-'))
+          .slice(0, 3);
+
+        if (parsedLines.length > 0) {
+          aiClassCommentLines = parsedLines;
+          renderZaloReportPreview();
+          toast.success('Đã tạo nhận xét lớp học bằng AI.');
+        } else {
+          toast.warning('AI trả về định dạng chưa chuẩn, vui lòng thử lại.');
+        }
+      } catch (err) {
+        toast.error(`Lỗi tạo nhận xét AI: ${err.message}`);
+      } finally {
+        aiClassBtn.disabled = false;
+        aiClassBtn.innerHTML = origHtml;
+      }
+    };
   }
 
   const copyReportBtn = document.getElementById('btn-copy-zalo-bottom');
@@ -219,11 +523,13 @@ export function buildZaloReportContent({
   teacherName = 'Giáo viên',
   classCode = '',
   course = null,
-  sessionData = null
+  sessionData = null,
+  classCommentLines = []
 } = {}) {
   const resolvedClassCode = (classCode && classCode.trim()) ? classCode.trim() : courseCode;
   const resolvedTeacher = (teacherName && teacherName.trim()) ? teacherName.trim() : (getTeacherNameFromConfig() || 'Giáo viên');
   const studentBookUrl = (course && course.studentBookUrl) ? course.studentBookUrl.trim() : '';
+  const isCoding = isCodingCourse(courseCode, course);
 
   let nextLessonTitle = 'Tổng kết cuối khóa';
   if (sessionData && typeof sessionData.nextLesson === 'string' && sessionData.nextLesson.trim()) {
@@ -278,7 +584,7 @@ export function buildZaloReportContent({
     const url = String(item.url).trim();
     linkHtmlParts.push(`<p style="${ZALO_P}"><span style="${ZALO_GREEN}">${escapeHtml(lbl)}: </span><a href="${escapeHtml(url)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(url)}</span></a></p>`);
   });
-  if (studentBookUrl) {
+  if (!isCoding && studentBookUrl) {
     linkHtmlParts.push(`<p style="${ZALO_P}"><span style="${ZALO_GREEN}">Tài liệu StudentBook: </span><a href="${escapeHtml(studentBookUrl)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(studentBookUrl)}</span></a></p>`);
   }
 
@@ -292,6 +598,11 @@ export function buildZaloReportContent({
     `<p style="${ZALO_P}"><br></p>`,
     `<p style="${ZALO_P}"><span style="${ZALO_RED}">Mục tiêu buổi học:</span></p>`,
     ...objectivesList.map(o => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- ${escapeHtml(o)}</span></p>`),
+    ...(Array.isArray(classCommentLines) && classCommentLines.length > 0 ? [
+      `<p style="${ZALO_P}"><br></p>`,
+      `<p style="${ZALO_P}"><span style="${ZALO_RED}">Nhận xét lớp học:</span></p>`,
+      ...classCommentLines.map(line => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">${escapeHtml(line)}</span></p>`)
+    ] : []),
     ...(parentQuestions.length > 0 ? [
       `<p style="${ZALO_P}"><br></p>`,
       `<p style="${ZALO_P}"><span style="${ZALO_RED}">Gợi ý ba mẹ trò chuyện cùng con:</span></p>`,
@@ -317,7 +628,7 @@ export function buildZaloReportContent({
     const lbl = (item.label && String(item.label).trim()) ? String(item.label).trim() : 'Tài liệu bổ sung';
     plainLinkParts.push(`${lbl}: ${String(item.url).trim()}`);
   });
-  if (studentBookUrl) plainLinkParts.push(`Tài liệu StudentBook: ${studentBookUrl}`);
+  if (!isCoding && studentBookUrl) plainLinkParts.push(`Tài liệu StudentBook: ${studentBookUrl}`);
 
   const plainLines = [
     `Xin chào quý phụ huynh! Em là ${resolvedTeacher} giáo viên chủ nhiệm của lớp ${resolvedClassCode}, xin phép gửi nội dung buổi học ${sessionNum} như sau:`,
@@ -329,6 +640,12 @@ export function buildZaloReportContent({
     `🎯 MỤC TIÊU BUỔI HỌC:`,
     ...objectivesList.map(o => `- ${o}`)
   ];
+
+  if (Array.isArray(classCommentLines) && classCommentLines.length > 0) {
+    plainLines.push(``);
+    plainLines.push(`💬 NHẬN XÉT LỚP HỌC:`);
+    classCommentLines.forEach(line => plainLines.push(line));
+  }
 
   if (parentQuestions.length > 0) {
     plainLines.push(``);
@@ -369,13 +686,18 @@ export function renderZaloReportPreview() {
   const course = allCurriculaData && allCurriculaData.courses ? allCurriculaData.courses[courseCode] : null;
   const sessionData = (course && course.sessions) ? course.sessions.find(s => s.sessionNumber === sessionNum) : null;
 
+  const isCoding = isCodingCourse(courseCode, course);
+  updateClassChipsVisibility(isCoding);
+  const classCommentLines = buildActiveClassCommentLines(classCode, sessionNum);
+
   const { richHtml, plainText } = buildZaloReportContent({
     courseCode,
     sessionNum,
     teacherName,
     classCode,
     course,
-    sessionData
+    sessionData,
+    classCommentLines
   });
 
   if (editor) editor.innerHTML = richHtml;
@@ -383,7 +705,6 @@ export function renderZaloReportPreview() {
 
   // 3. Khối BTVN (Denise + StudentBook) cho khối Coding
   const hwCard = document.getElementById('zalo-homework-card');
-  const isCoding = isCodingCourse(courseCode, course);
 
   if (hwCard) {
     if (isCoding) {
@@ -440,23 +761,68 @@ function renderZaloHomeworkPreview() {
   const ZALO_GREEN = 'color: rgb(21, 168, 95); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
   const ZALO_TEXT = 'color: rgb(8, 28, 54); font-weight: 400; font-size: 12pt; background-color: rgb(255, 255, 255);';
 
+  const upperCode = (courseCode || '').toUpperCase();
+  const isPythonTrack = ['PTB', 'PTA', 'PTI'].includes(upperCode);
+  const isCheckpointSession = isPythonTrack && (sessionNum === 5 || sessionNum === 9);
+  const isFinalProjectSession = ['PTA', 'PTI'].includes(upperCode) && sessionNum >= 10 && sessionNum <= 14;
+
+  let homeworkMainRich = '';
+  let homeworkMainPlain = '';
+  if (isCheckpointSession) {
+    const cpNum = sessionNum === 5 ? 1 : 2;
+    const cpMsg = `Các con học bài và ôn lại toàn bộ kiến thức các buổi trước để chuẩn bị thật tốt cho bài kiểm tra Checkpoint ${cpNum}.`;
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Ôn tập kiến thức (Checkpoint ${cpNum}):</span> <span style="${ZALO_TEXT}">${escapeHtml(cpMsg)}</span></p>`;
+    homeworkMainPlain = `- Ôn tập kiến thức (Checkpoint ${cpNum}): ${cpMsg}`;
+  } else if (isFinalProjectSession) {
+    const spckMsg = 'Các con tập trung nghiên cứu và hoàn thiện sản phẩm cuối khóa theo tiến độ trên lớp (không cần làm bài tập trên hệ thống Denise).';
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Sản phẩm cuối khóa:</span> <span style="${ZALO_TEXT}">${escapeHtml(spckMsg)}</span></p>`;
+    homeworkMainPlain = `- Sản phẩm cuối khóa: ${spckMsg}`;
+  } else {
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Bài tập trên hệ thống Denise:</span> <span style="${ZALO_TEXT}">Các con hoàn thành đầy đủ bài tập của ${escapeHtml(deniseVal)} trên Denise trước buổi học tới.</span></p>`;
+    homeworkMainPlain = `- Bài tập trên hệ thống Denise: Các con hoàn thành đầy đủ bài tập của ${deniseVal} trên Denise trước buổi học tới.`;
+  }
+
+  const checkpointReviewItems = [];
+  if (sessionNum === 4 || sessionNum === 8) {
+    const targetNums = sessionNum === 4 ? [1, 2, 3, 4] : [1, 2, 3, 4, 6, 7, 8];
+    const sessionsArr = (course && Array.isArray(course.sessions)) ? course.sessions : [];
+    targetNums.forEach(num => {
+      const sObj = sessionsArr.find(x => Number(x.sessionNumber) === num);
+      const sTitle = (sObj && sObj.title && sObj.title.trim()) ? sObj.title.trim() : `Buổi ${num}`;
+      checkpointReviewItems.push(`Buổi ${num}: ${sTitle}`);
+    });
+  }
+  const cpReviewNum = sessionNum === 4 ? 1 : 2;
+
   const hwRichLines = [
     `<p style="${ZALO_P}"><span style="${ZALO_RED}">📌 BÀI TẬP VỀ NHÀ BUỔI ${sessionNum} (${escapeHtml(classCode)}):</span></p>`,
-    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Bài tập trên hệ thống Denise:</span> <span style="${ZALO_TEXT}">Các con hoàn thành đầy đủ bài tập của ${escapeHtml(deniseVal)} trên Denise trước buổi học tới.</span></p>`,
+    homeworkMainRich,
     `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Tài liệu StudentBook (${escapeHtml(courseCode)}):</span> <span style="${ZALO_TEXT}">${escapeHtml(pagesText)}</span></p>`,
     ...(studentBookUrl ? [
       `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Link StudentBook:</span> <a href="${escapeHtml(studentBookUrl)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(studentBookUrl)}</span></a></p>`
+    ] : []),
+    ...(checkpointReviewItems.length > 0 ? [
+      `<p style="${ZALO_P}"><br></p>`,
+      `<p style="${ZALO_P}"><span style="${ZALO_RED}">📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sessionNum + 1}):</span></p>`,
+      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:</span></p>`,
+      ...checkpointReviewItems.map(item => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">  • ${escapeHtml(item)}</span></p>`)
     ] : [])
   ];
   const hwRichHtml = hwRichLines.join('');
 
   const hwPlainLines = [
     `📌 BÀI TẬP VỀ NHÀ BUỔI ${sessionNum} (${classCode}):`,
-    `- Bài tập trên hệ thống Denise: Các con hoàn thành đầy đủ bài tập của ${deniseVal} trên Denise trước buổi học tới.`,
+    homeworkMainPlain,
     `- Tài liệu StudentBook (${courseCode}): ${pagesText}`
   ];
   if (studentBookUrl) {
     hwPlainLines.push(`- Link StudentBook: ${studentBookUrl}`);
+  }
+  if (checkpointReviewItems.length > 0) {
+    hwPlainLines.push('');
+    hwPlainLines.push(`📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sessionNum + 1}):`);
+    hwPlainLines.push('Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:');
+    checkpointReviewItems.forEach(item => hwPlainLines.push(`  • ${item}`));
   }
   const hwPlainText = hwPlainLines.join('\n').replace(/\n{3,}/g, '\n\n');
 

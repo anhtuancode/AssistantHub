@@ -582,6 +582,122 @@ Yêu cầu output:
     return items;
   }
 
+  _buildLessonContextBlock(lessonData) {
+    const {
+      title = '',
+      sessionNumber = 1,
+      summary = '',
+      hardwareAndCommands = '',
+      objectives = []
+    } = lessonData || {};
+    const lessonTopic = String(title || `Buổi ${sessionNumber}`).trim();
+    const lessonContext = String(summary || '').trim();
+    const hwText = String(hardwareAndCommands || '').trim();
+    const objText = Array.isArray(objectives) && objectives.length > 0
+      ? objectives.map(o => String(o).trim()).filter(Boolean).join('; ')
+      : '';
+
+    const lines = [
+      `- Chủ đề buổi học: ${lessonTopic}`,
+      `- Tóm tắt buổi học (Summary): ${lessonContext || 'Thực hành theo tiến trình buổi học.'}`
+    ];
+    if (hwText) lines.push(`- Linh kiện / Công cụ & Khối lệnh trọng tâm: ${hwText}`);
+    if (objText) lines.push(`- Mục tiêu buổi học: ${objText}`);
+    return { lessonTopic, lessonContext, contextBlock: lines.join('\n') };
+  }
+
+  async generateClassSummaryComment(params, apiKey, model = this.defaultModel, provider = 'gemini') {
+    const cleanKey = String(apiKey || '').trim();
+    if (!cleanKey) {
+      throw new Error('Chưa cấu hình API Key AI. Vui lòng vào tab Cấu hình để nhập API Key.');
+    }
+
+    const {
+      courseCode = '',
+      isRobotics = false,
+      lessonTitle = '',
+      lessonSummary = '',
+      hardwareAndCommands = '',
+      praiseChips = [],
+      disciplineChips = [],
+      progressChips = [],
+      selectedChips = [],
+      customNote = '',
+      studentTendency = ''
+    } = params || {};
+
+    const cfg = getProviderConfig(provider);
+    const targetModel = await this.resolveModel(cleanKey, model || this.defaultModel, cfg.id);
+
+    const hasDiscipline = disciplineChips.length > 0;
+    const needsReview = progressChips.some(c => /ôn lại|khá khó|chậm/i.test(c));
+    const includeParentNote = hasDiscipline || needsReview;
+
+    const toneGuidance = hasDiscipline
+      ? 'Lớp hôm nay có vấn đề về nề nếp/tập trung: hãy viết thẳng thắn, lịch sự và mang tính xây dựng (không gay gắt nhưng đủ rõ ràng để phụ huynh nắm tình hình). Ghi nhận điểm tích cực nếu có, nêu rõ vấn đề nề nếp đã ảnh hưởng tới tiến độ bài học ra sao, và kết bằng dòng "- Lưu ý phụ huynh: ..." nhờ phụ huynh phối hợp nhắc nhở các con.'
+      : 'Lớp học có thái độ tích cực: viết giọng văn vui vẻ, khích lệ tinh thần cả lớp.';
+
+    const outputFormatLines = [
+      '- Thái độ & Nề nếp: [1-2 câu về tinh thần, sự tập trung, nề nếp chung của lớp]',
+      '- Tiến độ & Tiếp thu: [1-2 câu nêu rõ chủ đề/mô hình/khối lệnh buổi học và mức độ tiếp thu, thực hành chung]'
+    ];
+    if (includeParentNote) {
+      outputFormatLines.push('- Lưu ý phụ huynh: [1 câu lịch sự nhờ quý phụ huynh phối hợp nhắc nhở các con giữ trật tự/tập trung hoặc ôn lại bài cũ]');
+    }
+
+    const systemInstructionText = this._compactText(`Bạn là Giảng viên tại MindX Technology School. Viết nhận xét chung về tình hình lớp học hôm nay để gửi vào nhóm Zalo phụ huynh.
+${toneGuidance}
+Quy tắc bắt buộc:
+- Văn phong tự nhiên, đa dạng cách diễn đạt giữa các lần tạo, không dùng văn mẫu cứng nhắc.
+- TUYỆT ĐỐI KHÔNG nêu đích danh tên bất kỳ học sinh nào.
+- TUYỆT ĐỐI KHÔNG tự bịa hoặc nhắc đến ý "bảo quản thiết bị" / "giữ gìn thiết bị".
+- KHÔNG dùng ký tự Markdown (không **, ##, *).
+- BẮT BUỘC trả về đúng ${outputFormatLines.length} dòng gạch đầu dòng theo mẫu:
+${outputFormatLines.join('\n')}`);
+
+    const allChips = [...praiseChips, ...disciplineChips, ...progressChips, ...selectedChips];
+    const userPrompt = this._compactText(`Khóa học: ${courseCode || 'MindX'} (${isRobotics ? 'Robotics' : 'Coding - C4K'})
+Chủ đề buổi học: ${lessonTitle || 'Bài học hôm nay'}
+Nội dung trọng tâm: ${lessonSummary || 'Thực hành kiến thức theo lộ trình'}
+Linh kiện / Khối lệnh: ${hardwareAndCommands || 'Theo nội dung buổi học'}
+Thẻ Khen ngợi: ${praiseChips.length > 0 ? praiseChips.join(', ') : 'Không có'}
+Thẻ Nhắc nhở nề nếp: ${disciplineChips.length > 0 ? disciplineChips.join(', ') : 'Không có'}
+Thẻ Tiến độ & Chuyên môn: ${progressChips.length > 0 ? progressChips.join(', ') : (allChips.length > 0 ? allChips.join(', ') : 'Không có')}
+Ghi chú tình huống thực tế của GV: ${customNote || 'Không có'}
+Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có dữ liệu chấm điểm chi tiết'}`);
+
+    if (cfg.type === 'openai-compatible') {
+      const text = await this._callOpenAICompatible({
+        provider: cfg.id,
+        apiKey: cleanKey,
+        model: targetModel,
+        systemPrompt: systemInstructionText,
+        userPrompt,
+        maxTokens: 512,
+        temperature: 0.7,
+        timeoutMs: 20000
+      });
+      return text.trim();
+    }
+
+    const { data } = await this._callGeminiWithRetry({
+      apiKey: cleanKey,
+      model: targetModel,
+      payload: {
+        systemInstruction: { parts: [{ text: systemInstructionText }] },
+        contents: [{ parts: [{ text: userPrompt }] }],
+        generationConfig: this._buildGenerationConfig(targetModel, 512)
+      },
+      timeoutMs: 20000
+    });
+
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text || !text.trim()) {
+      throw new Error('AI không trả về nội dung nhận xét lớp học.');
+    }
+    return text.trim();
+  }
+
   async generateStudentComment(student, lessonData, apiKey, model = this.defaultModel, style = 'standard', provider = 'gemini') {
     const rating = student.rating || 'Khá';
     const note = student.note || '';
@@ -591,8 +707,7 @@ Yêu cầu output:
     const {
       classCode = '',
       title = '',
-      sessionNumber = 1,
-      summary = ''
+      sessionNumber = 1
     } = lessonData || {};
 
     const cleanKey = String(apiKey || '').trim();
@@ -601,8 +716,7 @@ Yêu cầu output:
     }
 
     const cfg = getProviderConfig(provider);
-    const lessonTopic = String(title || `Buổi ${sessionNumber}`).trim();
-    const lessonContext = String(summary || '').trim();
+    const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
@@ -664,15 +778,16 @@ Bắt buộc nhận xét phải bám sát đủ 4 tiêu chí sau:
 ${stylePrompt}`);
 
     const prompt = this._compactText(`Viết nhận xét cá nhân hóa (Biến thể #${(studentIndex % 8) + 1}) cho học viên Buổi ${sessionNumber} (Lớp: ${classCode || 'N/A'}).
-- Chủ đề: ${lessonTopic}
-- Ngữ cảnh bài học (chỉ tổng hợp tự nhiên, KHÔNG trích nguyên văn): ${lessonContext || 'Thực hành theo tiến trình buổi học.'}
+${contextBlock}
 - Xếp loại: ${rating} (${ratingTone})
-- Ghi chú riêng: ${note || 'Học tập chăm chỉ, tích cực thực hành'}
+- Ghi chú riêng của giáo viên: ${note || 'Học tập chăm chỉ, tích cực thực hành'}
 - Mở đầu: ${styleVariation}
 ${criteriaInstructions}
 Quy tắc bắt buộc:
 - TUYỆT ĐỐI KHÔNG chèn tên học viên; chỉ xưng "con"/"Con".
-- Lồng ghép ghi chú tự nhiên, không liệt kê thô.
+- Bắt buộc nhắc đích danh tên chủ đề/mô hình, tên linh kiện hoặc tên khối lệnh cụ thể của buổi học vào nhận xét; tránh câu chung chung sáo rỗng.
+- Mỗi ý viết 2–3 câu ngắn: nêu rõ phần con đã làm tốt, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể gắn với bài học.
+- Lồng ghép ghi chú riêng tự nhiên, điều chỉnh sắc thái khác biệt theo xếp loại "${rating}" để không lặp văn mẫu.
 ${formatRule}`);
 
     if (cfg.type === 'openai-compatible') {
@@ -742,12 +857,10 @@ ${formatRule}`);
     const {
       classCode = '',
       title = '',
-      sessionNumber = 1,
-      summary = ''
+      sessionNumber = 1
     } = lessonData || {};
 
-    const lessonTopic = String(title || `Buổi ${sessionNumber}`).trim();
-    const lessonContext = String(summary || '').trim();
+    const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
@@ -764,12 +877,12 @@ ${formatRule}`);
     }
 
     const formatHint = isCustomBullets
-      ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn.`
+      ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn; mỗi gạch đầu dòng viết 2–3 câu ngắn cụ thể.`
       : 'Mỗi comment là 1 đoạn văn tự nhiên, KHÔNG Markdown.';
 
     const systemInstructionText = this._compactText(`Bạn là Giảng viên MindX. Viết nhận xét cá nhân hóa cho từng học viên trong danh sách, chỉ trả về JSON array [{"id": số, "comment": chuỗi}].
 ${stylePrompt}
-Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. ${courseHint} ${formatHint}`);
+Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Điều chỉnh sắc thái khác nhau theo rating/note/variant để không lặp văn mẫu. ${courseHint} ${formatHint}`);
 
     const compactStudents = presentTasks.map(({ st, studentIndex, batchId }) => ({
       id: batchId,
@@ -778,9 +891,9 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
       variant: (studentIndex % 8) + 1
     }));
 
-    const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'} | Chủ đề: ${lessonTopic}
-Ngữ cảnh bài học: ${lessonContext || 'Thực hành theo tiến trình buổi học.'}
-Danh sách học viên (giữ đúng id, viết khác nhau theo variant/note/rating):
+    const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
+${contextBlock}
+Danh sách học viên (giữ đúng id, viết khác nhau rõ rệt theo variant/note/rating):
 ${JSON.stringify(compactStudents)}`);
 
     let fullJsonText = '';
@@ -826,7 +939,7 @@ ${JSON.stringify(compactStudents)}`);
         model: resolvedModel,
         systemPrompt: systemInstructionText,
         userPrompt: batchPrompt,
-        maxTokens: Math.min(8192, Math.max(1536, totalPresent * 320)),
+        maxTokens: Math.min(8192, Math.max(2048, totalPresent * 420)),
         temperature: 0.8,
         stream: true,
         onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),

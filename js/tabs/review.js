@@ -69,6 +69,10 @@ function bindResultModalEvents() {
   isResultModalBound = true;
 
   const modal = document.getElementById('review-result-modal');
+  const closeBtn = document.getElementById('btn-review-result-close');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closeResultModal);
+  }
   if (modal) {
     modal.addEventListener('click', (e) => {
       if (e.target === modal && !isBatchRunning) {
@@ -78,19 +82,31 @@ function bindResultModalEvents() {
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || isBatchRunning) return;
+    if (isBatchRunning) return;
     const currentModal = document.getElementById('review-result-modal');
-    if (currentModal && currentModal.style.display === 'flex') {
+    if (!currentModal || currentModal.style.display !== 'flex') return;
+
+    if (e.key === 'Escape') {
       closeResultModal();
+    } else if (e.key === 'Enter') {
+      const primaryBtn = currentModal.querySelector('#review-result-actions .result-modal-btn-primary, #review-result-actions .btn-primary-red');
+      if (primaryBtn) {
+        e.preventDefault();
+        primaryBtn.click();
+      }
     }
   });
 }
 
-function createModalButton(label, className, onClick) {
+function createModalButton(labelHtml, className, onClick, isHtml = false) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = className;
-  btn.textContent = label;
+  if (isHtml) {
+    btn.innerHTML = labelHtml;
+  } else {
+    btn.textContent = labelHtml;
+  }
   btn.addEventListener('click', onClick);
   return btn;
 }
@@ -100,16 +116,16 @@ function showResultModal({ totalCount, savedCount, failedStudents }) {
   const iconEl = document.getElementById('review-result-icon');
   const titleEl = document.getElementById('review-result-title');
   const descEl = document.getElementById('review-result-desc');
-  const statsEl = document.getElementById('review-result-stats');
+  const summaryEl = document.getElementById('review-result-summary');
   const errorsEl = document.getElementById('review-result-errors');
   const tpNoteEl = document.getElementById('review-result-tp-note');
   const actionsEl = document.getElementById('review-result-actions');
 
-  if (!modal || !iconEl || !titleEl || !descEl || !statsEl || !errorsEl || !tpNoteEl || !actionsEl) {
+  if (!modal || !iconEl || !titleEl || !descEl || !summaryEl || !errorsEl || !tpNoteEl || !actionsEl) {
     return;
   }
 
-  const classCode = getReviewClassCode();
+  const classCode = getReviewClassCode() || 'N/A';
   const sessionNumber = reviewSession && reviewSession.sessionNumber ? reviewSession.sessionNumber : null;
   const failedCount = failedStudents.length;
   const isFullSuccess = failedCount === 0 && savedCount > 0;
@@ -117,57 +133,63 @@ function showResultModal({ totalCount, savedCount, failedStudents }) {
   actionsEl.innerHTML = '';
   errorsEl.innerHTML = '';
 
+  const pillClass = isFullSuccess ? 'success' : 'warning';
+  const pillText = isFullSuccess
+    ? `✓ ${savedCount}/${totalCount} học viên`
+    : `! ${savedCount}/${totalCount} học viên (${failedCount} lỗi)`;
+
+  summaryEl.style.display = 'flex';
+  summaryEl.innerHTML = `
+    <div class="result-summary-row">
+      <span class="result-summary-label">Lớp học</span>
+      <span class="result-summary-value">${escapeHtml(classCode)}</span>
+    </div>
+    <div class="result-summary-row">
+      <span class="result-summary-label">Buổi học</span>
+      <span class="result-summary-value">${sessionNumber ? `Buổi ${sessionNumber}` : 'N/A'}</span>
+    </div>
+    <div class="result-summary-divider"></div>
+    <div class="result-summary-row">
+      <span class="result-summary-label">Kết quả</span>
+      <span class="result-summary-pill ${pillClass}">${escapeHtml(pillText)}</span>
+    </div>
+  `;
+
   if (isFullSuccess) {
     iconEl.className = 'result-modal-icon success';
-    iconEl.innerHTML = ICONS.check(22);
+    iconEl.innerHTML = ICONS.check(26);
     titleEl.textContent = 'Lưu nhận xét thành công!';
+    descEl.textContent = 'Toàn bộ nhận xét đã được đồng bộ lên MindX LMS.';
 
-    const classPart = classCode
-      ? ` của lớp ${classCode}${sessionNumber ? ` — Buổi ${sessionNumber}` : ''}`
-      : (sessionNumber ? ` — Buổi ${sessionNumber}` : '');
-    descEl.textContent = `Đã lưu hoàn tất ${savedCount}/${totalCount} học viên${classPart} lên MindX LMS.`;
-
-    statsEl.style.display = 'none';
     errorsEl.style.display = 'none';
 
     const tpEligibility = checkTeacherPointEligibility(reviewClass, reviewSession);
     if (tpEligibility.eligible) {
       tpNoteEl.style.display = 'block';
       tpNoteEl.textContent = `Nhắc nhỏ: Lớp ${tpEligibility.classCode} — Buổi ${tpEligibility.sessionNumber} đủ điều kiện gửi khảo sát Teacher Point.`;
-      actionsEl.appendChild(
-        createModalButton('⭐ Đi tới Teacher Point', 'btn btn-secondary btn-sm', () => {
-          closeResultModal();
-          switchTab('tab-teacher-point');
-        })
-      );
     } else {
       tpNoteEl.style.display = 'none';
     }
 
     actionsEl.appendChild(
-      createModalButton('Ở lại trang này', 'btn btn-secondary btn-sm', () => {
+      createModalButton('Ở lại trang này', 'result-modal-btn-secondary', () => {
         closeResultModal();
       })
     );
     actionsEl.appendChild(
-      createModalButton('📚 Quay lại danh sách lớp', 'btn btn-primary-red btn-sm', () => {
+      createModalButton(`<span>Sang Báo bài Zalo</span>${ICONS.arrowRight(16)}`, 'result-modal-btn-primary', () => {
         closeResultModal();
-        switchTab('tab-classes');
-      })
+        switchTab('tab-zalo', {
+          classCode: classCode === 'N/A' ? '' : classCode,
+          sessionNumber
+        });
+      }, true)
     );
   } else {
-    const isAllFailed = savedCount === 0;
-    iconEl.className = `result-modal-icon ${isAllFailed ? 'error' : 'warning'}`;
-    iconEl.innerHTML = ICONS.alertTriangle(22);
-    titleEl.textContent = isAllFailed ? 'Lưu nhận xét thất bại' : 'Lưu nhận xét chưa hoàn tất';
-    descEl.textContent = 'Một số học viên chưa được lưu lên MindX LMS. Vui lòng kiểm tra và thử lại.';
-
-    statsEl.style.display = 'flex';
-    statsEl.innerHTML = `
-      <span class="result-stat-ok">Thành công: ${savedCount}</span>
-      <span class="result-stat-sep">|</span>
-      <span class="result-stat-fail">Thất bại: ${failedCount}</span>
-    `;
+    iconEl.className = 'result-modal-icon warning';
+    iconEl.innerHTML = ICONS.alertTriangle(26);
+    titleEl.textContent = 'Hoàn tất một phần';
+    descEl.textContent = `Đã lưu thành công ${savedCount}/${totalCount} học viên. Còn ${failedCount} học viên bị lỗi, vui lòng kiểm tra và lưu lại.`;
 
     tpNoteEl.style.display = 'none';
 
@@ -192,25 +214,17 @@ function showResultModal({ totalCount, savedCount, failedStudents }) {
     }
 
     actionsEl.appendChild(
-      createModalButton('Quay lại danh sách lớp', 'btn btn-secondary btn-sm', () => {
+      createModalButton('Vẫn sang Báo bài Zalo', 'result-modal-btn-secondary', () => {
         closeResultModal();
-        switchTab('tab-classes');
+        switchTab('tab-zalo', {
+          classCode: classCode === 'N/A' ? '' : classCode,
+          sessionNumber
+        });
       })
     );
     actionsEl.appendChild(
-      createModalButton('Kiểm tra lại', 'btn btn-secondary btn-sm', () => {
+      createModalButton('OK — Ở lại kiểm tra', 'result-modal-btn-primary', () => {
         closeResultModal();
-      })
-    );
-    actionsEl.appendChild(
-      createModalButton('🔄 Thử lại các học viên lỗi', 'btn btn-primary-red btn-sm', async () => {
-        closeResultModal();
-        const retryIndices = reviewStudents
-          .map((s, i) => ({ s, i }))
-          .filter(({ s }) => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim() && s.saveStatus !== 'saved');
-        if (retryIndices.length > 0) {
-          await runBatchSave(retryIndices, { skipSummary: true });
-        }
       })
     );
   }
@@ -315,7 +329,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
         if (totalSaved > 0) {
           markSessionSavedToLms(reviewStudents);
         }
-        toast.success(`Đã lưu thành công Summary và ${totalSaved}/${allPresent.length} nhận xét lên LMS.`, 5000);
+        toast.success(`Đã lưu thành công Summary và ${totalSaved}/${allPresent.length} nhận xét lên LMS.`, 4000);
       } else {
         syncStudentStatusesToDraft(reviewStudents);
         toast.warning(`Hoàn tất: ${totalSaved} thành công, ${failedStudents.length} lỗi (bấm "Thử lại" tại học viên bị lỗi).`, 5000);
