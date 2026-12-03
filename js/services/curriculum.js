@@ -133,10 +133,13 @@ export class CurriculumService {
       courseData.sessions = Object.values(courseData.sessions);
     }
 
-    // Sắp xếp các buổi học theo sessionNumber tăng dần và chuẩn hóa trường tùy chọn buildUrl
+    // Sắp xếp các buổi học theo sessionNumber tăng dần và chuẩn hóa trường tùy chọn buildUrl, teacherFormUrl, studentFormUrl
     if (Array.isArray(courseData.sessions)) {
       courseData.sessions.forEach(s => {
-        if (s && typeof s.buildUrl !== 'string') s.buildUrl = '';
+        if (!s) return;
+        if (typeof s.buildUrl !== 'string') s.buildUrl = '';
+        s.teacherFormUrl = typeof s.teacherFormUrl === 'string' ? s.teacherFormUrl.trim() : '';
+        s.studentFormUrl = typeof s.studentFormUrl === 'string' ? s.studentFormUrl.trim() : '';
       });
       courseData.sessions.sort((a, b) => (parseInt(a.sessionNumber, 10) || 0) - (parseInt(b.sessionNumber, 10) || 0));
     }

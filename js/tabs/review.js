@@ -6,7 +6,7 @@
 import { switchTab } from '../main.js';
 import { toast, showConfirm } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
-import { saveCurrentDraft, markSessionSavedToLms, syncStudentStatusesToDraft } from './students.js';
+import { saveCurrentDraft, markSessionSavedToLms, syncStudentStatusesToDraft, isCheckpointSession } from './students.js';
 import { getGeminiConfig } from './config.js';
 import { loadCommentStyleConfig, getStyleSignature } from '../config/commentStyles.js';
 import { checkTeacherPointEligibility } from './teacherPoint.js';
@@ -255,7 +255,9 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
     studentId: s.studentId || s.id,
     name: s.name,
     attendance: s.attendance || 'PRESENT',
-    comment: s.comment
+    rating: s.rating || 'Khá',
+    comment: s.comment,
+    checkpointData: s.checkpointData || null
   }));
 
   try {
@@ -291,6 +293,9 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
         renderReviewUI();
       },
       body: JSON.stringify({
+        classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
+        classCode: getReviewClassCode(),
+        sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
         summary: shouldSaveSummary ? reviewSummary : '',
         students: batchStudents,
         forceOverwrite: true
@@ -454,7 +459,11 @@ function renderReviewUI() {
     if (commentEditor) commentEditor.value = student.comment || '';
     if (ratingTag) {
       const r = student.rating || 'Khá';
-      ratingTag.textContent = r;
+      const isCp = isCheckpointSession(getReviewClassCode(), reviewSession ? reviewSession.sessionNumber : null);
+      const cp = isCp ? student.checkpointData : null;
+      ratingTag.textContent = cp
+        ? `${r} • TH: ${cp.practiceScore ?? 0} | TN: ${cp.checkpointScore ?? 0} | Tổng: ${cp.totalScore ?? 0} (${cp.rank || 'B'})`
+        : r;
       if (r === 'Giỏi') ratingTag.className = 'tag tag-green';
       else if (r === 'Khá') ratingTag.className = 'tag tag-blue';
       else if (r === 'Yếu') ratingTag.className = 'tag tag-red';
@@ -480,8 +489,14 @@ async function saveSingleStudentToLms(idx) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
+        classCode: getReviewClassCode(),
+        sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
         studentName: student.name,
+        studentId: student.studentId || student.id,
+        rating: student.rating || 'Khá',
         commentText: student.comment,
+        checkpointData: student.checkpointData || null,
         forceOverwrite: true
       })
     });

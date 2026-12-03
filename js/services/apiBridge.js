@@ -250,20 +250,11 @@ export async function apiRequest(endpoint, options = {}) {
 
   try {
     // --- Automation Routes ---
-    if (path === '/api/automation/status') {
-      return normalizeApiResponse(await sendToBackground('API_STATUS'), 'background');
-    }
     if (path === '/api/automation/check-session') {
       return normalizeApiResponse(await sendToBackground('API_CHECK_SESSION'), 'background');
     }
     if (path === '/api/automation/login' && method === 'POST') {
       return normalizeApiResponse(await sendToBackground('API_LOGIN', body), 'background');
-    }
-    if (path === '/api/automation/login-interactive' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_LOGIN_INTERACTIVE', body), 'background');
-    }
-    if (path === '/api/automation/logout' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_LOGOUT'), 'background');
     }
     if (path === '/api/automation/classes' && method === 'GET') {
       const forceRefresh =
@@ -337,9 +328,6 @@ export async function apiRequest(endpoint, options = {}) {
         'background'
       );
     }
-    if (path === '/api/automation/summary' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_FILL_SUMMARY', body), 'background');
-    }
     if (path === '/api/automation/students' && method === 'GET') {
       const sNum = url.searchParams.get('sessionNumber');
       return normalizeApiResponse(
@@ -350,7 +338,7 @@ export async function apiRequest(endpoint, options = {}) {
     if (path === '/api/automation/comment/single' && method === 'POST') {
       return normalizeApiResponse(await sendToBackground('API_COMMENT_SINGLE', body), 'background');
     }
-    if ((path === '/api/automation/comment/batch' || path === '/api/automation/fill-all') && method === 'POST') {
+    if (path === '/api/automation/fill-all' && method === 'POST') {
       const controller = options.signal ? null : new AbortController();
       activePortController = controller;
       const signal = options.signal || controller.signal;
@@ -463,10 +451,6 @@ export async function apiRequest(endpoint, options = {}) {
         sessionNumber: body.sessionNumber,
         campus: body.campus
       }), 'teacher-point');
-    }
-
-    if (path === '/api/health') {
-      return normalizeApiResponse({ status: 'OK', mode: 'chrome-extension', time: new Date().toISOString() }, 'runtime');
     }
 
     return normalizeApiResponse({

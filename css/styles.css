@@ -2255,6 +2255,68 @@ textarea.form-control {
   cursor: not-allowed;
 }
 
+.session-bento-actions.has-checkpoint {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.checkpoint-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-bento-checkpoint {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-bento-checkpoint-teacher {
+  background: #DC2626;
+  border: 1px solid #DC2626;
+  color: #FFFFFF;
+}
+
+.btn-bento-checkpoint-teacher:hover {
+  background: #B91C1C;
+  border-color: #B91C1C;
+}
+
+.btn-bento-checkpoint-student {
+  background: #FFFFFF;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
+.btn-bento-checkpoint-student:hover {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+}
+
+.btn-bento-checkpoint-copy {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #334155;
+}
+
+.btn-bento-checkpoint-copy:hover {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+
 .session-build-wrap {
   position: relative;
   display: inline-flex;

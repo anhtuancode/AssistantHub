@@ -448,10 +448,13 @@ function renderCourseSessions(courseCode) {
 
   sessions.forEach(s => {
     const slideUrl = (s.slideUrl || '').trim();
+    const teacherFormUrl = (s.teacherFormUrl || '').trim();
+    const studentFormUrl = (s.studentFormUrl || '').trim();
     const builds = isRobotics ? getSessionBuilds(s) : [];
     const hasSlide = Boolean(slideUrl);
     const hasBuilds = builds.length > 0;
     const isMultiBuild = builds.length >= 2;
+    const hasCheckpoint = Boolean(teacherFormUrl || studentFormUrl);
 
     const card = document.createElement('div');
     card.className = 'session-bento-card';
@@ -469,6 +472,18 @@ function renderCourseSessions(courseCode) {
       }).join('');
     }
 
+    const studentBtnLabel = Number(s.sessionNumber) === 5
+      ? 'Checkpoint 1'
+      : (Number(s.sessionNumber) === 9 ? 'Checkpoint 2' : 'Checkpoint');
+
+    const checkpointHtml = hasCheckpoint
+      ? `<div class="checkpoint-actions-group">
+          ${teacherFormUrl ? `<a class="btn-bento-checkpoint btn-bento-checkpoint-teacher" href="${escapeHtml(teacherFormUrl)}" target="_blank" rel="noopener noreferrer" title="Mở Google Form đề kiểm tra (Giáo viên)">${ICONS.externalLink(14)}<span>Đề GV</span></a>` : ''}
+          ${studentFormUrl ? `<a class="btn-bento-checkpoint btn-bento-checkpoint-student" href="${escapeHtml(studentFormUrl)}" target="_blank" rel="noopener noreferrer" title="Mở Google Form ${studentBtnLabel} (Học viên)">${ICONS.externalLink(14)}<span>${studentBtnLabel}</span></a>` : ''}
+          ${studentFormUrl ? `<button type="button" class="btn-bento-checkpoint btn-bento-checkpoint-copy" title="Sao chép link làm bài cho học viên">${ICONS.copy(14)}<span>Copy Link</span></button>` : ''}
+        </div>`
+      : '';
+
     const qrActionHtml = isRobotics
       ? `<button type="button" class="btn-bento-qr" ${!hasBuilds ? 'disabled' : ''} title="${hasBuilds ? 'Hiện mã QR lắp ráp' : 'Buổi này không có mã QR'}" aria-label="Mã QR">
           ${ICONS.qrCode(16)}
@@ -481,8 +496,9 @@ function renderCourseSessions(courseCode) {
         <span class="session-bento-badge">Buổi ${s.sessionNumber}</span>
         <span class="session-bento-title">${escapeHtml(s.title || '(Chưa cập nhật tên bài học)')}</span>
       </div>
-      <div class="session-bento-actions ${isMultiBuild ? 'has-multi-build' : ''}">
+      <div class="session-bento-actions ${isMultiBuild ? 'has-multi-build' : ''} ${hasCheckpoint ? 'has-checkpoint' : ''}">
         ${buildButtonsHtml}
+        ${checkpointHtml}
         <button type="button" class="btn-bento-slide" ${!hasSlide ? 'disabled' : ''}>
           ${ICONS.presentation(15)}
           <span>Mở Slide</span>
@@ -495,6 +511,31 @@ function renderCourseSessions(courseCode) {
     slideBtn.addEventListener('click', () => {
       if (slideUrl) window.open(slideUrl, '_blank', 'noopener,noreferrer');
     });
+
+    if (studentFormUrl) {
+      const copyBtn = card.querySelector('.btn-bento-checkpoint-copy');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', async () => {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(studentFormUrl);
+            } else {
+              const ta = document.createElement('textarea');
+              ta.value = studentFormUrl;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+            }
+            toast.success('Đã sao chép link làm bài cho học viên!');
+          } catch (_) {
+            toast.warning('Không thể tự động sao chép, vui lòng copy thủ công.');
+          }
+        });
+      }
+    }
 
     if (hasBuilds) {
       card.querySelectorAll('.btn-bento-build').forEach(buildBtn => {

@@ -285,26 +285,6 @@ async function handleLogin(email, password) {
   return { success: false, error: 'Đăng nhập không thành công (Hết thời gian chờ phản hồi từ LMS).' };
 }
 
-async function handleLoginInteractive(timeoutMs = 180000) {
-  await setState({ state: 'LOGIN', currentTask: 'Đang mở tab đăng nhập trực quan' });
-  const tab = await ensureLmsTab(LMS_LOGIN_URL, { active: true, forceNavigate: true });
-  const start = Date.now();
-
-  while (Date.now() - start < timeoutMs) {
-    await new Promise(r => setTimeout(r, 1000));
-    const t = await chrome.tabs.get(tab.id).catch(() => null);
-    if (!t) {
-      return { success: false, error: 'Tab đăng nhập đã bị đóng trước khi hoàn tất.' };
-    }
-    if (t.url && t.url.includes('lms.mindx.edu.vn') && !isLoginUrl(t.url)) {
-      await setState({ state: 'IDLE', currentTask: 'Đăng nhập trực quan thành công', hasSavedSession: true });
-      return { success: true, message: 'Đăng nhập trực quan thành công.' };
-    }
-  }
-
-  return { success: false, error: 'Quá thời gian chờ đăng nhập (Timeout).' };
-}
-
 async function handleGetClasses(filterStatus = 'running', searchKeyword = '') {
   await setState({ state: 'LOAD_CLASSES', currentTask: 'Đang tải danh sách lớp học' });
   let tab = await findLmsTab();
@@ -395,6 +375,40 @@ async function handleSelectClass(classId, classCode = '') {
   return res;
 }
 
+async function resolveCheckpointContext(payload = {}) {
+  const api = globalThis.lmsApiClient;
+  const meta = (api && typeof api.getActiveSessionMeta === 'function')
+    ? await api.getActiveSessionMeta().catch(() => null)
+    : null;
+  const classId = payload.classId || meta?.classId || null;
+  const classCode = payload.classCode || meta?.classCode || '';
+  const sessionNumber = payload.sessionNumber !== undefined && payload.sessionNumber !== null
+    ? Number(payload.sessionNumber)
+    : (meta?.sessionNumber ?? null);
+
+  const isCheckpoint = (api && typeof api.isCheckpointSession === 'function')
+    ? api.isCheckpointSession(classCode, sessionNumber)
+    : false;
+
+  return { isCheckpoint, classId, classCode, sessionNumber };
+}
+
+async function ensureCheckpointDomReady({ classId, classCode, sessionNumber }) {
+  if (classId) {
+    const selClsRes = await handleSelectClass(classId, classCode);
+    if (!selClsRes || !selClsRes.success) {
+      return selClsRes || { success: false, error: 'Không thể mở Drawer lớp học trên LMS để điền Checkpoint.' };
+    }
+  }
+  if (sessionNumber !== null && sessionNumber !== undefined && !Number.isNaN(Number(sessionNumber))) {
+    const selSessRes = await forwardToActiveLmsTab('LMS_SELECT_SESSION', { sessionNumber: Number(sessionNumber) });
+    if (!selSessRes || !selSessRes.success) {
+      return selSessRes || { success: false, error: `Không thể chọn Buổi ${sessionNumber} trên LMS để điền Checkpoint.` };
+    }
+  }
+  return { success: true };
+}
+
 async function forwardToActiveLmsTab(action, payload = {}) {
   const tab = await findLmsTab();
   if (!tab) {
@@ -425,12 +439,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      if (type === 'API_STATUS') {
-        const st = await getState();
-        sendResponse({ success: true, ...st });
-        return;
-      }
-
       if (type === 'API_LOGS') {
         const limit = Number(payload.limit) || 100;
         const data = await chrome.storage.local.get(LOG_STORAGE_KEY);
@@ -455,17 +463,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (type === 'API_LOGIN') {
         sendResponse(await handleLogin(payload.email, payload.password));
-        return;
-      }
-
-      if (type === 'API_LOGIN_INTERACTIVE') {
-        sendResponse(await handleLoginInteractive(payload.timeoutMs));
-        return;
-      }
-
-      if (type === 'API_LOGOUT') {
-        await setState({ state: 'IDLE', hasSavedSession: false, currentTask: null });
-        sendResponse({ success: true, message: 'Đã đăng xuất.' });
         return;
       }
 
@@ -557,29 +554,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      if (type === 'API_FILL_SUMMARY') {
-        const api = globalThis.lmsApiClient;
-        if (api) {
-          try {
-            await setState({ state: 'FILL_SUMMARY', currentTask: 'Đang lưu Summary (API)' });
-            const res = await api.saveSummary({ content: payload.content, forceOverwrite: payload.forceOverwrite !== false });
-            await setState({ state: 'IDLE', currentTask: null });
-            sendResponse(res);
-            return;
-          } catch (err) {
-            await appendLog('WARN', `[GraphQL] SaveSummary fallback DOM: ${err.message}`);
-          }
-        }
-        await setState({ state: 'FILL_SUMMARY', currentTask: 'Đang nhập nội dung Summary' });
-        const res = await forwardToActiveLmsTab('LMS_FILL_SUMMARY', {
-          content: payload.content,
-          forceOverwrite: payload.forceOverwrite !== false
-        });
-        await setState({ state: res.success ? 'IDLE' : 'FILL_FAILED', currentTask: null });
-        sendResponse(res);
-        return;
-      }
-
       if (type === 'API_GET_STUDENTS') {
         const api = globalThis.lmsApiClient;
         if (api) {
@@ -599,6 +573,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (type === 'API_COMMENT_SINGLE') {
         const api = globalThis.lmsApiClient;
+        const cpCtx = await resolveCheckpointContext(payload);
+
+        // Nhánh riêng cho Buổi Checkpoint (ROB 4, 8 và C4K 5, 9): bỏ qua GraphQL API, chạy thẳng DOM automation
+        if (cpCtx.isCheckpoint) {
+          await appendLog('INFO', `[Checkpoint DOM] Bỏ qua GraphQL, đi thẳng luồng DOM cho ${payload.studentName} (${cpCtx.classCode} - Buổi ${cpCtx.sessionNumber})`);
+          await setState({ state: 'PROCESS_STUDENTS', currentTask: `Đang lưu Checkpoint (DOM): ${payload.studentName}` });
+          const readyRes = await ensureCheckpointDomReady(cpCtx);
+          if (!readyRes.success) {
+            await setState({ state: 'FILL_FAILED', currentTask: null });
+            sendResponse(readyRes);
+            return;
+          }
+          const res = await forwardToActiveLmsTab('LMS_COMMENT_CHECKPOINT', {
+            studentName: payload.studentName,
+            commentText: payload.commentText,
+            rating: payload.rating || null,
+            checkpointData: payload.checkpointData || null,
+            forceOverwrite: payload.forceOverwrite !== false
+          });
+          await setState({ state: res.success ? 'IDLE' : 'FILL_FAILED', currentTask: null });
+          sendResponse(res);
+          return;
+        }
+
+        // Luồng buổi thường: giữ nguyên 100% GraphQL API + fallback DOM cũ
         if (api) {
           try {
             await setState({ state: 'PROCESS_STUDENTS', currentTask: `Đang lưu nhận xét: ${payload.studentName} (API)` });
@@ -628,6 +627,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (type === 'API_COMMENT_BATCH') {
         const students = payload.students || [];
+        const cpCtx = await resolveCheckpointContext(payload);
         await setState({
           isCancelled: false,
           state: 'PROCESS_STUDENTS',
@@ -643,6 +643,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           failedCount: 0,
           details: []
         };
+
+        if (cpCtx.isCheckpoint) {
+          await appendLog('INFO', `[Checkpoint DOM] Batch bỏ qua GraphQL, mở giao diện LMS (${cpCtx.classCode} - Buổi ${cpCtx.sessionNumber})`);
+          const readyRes = await ensureCheckpointDomReady(cpCtx);
+          if (!readyRes.success) {
+            await setState({ state: 'FILL_FAILED', currentTask: null });
+            sendResponse(readyRes);
+            return;
+          }
+        }
 
         for (let i = 0; i < students.length; i++) {
           const st = await getState();
@@ -671,30 +681,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           try {
             let res = null;
             let usedGraphql = false;
-            const api = globalThis.lmsApiClient;
-            if (api) {
-              try {
-                res = await api.saveSingleComment({
+            if (cpCtx.isCheckpoint) {
+              res = await forwardToActiveLmsTab('LMS_COMMENT_CHECKPOINT', {
+                studentName,
+                commentText,
+                rating: item.rating || null,
+                checkpointData: item.checkpointData || null,
+                forceOverwrite: payload.forceOverwrite !== false
+              });
+            } else {
+              const api = globalThis.lmsApiClient;
+              if (api) {
+                try {
+                  res = await api.saveSingleComment({
+                    studentName,
+                    studentId: item.studentId || item.id,
+                    commentText,
+                    forceOverwrite: payload.forceOverwrite !== false
+                  });
+                  usedGraphql = true;
+                } catch (gqlErr) {
+                  if (gqlErr && gqlErr.errorCode === 'SESSION_EXPIRED') {
+                    res = { success: false, errorCode: 'SESSION_EXPIRED', error: gqlErr.message };
+                  } else {
+                    await appendLog('WARN', `[GraphQL] Batch fallback DOM (${studentName}): ${gqlErr.message}`);
+                  }
+                }
+              }
+              if (!res) {
+                res = await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', {
                   studentName,
-                  studentId: item.studentId || item.id,
                   commentText,
                   forceOverwrite: payload.forceOverwrite !== false
                 });
-                usedGraphql = true;
-              } catch (gqlErr) {
-                if (gqlErr && gqlErr.errorCode === 'SESSION_EXPIRED') {
-                  res = { success: false, errorCode: 'SESSION_EXPIRED', error: gqlErr.message };
-                } else {
-                  await appendLog('WARN', `[GraphQL] Batch fallback DOM (${studentName}): ${gqlErr.message}`);
-                }
               }
-            }
-            if (!res) {
-              res = await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', {
-                studentName,
-                commentText,
-                forceOverwrite: payload.forceOverwrite !== false
-              });
             }
             if (res.status === 'VERIFIED' || res.status === 'SAVED_UNVERIFIED') {
               report.verifiedCount++;
@@ -961,6 +981,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
 
         const totalSteps = students.length + (summaryContent ? 1 : 0);
         let completedSteps = 0;
+        const cpCtx = await resolveCheckpointContext(payload);
 
         if (summaryContent) {
           if (signal.aborted) {
@@ -998,6 +1019,25 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
           completedSteps++;
         }
 
+        // Nhánh riêng cho Buổi Checkpoint (ROB 4, 8 và C4K 5, 9): mở sẵn giao diện LMS và đi thẳng luồng DOM
+        if (cpCtx.isCheckpoint) {
+          await appendLog('INFO', `[Checkpoint DOM] Bỏ qua GraphQL API, chuẩn bị giao diện LMS cho ${cpCtx.classCode} - Buổi ${cpCtx.sessionNumber}`);
+          const readyRes = await ensureCheckpointDomReady(cpCtx);
+          if (!readyRes.success) {
+            report.endTime = new Date().toISOString();
+            safePost({
+              type: 'DONE',
+              result: {
+                success: false,
+                errorCode: readyRes.errorCode || 'DOM_ERROR',
+                error: readyRes.error || 'Không thể mở trang buổi Checkpoint trên MindX LMS.',
+                report
+              }
+            });
+            return;
+          }
+        }
+
         for (let i = 0; i < students.length; i++) {
           const stState = await getState();
           if (signal.aborted || stState.isCancelled) {
@@ -1033,28 +1073,38 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
 
           try {
             let res = null;
-            if (api) {
-              try {
-                res = await api.saveSingleComment({
+            if (cpCtx.isCheckpoint) {
+              res = await forwardToActiveLmsTab('LMS_COMMENT_CHECKPOINT', {
+                studentName,
+                commentText: item.comment,
+                rating: item.rating || null,
+                checkpointData: item.checkpointData || null,
+                forceOverwrite
+              });
+            } else {
+              if (api) {
+                try {
+                  res = await api.saveSingleComment({
+                    studentName,
+                    studentId: item.studentId || item.id,
+                    commentText: item.comment,
+                    forceOverwrite
+                  });
+                } catch (gqlErr) {
+                  if (gqlErr && (gqlErr.errorCode === 'SESSION_EXPIRED' || gqlErr.errorCode === 'TOKEN_EXPIRED')) {
+                    res = { success: false, errorCode: gqlErr.errorCode, error: gqlErr.message };
+                  } else {
+                    await appendLog('WARN', `[GraphQL] Batch fallback DOM (${studentName}): ${gqlErr.message}`);
+                  }
+                }
+              }
+              if (!res && !signal.aborted) {
+                res = await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', {
                   studentName,
-                  studentId: item.studentId || item.id,
                   commentText: item.comment,
                   forceOverwrite
                 });
-              } catch (gqlErr) {
-                if (gqlErr && (gqlErr.errorCode === 'SESSION_EXPIRED' || gqlErr.errorCode === 'TOKEN_EXPIRED')) {
-                  res = { success: false, errorCode: gqlErr.errorCode, error: gqlErr.message };
-                } else {
-                  await appendLog('WARN', `[GraphQL] Batch fallback DOM (${studentName}): ${gqlErr.message}`);
-                }
               }
-            }
-            if (!res && !signal.aborted) {
-              res = await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', {
-                studentName,
-                commentText: item.comment,
-                forceOverwrite
-              });
             }
 
             if (signal.aborted) {

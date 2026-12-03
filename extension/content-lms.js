@@ -1106,6 +1106,246 @@
     }
   }
 
+  // =========================================================================
+  // 5B. CHECKPOINT DOM AUTOMATION (ROB Buổi 4, 8 & C4K Buổi 5, 9)
+  // =========================================================================
+  function getCheckpointDialog() {
+    const dialogs = Array.from(
+      document.querySelectorAll('[role="dialog"], .ant-modal-content, .MuiDialog-paper')
+    ).filter(el => !el.classList.contains('MuiDrawer-modal') && !el.closest('.MuiDrawer-modal') && isVisible(el));
+    return dialogs[dialogs.length - 1] || null;
+  }
+
+  function setReactValue(el, value) {
+    const proto = el.tagName === 'TEXTAREA'
+      ? window.HTMLTextAreaElement.prototype
+      : window.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, String(value));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+  }
+
+  function getCheckpointDefaultsFromRating(rating = '') {
+    const presets = {
+      'Giỏi': { rateGrade: 5, practiceScore: 4.5, correctCount: 9 },
+      'Khá': { rateGrade: 4, practiceScore: 4, correctCount: 8 },
+      'Trung bình khá': { rateGrade: 3, practiceScore: 3.5, correctCount: 7 },
+      'Trung bình': { rateGrade: 3, practiceScore: 3, correctCount: 6 },
+      'Yếu': { rateGrade: 2, practiceScore: 2, correctCount: 4 }
+    };
+    return presets[String(rating || '').trim()] || presets['Khá'];
+  }
+
+  async function handleCommentCheckpoint({
+    studentName,
+    commentText,
+    rating = 'Khá',
+    checkpointData = null
+  } = {}) {
+    if (!studentName || !commentText || !commentText.trim()) {
+      throw new Error('Tên học viên hoặc nội dung nhận xét không được để trống.');
+    }
+
+    const drawer = getDrawer();
+    const scope = drawer || document;
+    const rows = Array.from(scope.querySelectorAll('tr, .MuiTableRow-root, .ant-table-row, .student-card'));
+    const studentRow = rows.find(r => (r.innerText || '').includes(studentName));
+    if (!studentRow) {
+      throw new Error(`Không tìm thấy hàng thông tin của học viên "${studentName}" trên giao diện.`);
+    }
+
+    const commentBtn = Array.from(studentRow.querySelectorAll('button')).find(b =>
+      /nhận xét học sinh|nhận xét|comment/i.test(b.innerText || '')
+    );
+    if (!commentBtn) {
+      throw new Error(`Không tìm thấy nút "Nhận xét" cho học viên "${studentName}".`);
+    }
+
+    commentBtn.scrollIntoView({ behavior: 'instant', block: 'center' });
+    dispatchFullClick(commentBtn);
+
+    const modal = await waitForCondition(() => {
+      const d = getCheckpointDialog();
+      if (!d) return null;
+      return (d.innerText || '').includes(studentName) ? d : null;
+    }, { timeout: 10000 }) || await waitForCondition(() => getCheckpointDialog(), { timeout: 3000 });
+
+    if (!modal) {
+      throw new Error(`Không mở được modal Checkpoint cho "${studentName}".`);
+    }
+    await sleep(500);
+
+    try {
+      // BƯỚC 1: Xử lý View Mode (nếu chưa có input[type="radio"] thì bấm nút Chỉnh sửa/Edit; tuyệt đối không bấm Switch)
+      let activeModal = modal;
+      let radios = Array.from(activeModal.querySelectorAll('input[type="radio"]'));
+      if (radios.length === 0) {
+        const editBtn = Array.from(activeModal.querySelectorAll('button')).find(b => {
+          if (b.getAttribute('role') === 'switch' || b.closest('[class*="Switch"], [class*="switch"]')) return false;
+          return /chỉnh sửa|^sửa$|^edit$/i.test((b.innerText || '').trim()) || Boolean(b.querySelector('.anticon-edit'));
+        }) || activeModal.querySelector('.anticon-edit');
+
+        if (!editBtn || !isVisible(editBtn)) {
+          throw new Error(`Modal Checkpoint của "${studentName}" đang ở View Mode nhưng không tìm thấy nút Chỉnh sửa (Edit).`);
+        }
+
+        dispatchFullClick(editBtn);
+
+        const readyModal = await waitForCondition(() => {
+          const m = getCheckpointDialog() || activeModal;
+          if (!m) return null;
+          return m.querySelectorAll('input[type="radio"]').length > 0 ? m : null;
+        }, { timeout: 8000 });
+
+        if (!readyModal) {
+          throw new Error(`Đã bấm Chỉnh sửa nhưng form radio Checkpoint của "${studentName}" không hiển thị.`);
+        }
+        activeModal = readyModal;
+        await sleep(300);
+        radios = Array.from(activeModal.querySelectorAll('input[type="radio"]'));
+      }
+
+      const defaults = getCheckpointDefaultsFromRating(rating || checkpointData?.rating);
+      const rateGrades = (checkpointData && checkpointData.rateGrades && typeof checkpointData.rateGrades === 'object')
+        ? checkpointData.rateGrades
+        : {};
+      const defaultGrade = (Number(rateGrades._default) >= 1 && Number(rateGrades._default) <= 5)
+        ? Math.round(Number(rateGrades._default))
+        : defaults.rateGrade;
+      const orderedGrades = Object.entries(rateGrades)
+        .filter(([k, v]) => k !== '_default' && Number(v) >= 1 && Number(v) <= 5)
+        .map(([, v]) => Math.round(Number(v)));
+
+      // BƯỚC 3: Chấm điểm Radio (Competency Score & Khảo sát phụ huynh)
+      const radioGroups = new Map();
+      radios.forEach((r, idx) => {
+        const groupKey = r.name || `group_${Math.floor(idx / 5)}`;
+        if (!radioGroups.has(groupKey)) radioGroups.set(groupKey, []);
+        radioGroups.get(groupKey).push(r);
+      });
+
+      let groupIdx = 0;
+      for (const [groupKey, groupRadios] of radioGroups.entries()) {
+        const directGrade = Number(rateGrades[groupKey]);
+        const targetScore = (directGrade >= 1 && directGrade <= 5)
+          ? Math.round(directGrade)
+          : (orderedGrades[groupIdx] || defaultGrade);
+
+        const targetRadio =
+          groupRadios.find(r => Number(r.value) === targetScore) ||
+          groupRadios[Math.min(groupRadios.length - 1, Math.max(0, targetScore - 1))];
+
+        if (targetRadio && !targetRadio.checked && !targetRadio.disabled) {
+          targetRadio.click();
+        }
+        groupIdx++;
+      }
+      await sleep(150);
+
+      // BƯỚC 4: Điền Practice Score & Tích Checkbox Checkpoint (0.5 điểm/ô)
+      const practiceScore = (checkpointData && checkpointData.practiceScore !== undefined && checkpointData.practiceScore !== null)
+        ? Math.max(0, Math.min(5, Number(checkpointData.practiceScore)))
+        : defaults.practiceScore;
+
+      const practiceInput = Array.from(activeModal.querySelectorAll('input[type="text"], input[type="number"]'))
+        .find(el => !el.disabled && !el.readOnly);
+      if (practiceInput) {
+        setReactValue(practiceInput, String(practiceScore));
+      }
+
+      const checkpointBoxes = Array.from(activeModal.querySelectorAll('input[type="checkbox"]')).filter((cb) => {
+        if (cb.disabled) return false;
+        const cls = typeof cb.className === 'string' ? cb.className.toLowerCase() : '';
+        const isSwitch =
+          cb.getAttribute('role') === 'switch' ||
+          cls.includes('switch') ||
+          Boolean(cb.closest('[class*="Switch"], [class*="switch"]'));
+        return !isSwitch;
+      });
+
+      const cpQuestions = Array.isArray(checkpointData?.checkpointQuestions) ? checkpointData.checkpointQuestions : null;
+      const targetCorrectCount = (checkpointData && typeof checkpointData.correctCount === 'number')
+        ? Math.max(0, Math.min(checkpointBoxes.length, Math.round(checkpointData.correctCount)))
+        : ((checkpointData && typeof checkpointData.checkpointScore === 'number')
+          ? Math.max(0, Math.min(checkpointBoxes.length, Math.round(checkpointData.checkpointScore / 0.5)))
+          : defaults.correctCount);
+
+      for (let i = 0; i < checkpointBoxes.length; i++) {
+        const cb = checkpointBoxes[i];
+        const shouldCheck = (cpQuestions && i < cpQuestions.length)
+          ? Boolean(cpQuestions[i]?.result)
+          : (i < targetCorrectCount);
+        if (cb.checked !== shouldCheck) {
+          cb.click();
+        }
+      }
+      await sleep(150);
+
+      // BƯỚC 5: Lọc đúng ô Nhận xét chung (bỏ qua 18 ô tiêu chí ĐNL có điểm 1 2 3 4 5), điền và bấm Lưu
+      const commentBox = Array.from(activeModal.querySelectorAll('textarea')).find((el) => {
+        const isHidden =
+          el.getAttribute('aria-hidden') === 'true' ||
+          el.readOnly ||
+          getComputedStyle(el).visibility === 'hidden';
+        const parentText = el.parentElement?.parentElement?.innerText || '';
+        const isCompetencyItem = /1\s*2\s*3\s*4\s*5/.test(parentText);
+        return !isHidden && !isCompetencyItem;
+      });
+
+      if (!commentBox) {
+        throw new Error(`Không tìm thấy ô Nhận xét chung trong modal Checkpoint của "${studentName}".`);
+      }
+
+      setReactValue(commentBox, commentText.trim());
+      await sleep(250);
+
+      const saveBtn = Array.from(activeModal.querySelectorAll('button')).find(b =>
+        /^(lưu|save|hoàn thành)$/i.test((b.innerText || '').trim())
+      ) || activeModal.querySelector('.ant-btn-primary');
+
+      if (!saveBtn || !isVisible(saveBtn)) {
+        throw new Error(`Không tìm thấy nút Lưu (Save) trong modal Checkpoint của "${studentName}".`);
+      }
+
+      saveBtn.click();
+
+      // Chờ modal đóng hoàn toàn hoặc chuyển ra khỏi trạng thái form lưu
+      const closedOrSaved = await waitForCondition(() => {
+        const m = getCheckpointDialog();
+        if (!m) return 'CLOSED';
+        const hasSave = Array.from(m.querySelectorAll('button')).some(b =>
+          /^(lưu|save|hoàn thành)$/i.test((b.innerText || '').trim())
+        );
+        return !hasSave ? 'VIEW_MODE' : false;
+      }, { timeout: 10000 });
+
+      if (!closedOrSaved) {
+        throw new Error(`Quá thời gian chờ lưu Checkpoint cho "${studentName}".`);
+      }
+
+      if (closedOrSaved === 'VIEW_MODE') {
+        await sleep(300);
+        await closeCommentModal();
+        await waitForCondition(() => !getCheckpointDialog(), { timeout: 5000 });
+      }
+
+      await sleep(300);
+      log('INFO', `[CheckpointDOM] Đã lưu Checkpoint thành công cho "${studentName}".`);
+      return {
+        success: true,
+        status: 'VERIFIED',
+        studentName,
+        message: `Đã lưu nhận xét & điểm Checkpoint thành công cho ${studentName} (DOM).`,
+        savedContent: commentText.trim()
+      };
+    } catch (err) {
+      await closeCommentModal().catch(() => {});
+      throw err;
+    }
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
@@ -1135,6 +1375,13 @@
           sendResponse(await handleGetStudents(message.sessionNumber));
         } else if (action === 'LMS_COMMENT_SINGLE') {
           sendResponse(await handleCommentSingle(message.studentName, message.commentText, message.forceOverwrite));
+        } else if (action === 'LMS_COMMENT_CHECKPOINT') {
+          sendResponse(await handleCommentCheckpoint({
+            studentName: message.studentName,
+            commentText: message.commentText,
+            rating: message.rating,
+            checkpointData: message.checkpointData
+          }));
         } else {
           sendResponse({ success: false, error: `Unknown LMS action: ${action}` });
         }

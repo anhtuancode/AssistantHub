@@ -311,6 +311,18 @@
           content
           commentAreaId
           type
+          checkpoint {
+            practiceScore
+            checkpointScore
+            checkpointQuestions {
+              id
+              title
+              result
+              score
+              __typename
+            }
+            __typename
+          }
           __typename
         }
         __typename
@@ -349,13 +361,25 @@
       defaultCommentAreas {
         id
         name
+        translations {
+          key
+          value
+          locale
+          __typename
+        }
         fieldName
         type
         slots
+        rates {
+          value
+          commentSamples
+          __typename
+        }
         sortOrder
         isActive
         isPublic
         isRequired
+        guideline
         __typename
       }
       __typename

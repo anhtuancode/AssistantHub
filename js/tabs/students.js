@@ -26,11 +26,149 @@ let currentClass = null;
 let currentSession = null;
 let currentStudents = [];
 let currentSummary = '';
+let currentCheckpointAreas = [];
 let isRestoredDraft = false;
 let currentDraftStatus = null; // 'draft' | 'saved' | null
 let currentSavedAt = null;
 let currentStyleConfig = { ...DEFAULT_COMMENT_STYLE_CONFIG };
 let isQuickStyleBound = false;
+
+export function isCheckpointSession(classCode = '', sessionNumber = null) {
+  const upper = String(classCode || '').toUpperCase();
+  const sNum = Number(sessionNumber);
+  if (!Number.isFinite(sNum)) return false;
+  if (upper.includes('ROB')) return sNum === 4 || sNum === 8;
+  const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
+  if (isC4K) return sNum === 5 || sNum === 9;
+  return false;
+}
+
+export function getCheckpointNumber(classCode = '', sessionNumber = null) {
+  if (!isCheckpointSession(classCode, sessionNumber)) return null;
+  const sNum = Number(sessionNumber);
+  return (sNum === 4 || sNum === 5) ? 1 : 2;
+}
+
+function getCurrentClassCode() {
+  if (!currentClass) return '';
+  return String(
+    currentClass.classCode ||
+    currentClass.code ||
+    (currentClass.title ? currentClass.title.split('—')[0].trim() : '') ||
+    currentClass.id ||
+    ''
+  ).trim();
+}
+
+function isCurrentSessionCheckpoint() {
+  return isCheckpointSession(getCurrentClassCode(), currentSession ? currentSession.sessionNumber : null);
+}
+
+function isParentSurveyArea(area = {}) {
+  const label = `${area.name || ''} ${area.fieldName || ''}`.normalize('NFC').toLowerCase();
+  if (/phụ huynh|parent|khảo sát|survey/.test(label)) return true;
+  if (area.type === 'RATE' && Array.isArray(area.rates) && area.rates.length > 0) {
+    const hasScale1to5 = area.rates.some(r => {
+      const v = Number(r?.value);
+      return Number.isFinite(v) && v >= 1 && v <= 5;
+    });
+    if (!hasScale1to5) return true;
+  }
+  return false;
+}
+
+function round1(n) {
+  return Math.round((Number(n) || 0) * 10) / 10;
+}
+
+function computeRankFromTotal(total) {
+  const s = Number(total) || 0;
+  if (s >= 4.5) return 'S';
+  if (s >= 4.2) return 'A';
+  if (s >= 3.5) return 'B';
+  if (s >= 2.5) return 'C';
+  return 'D';
+}
+
+function buildDefaultQuestionsForUi(existing = [], correctCount = 8) {
+  const safeCount = Math.max(0, Math.min(10, Math.round(Number(correctCount) || 0)));
+  return Array.from({ length: 10 }, (_, idx) => {
+    const prev = Array.isArray(existing) ? existing[idx] : null;
+    const item = {
+      title: prev?.title || `${idx + 1}. `,
+      result: prev && typeof prev.result === 'boolean' && arguments.length < 2 ? prev.result : idx < safeCount,
+      score: Number(prev?.score ?? 0.5) || 0.5
+    };
+    if (prev?.id) item.id = prev.id;
+    return item;
+  });
+}
+
+function recalculateCheckpointData(cpData = {}, areas = currentCheckpointAreas) {
+  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+  const rateGrades = (cpData.rateGrades && typeof cpData.rateGrades === 'object') ? { ...cpData.rateGrades } : {};
+
+  let rSum = 0;
+  let rCnt = 0;
+  if (rateAreas.length > 0) {
+    rateAreas.forEach(a => {
+      const g = Number(rateGrades[a.id]);
+      if (g > 0) { rSum += g; rCnt++; }
+    });
+  } else {
+    Object.values(rateGrades).forEach(v => {
+      const g = Number(v);
+      if (g > 0) { rSum += g; rCnt++; }
+    });
+  }
+
+  const competencyScore = rCnt > 0 ? round1(rSum / rCnt) : round1(cpData.competencyScore ?? 0);
+  const practiceScore = Math.max(0, Math.min(5, round1(cpData.practiceScore ?? 0)));
+  const questions = Array.isArray(cpData.checkpointQuestions) && cpData.checkpointQuestions.length > 0
+    ? cpData.checkpointQuestions
+    : buildDefaultQuestionsForUi([], cpData.correctCount ?? 8);
+  const correctCount = questions.filter(q => q && q.result).length;
+  const checkpointScore = round1(questions.reduce((acc, q) => acc + (q && q.result ? (Number(q.score) || 0.5) : 0), 0));
+  const totalScore = round1(competencyScore * 0.4 + practiceScore * 0.4 + checkpointScore * 0.2);
+  const rank = computeRankFromTotal(totalScore);
+
+  return {
+    ...cpData,
+    rateGrades,
+    practiceScore,
+    correctCount,
+    checkpointScore,
+    competencyScore,
+    totalScore,
+    rank,
+    checkpointQuestions: questions
+  };
+}
+
+function buildAutoMappedCheckpointData(rating = 'Khá', areas = currentCheckpointAreas, existingCp = null) {
+  const presetMap = {
+    'Giỏi': { practiceScore: 4.5, correctCount: 9, rateGrade: 5 },
+    'Khá': { practiceScore: 4.0, correctCount: 8, rateGrade: 4 },
+    'Trung bình khá': { practiceScore: 3.5, correctCount: 7, rateGrade: 3 },
+    'Trung bình': { practiceScore: 3.0, correctCount: 6, rateGrade: 3 },
+    'Yếu': { practiceScore: 2.0, correctCount: 4, rateGrade: 2 }
+  };
+  const preset = presetMap[rating] || presetMap['Khá'];
+  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+  const rateGrades = {};
+  rateAreas.forEach(a => { rateGrades[a.id] = preset.rateGrade; });
+  if (rateAreas.length === 0) {
+    rateGrades._default = preset.rateGrade;
+  }
+
+  const questions = buildDefaultQuestionsForUi(existingCp?.checkpointQuestions || [], preset.correctCount);
+  return recalculateCheckpointData({
+    rateGrades,
+    practiceScore: preset.practiceScore,
+    correctCount: preset.correctCount,
+    checkpointQuestions: questions
+  }, areas);
+}
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -87,6 +225,7 @@ export function saveCurrentDraft(options = {}) {
       updatedAt: Date.now(),
       studentStatuses: buildStudentStatusesMap(currentStudents),
       summary: summaryVal,
+      checkpointAreas: currentCheckpointAreas,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -119,6 +258,7 @@ export function syncStudentStatusesToDraft(studentsList = null) {
       updatedAt: Date.now(),
       studentStatuses: buildStudentStatusesMap(currentStudents),
       summary: currentSummary,
+      checkpointAreas: currentCheckpointAreas,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -184,15 +324,32 @@ function tryRestoreDraftIfExists() {
       currentSummary = draft.summary;
       if (summaryBox) summaryBox.value = draft.summary;
     }
+    if (Array.isArray(draft.checkpointAreas) && draft.checkpointAreas.length > 0 && currentCheckpointAreas.length === 0) {
+      currentCheckpointAreas = draft.checkpointAreas;
+    }
+    const isCp = isCurrentSessionCheckpoint();
     if (draft.students.length > 0) {
       const statusMap = draft.studentStatuses && typeof draft.studentStatuses === 'object' ? draft.studentStatuses : {};
       currentStudents = draft.students.map((s, idx) => {
         const stKey = getStudentStatusKey(s, idx);
         const mappedStatus = statusMap[stKey];
-        if (!s.saveStatus && mappedStatus && mappedStatus !== 'pending') {
-          return { ...s, saveStatus: mappedStatus };
+        const nextSt = (!s.saveStatus && mappedStatus && mappedStatus !== 'pending')
+          ? { ...s, saveStatus: mappedStatus }
+          : { ...s };
+        if (isCp && (nextSt.attendance || 'PRESENT') !== 'ABSENT') {
+          const baseCp = nextSt.checkpointData || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', currentCheckpointAreas);
+          const rateAreas = currentCheckpointAreas.filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+          const mergedGrades = { ...(baseCp.rateGrades || {}) };
+          const defaultGrade = Number(mergedGrades._default) || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', []).rateGrades._default || 4;
+          rateAreas.forEach(a => {
+            const existingG = Number(mergedGrades[a.id] ?? mergedGrades[a.commentAreaId]);
+            if (!(existingG >= 1 && existingG <= 5)) {
+              mergedGrades[a.id] = defaultGrade;
+            }
+          });
+          nextSt.checkpointData = recalculateCheckpointData({ ...baseCp, rateGrades: mergedGrades }, currentCheckpointAreas);
         }
-        return s;
+        return nextSt;
       });
     }
     currentDraftStatus = draft.status === 'saved' ? 'saved' : 'draft';
@@ -246,6 +403,7 @@ async function loadSessionDataFromLms() {
   // Reset sạch state của buổi cũ trước khi tải buổi mới
   currentSummary = '';
   currentStudents = [];
+  currentCheckpointAreas = [];
   currentDraftStatus = null;
   currentSavedAt = null;
   if (summaryBox) summaryBox.value = '';
@@ -301,6 +459,9 @@ async function loadSessionDataFromLms() {
         }
         return;
       }
+      if (Array.isArray(selData.defaultCommentAreas)) {
+        currentCheckpointAreas = selData.defaultCommentAreas;
+      }
     }
 
     // 2. LOAD_SUMMARY từ LMS
@@ -349,12 +510,22 @@ export async function initStudentsTab() {
 
 function updateHeaderInfo() {
   const pill = document.getElementById('students-selected-pill');
+  const cpBadge = document.getElementById('students-checkpoint-badge');
   const desc = document.getElementById('students-selected-desc');
 
   if (currentClass && currentSession) {
     if (pill) {
       pill.textContent = `${currentClass.title.split('—')[0].trim()} — ${currentSession.title || `Buổi ${currentSession.sessionNumber}`}`;
       pill.className = 'tag tag-blue';
+    }
+    if (cpBadge) {
+      const cpNum = getCheckpointNumber(getCurrentClassCode(), currentSession.sessionNumber);
+      if (cpNum) {
+        cpBadge.textContent = `Buổi Checkpoint ${cpNum}`;
+        cpBadge.style.display = 'inline-block';
+      } else {
+        cpBadge.style.display = 'none';
+      }
     }
     if (desc) {
       desc.textContent = `Lớp: ${currentClass.title} | ${currentSession.subtext || 'Đang thực hiện tự động hóa'}`;
@@ -364,6 +535,7 @@ function updateHeaderInfo() {
       pill.textContent = 'Chưa chọn buổi học';
       pill.className = 'tag tag-gray';
     }
+    if (cpBadge) cpBadge.style.display = 'none';
     if (desc) {
       desc.textContent = 'Chọn lớp và buổi học ở bước trước để tải danh sách học viên.';
     }
@@ -468,8 +640,6 @@ async function loadStudentsForSession() {
     `;
   }
 
-  const isDebugMockEnabled = () => typeof window !== 'undefined' && window.__MINDX_DEBUG_MOCK__ === true;
-
   try {
     const res = await apiRequest('/api/automation/students');
     const studentsList = (res && res.data && Array.isArray(res.data.students))
@@ -477,10 +647,14 @@ async function loadStudentsForSession() {
       : (res && Array.isArray(res.students) ? res.students : null);
 
     if (res && res.ok && studentsList) {
+      if (Array.isArray(res.defaultCommentAreas) && res.defaultCommentAreas.length > 0) {
+        currentCheckpointAreas = res.defaultCommentAreas;
+      }
+      const isCp = isCurrentSessionCheckpoint();
       currentStudents = studentsList.map((s, idx) => {
         const rawAtt = (s.attendanceStatus || s.attendance || 'ATTENDED').toUpperCase();
         const normalizedAtt = rawAtt === 'ABSENT' ? 'ABSENT' : 'PRESENT';
-        return {
+        const stObj = {
           id: s.id || `st-${idx}`,
           name: s.studentName || s.name,
           attendance: normalizedAtt,
@@ -490,51 +664,37 @@ async function loadStudentsForSession() {
           note: '',
           comment: ''
         };
+        if (isCp) {
+          stObj.checkpointData = s.checkpointData
+            ? recalculateCheckpointData(s.checkpointData, currentCheckpointAreas)
+            : buildAutoMappedCheckpointData('Khá', currentCheckpointAreas);
+        }
+        return stObj;
       });
     } else {
       await handleSessionExpiredIfAny(res);
-      if (isDebugMockEnabled()) {
-        currentStudents = generateMockStudents();
-      } else {
-        currentStudents = [];
-        setTeacherPointContext(currentClass, currentSession, []);
-        renderStudentsErrorBanner({
-          code: (res && res.code) || 'API_ERROR',
-          message: (res && (res.message || res.error)) || 'Không thể tải danh sách học viên từ MindX LMS.'
-        });
-        return;
-      }
-    }
-  } catch (err) {
-    console.warn('[Students] Lỗi nạp học viên:', err);
-    if (isDebugMockEnabled()) {
-      currentStudents = generateMockStudents();
-    } else {
       currentStudents = [];
       setTeacherPointContext(currentClass, currentSession, []);
       renderStudentsErrorBanner({
-        code: (err && err.code) || 'NETWORK_ERROR',
-        message: (err && err.message) || 'Lỗi kết nối khi tải danh sách học viên.'
+        code: (res && res.code) || 'API_ERROR',
+        message: (res && (res.message || res.error)) || 'Không thể tải danh sách học viên từ MindX LMS.'
       });
       return;
     }
+  } catch (err) {
+    console.warn('[Students] Lỗi nạp học viên:', err);
+    currentStudents = [];
+    setTeacherPointContext(currentClass, currentSession, []);
+    renderStudentsErrorBanner({
+      code: (err && err.code) || 'NETWORK_ERROR',
+      message: (err && err.message) || 'Lỗi kết nối khi tải danh sách học viên.'
+    });
+    return;
   }
 
   if (countBadge) countBadge.textContent = currentStudents.length;
   setTeacherPointContext(currentClass, currentSession, currentStudents);
   renderStudentsTable();
-}
-
-function generateMockStudents() {
-  const names = ['Nguyễn Hoàng Nam', 'Trần Bảo Anh', 'Lê Minh Khôi', 'Phạm Gia Huy', 'Đặng Tuấn Kiệt', 'Vũ Thảo Nguyên'];
-  return names.map((name, idx) => ({
-    id: `mock-${idx + 1}`,
-    name,
-    attendance: idx === 4 ? 'ABSENT' : 'PRESENT',
-    rating: idx === 0 ? 'Giỏi' : (idx === 3 ? 'Trung bình khá' : 'Khá'),
-    note: idx === 0 ? 'Hoàn thành bài tập rất nhanh' : '',
-    comment: ''
-  }));
 }
 
 const QUICK_NOTE_TAGS = [
@@ -549,6 +709,16 @@ const QUICK_NOTE_TAGS = [
   { label: 'Còn hơi rụt rè', type: 'improve' },
   { label: 'Cần luyện thêm ở nhà', type: 'improve' },
   { label: 'Cần đọc kỹ đề', type: 'improve' }
+];
+
+const CHECKPOINT_QUICK_NOTE_TAGS = [
+  { label: 'Thuyết trình tự tin', type: 'strength' },
+  { label: 'Nắm vững kiến thức nền', type: 'strength' },
+  { label: 'Tư duy giải quyết vấn đề tốt', type: 'strength' },
+  { label: 'Sản phẩm Checkpoint hoàn thiện', type: 'strength' },
+  { label: 'Cần cải thiện kỹ năng thuyết trình', type: 'improve' },
+  { label: 'Cần ôn lại kiến thức nền', type: 'improve' },
+  { label: 'Cần rèn thêm giải quyết vấn đề', type: 'improve' }
 ];
 
 function parseNoteTokens(noteStr) {
@@ -588,6 +758,9 @@ function renderStudentsTable() {
     return;
   }
 
+  const isCp = isCurrentSessionCheckpoint();
+  const activeTags = isCp ? CHECKPOINT_QUICK_NOTE_TAGS : QUICK_NOTE_TAGS;
+
   tbody.innerHTML = currentStudents.map((st, idx) => {
     const isPresent = st.attendance === 'PRESENT';
     const isAbsent = !isPresent;
@@ -595,15 +768,40 @@ function renderStudentsTable() {
     const disabledAttr = isAbsent ? 'disabled' : '';
     const disabledStyle = isAbsent ? 'opacity: 0.5; cursor: not-allowed; background-color: #F1F5F9;' : '';
 
+    if (isCp && isPresent && !st.checkpointData) {
+      st.checkpointData = buildAutoMappedCheckpointData(st.rating || 'Khá', currentCheckpointAreas);
+    }
+    const cp = st.checkpointData || null;
+
     const chipsHtml = isAbsent ? '' : `
       <div class="quick-note-chips" data-idx="${idx}">
-        ${QUICK_NOTE_TAGS.map(tag => {
+        ${activeTags.map(tag => {
           const isActive = noteTokens.includes(tag.label.toLowerCase());
           const typeCls = tag.type === 'improve' ? 'chip-improve' : '';
           return `<button type="button" class="quick-note-chip ${typeCls} ${isActive ? 'active' : ''}" data-idx="${idx}" data-tag="${escapeHtml(tag.label)}">${escapeHtml(tag.label)}</button>`;
         }).join('')}
       </div>
     `;
+
+    const cpInlineHtml = (isCp && isPresent && cp) ? `
+      <div class="cp-inline-bar" data-idx="${idx}" style="margin-top: 8px; padding: 8px 10px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px;">
+        <label style="display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #92400E;">
+          Thực hành:
+          <input type="number" class="form-control st-cp-practice" data-idx="${idx}" min="0" max="5" step="0.5" value="${cp.practiceScore ?? 4}" style="width: 60px; padding: 2px 6px; font-size: 12px;">
+        </label>
+        <label style="display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: #92400E;">
+          Trắc nghiệm (câu):
+          <input type="number" class="form-control st-cp-correct" data-idx="${idx}" min="0" max="10" step="1" value="${cp.correctCount ?? 8}" style="width: 56px; padding: 2px 6px; font-size: 12px;">
+          <span class="st-cp-quiz-score" data-idx="${idx}" style="color: #B45309;">(${cp.checkpointScore ?? 4}đ)</span>
+        </label>
+        <span class="tag tag-amber st-cp-summary-badge" data-idx="${idx}" style="font-size: 11px;">
+          NL: ${cp.competencyScore ?? 4} | Tổng: ${cp.totalScore ?? 4} | Rank: ${cp.rank || 'B'}
+        </span>
+        <button type="button" class="btn btn-secondary btn-xs btn-cp-criteria-detail" data-idx="${idx}" style="margin-left: auto;">
+          Chi tiết tiêu chí
+        </button>
+      </div>
+    ` : '';
 
     return `
       <tr data-student-idx="${idx}" class="${isAbsent ? 'student-row-absent' : ''}">
@@ -630,6 +828,7 @@ function renderStudentsTable() {
         <td>
           <input type="text" class="form-control st-note-input" data-idx="${idx}" value="${escapeHtml(st.note || '')}" ${disabledAttr} placeholder="${isAbsent ? 'Học viên vắng mặt' : 'Điểm mạnh / điểm cần sửa...'}" style="font-size: 12.5px; padding: 5px 10px; ${disabledStyle}">
           ${chipsHtml}
+          ${cpInlineHtml}
         </td>
         <td style="white-space: nowrap;">
           <button type="button" class="btn btn-secondary btn-xs btn-gen-single-comment" data-idx="${idx}" ${disabledAttr} style="${isAbsent ? 'opacity: 0.5; cursor: not-allowed;' : ''}">
@@ -654,9 +853,70 @@ function renderStudentsTable() {
     sel.onchange = () => {
       const idx = parseInt(sel.getAttribute('data-idx'), 10);
       currentStudents[idx].rating = sel.value;
+      if (isCp) {
+        currentStudents[idx].checkpointData = buildAutoMappedCheckpointData(
+          sel.value,
+          currentCheckpointAreas,
+          currentStudents[idx].checkpointData
+        );
+        saveCurrentDraft();
+        renderStudentsTable();
+        return;
+      }
       saveCurrentDraft();
     };
   });
+
+  if (isCp) {
+    const syncInlineCpBadge = (idx) => {
+      const cp = currentStudents[idx]?.checkpointData;
+      if (!cp) return;
+      const quizEl = tbody.querySelector(`.st-cp-quiz-score[data-idx="${idx}"]`);
+      const badgeEl = tbody.querySelector(`.st-cp-summary-badge[data-idx="${idx}"]`);
+      if (quizEl) quizEl.textContent = `(${cp.checkpointScore}đ)`;
+      if (badgeEl) badgeEl.textContent = `NL: ${cp.competencyScore} | Tổng: ${cp.totalScore} | Rank: ${cp.rank}`;
+    };
+
+    tbody.querySelectorAll('.st-cp-practice').forEach(inp => {
+      inp.oninput = () => {
+        const idx = parseInt(inp.getAttribute('data-idx'), 10);
+        const val = Math.max(0, Math.min(5, Number(inp.value) || 0));
+        const st = currentStudents[idx];
+        if (!st) return;
+        st.checkpointData = recalculateCheckpointData({
+          ...(st.checkpointData || buildAutoMappedCheckpointData(st.rating || 'Khá')),
+          practiceScore: val
+        }, currentCheckpointAreas);
+        syncInlineCpBadge(idx);
+        saveCurrentDraft();
+      };
+    });
+
+    tbody.querySelectorAll('.st-cp-correct').forEach(inp => {
+      inp.oninput = () => {
+        const idx = parseInt(inp.getAttribute('data-idx'), 10);
+        const count = Math.max(0, Math.min(10, Math.round(Number(inp.value) || 0)));
+        const st = currentStudents[idx];
+        if (!st) return;
+        const prevCp = st.checkpointData || buildAutoMappedCheckpointData(st.rating || 'Khá');
+        const questions = buildDefaultQuestionsForUi(prevCp.checkpointQuestions || [], count);
+        st.checkpointData = recalculateCheckpointData({
+          ...prevCp,
+          correctCount: count,
+          checkpointQuestions: questions
+        }, currentCheckpointAreas);
+        syncInlineCpBadge(idx);
+        saveCurrentDraft();
+      };
+    });
+
+    tbody.querySelectorAll('.btn-cp-criteria-detail').forEach(btn => {
+      btn.onclick = () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        openCheckpointCriteriaModal(idx);
+      };
+    });
+  }
 
   tbody.querySelectorAll('.st-note-input').forEach(inp => {
     inp.oninput = () => {
@@ -831,9 +1091,16 @@ function bindStudentsEvents() {
   document.querySelectorAll('.btn-quick-rate').forEach(btn => {
     btn.onclick = () => {
       const rate = btn.getAttribute('data-rate');
+      const isCp = isCurrentSessionCheckpoint();
       currentStudents.forEach(st => {
-        if (st.attendance === 'PRESENT') st.rating = rate;
+        if (st.attendance === 'PRESENT') {
+          st.rating = rate;
+          if (isCp) {
+            st.checkpointData = buildAutoMappedCheckpointData(rate, currentCheckpointAreas, st.checkpointData);
+          }
+        }
       });
+      if (isCp) saveCurrentDraft();
       renderStudentsTable();
     };
   });
@@ -968,4 +1235,99 @@ function bindStudentsQuickStyleEvents() {
       renderStudentsQuickStyleUI();
     });
   }
+}
+
+function openCheckpointCriteriaModal(studentIdx) {
+  const modal = document.getElementById('checkpoint-criteria-modal');
+  const titleEl = document.getElementById('cp-modal-title');
+  const subEl = document.getElementById('cp-modal-subtitle');
+  const bodyEl = document.getElementById('cp-modal-body');
+  const btnClose = document.getElementById('btn-cp-modal-close');
+  const btnCancel = document.getElementById('btn-cp-modal-cancel');
+  const btnSave = document.getElementById('btn-cp-modal-save');
+  const student = currentStudents[studentIdx];
+  if (!modal || !bodyEl || !student) return;
+
+  const cp = recalculateCheckpointData(
+    student.checkpointData || buildAutoMappedCheckpointData(student.rating || 'Khá', currentCheckpointAreas),
+    currentCheckpointAreas
+  );
+  const rateAreas = (Array.isArray(currentCheckpointAreas) ? currentCheckpointAreas : [])
+    .filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+
+  if (titleEl) titleEl.textContent = `Chi tiết tiêu chí Checkpoint — ${student.name}`;
+  if (subEl) {
+    subEl.textContent = `Thực hành: ${cp.practiceScore}/5 | Trắc nghiệm: ${cp.checkpointScore}/5 | Năng lực: ${cp.competencyScore}/5 | Tổng: ${cp.totalScore} (Rank ${cp.rank})`;
+  }
+
+  const rateSectionHtml = rateAreas.length > 0
+    ? rateAreas.map(area => {
+        const val = Number(cp.rateGrades?.[area.id] ?? 4);
+        return `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
+            <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Tiêu chí năng lực')}</span>
+            <select class="form-control cp-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
+              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+            </select>
+          </div>
+        `;
+      }).join('')
+    : `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
+        <span style="font-size: 13px; font-weight: 600; color: #0F172A;">Điểm năng lực chung (RATE 1–5)</span>
+        <select class="form-control cp-modal-rate-select" data-area-id="_default" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
+          ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(Number(cp.rateGrades?._default ?? 4) === n) ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+        </select>
+      </div>
+    `;
+
+  const questionsHtml = (cp.checkpointQuestions || []).map((q, qIdx) => `
+    <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 12.5px; cursor: pointer;">
+      <span>Câu ${qIdx + 1} (${Number(q.score) || 0.5}đ)</span>
+      <input type="checkbox" class="cp-modal-q-check" data-q-idx="${qIdx}" ${q.result ? 'checked' : ''}>
+    </label>
+  `).join('');
+
+  bodyEl.innerHTML = `
+    <div>
+      <div style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 8px;">Tiêu chí năng lực (RATE 1–5)</div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">${rateSectionHtml}</div>
+    </div>
+    <div>
+      <div style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 8px;">Chi tiết 10 câu Trắc nghiệm (0.5đ / câu)</div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;">${questionsHtml}</div>
+    </div>
+  `;
+
+  const close = () => { modal.style.display = 'none'; };
+  if (btnClose) btnClose.onclick = close;
+  if (btnCancel) btnCancel.onclick = close;
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+
+  if (btnSave) {
+    btnSave.onclick = () => {
+      const nextRateGrades = { ...(cp.rateGrades || {}) };
+      bodyEl.querySelectorAll('.cp-modal-rate-select').forEach(sel => {
+        const areaId = sel.getAttribute('data-area-id');
+        if (areaId) nextRateGrades[areaId] = Number(sel.value) || 4;
+      });
+      const nextQuestions = (cp.checkpointQuestions || []).map(q => ({ ...q }));
+      bodyEl.querySelectorAll('.cp-modal-q-check').forEach(chk => {
+        const qIdx = parseInt(chk.getAttribute('data-q-idx'), 10);
+        if (nextQuestions[qIdx]) nextQuestions[qIdx].result = chk.checked;
+      });
+
+      student.checkpointData = recalculateCheckpointData({
+        ...cp,
+        rateGrades: nextRateGrades,
+        checkpointQuestions: nextQuestions
+      }, currentCheckpointAreas);
+      saveCurrentDraft();
+      renderStudentsTable();
+      close();
+      toast.success(`Đã cập nhật tiêu chí Checkpoint cho ${student.name}.`);
+    };
+  }
+
+  modal.style.display = 'flex';
 }

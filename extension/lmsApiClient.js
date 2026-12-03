@@ -388,6 +388,225 @@
     return 'UNMARKED';
   }
 
+  function isCheckpointSession(classCode = '', sessionNumber = null) {
+    const upper = String(classCode || '').toUpperCase();
+    const sNum = Number(sessionNumber);
+    if (!Number.isFinite(sNum)) return false;
+    if (upper.includes('ROB')) return sNum === 4 || sNum === 8;
+    const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
+    if (isC4K) return sNum === 5 || sNum === 9;
+    return false;
+  }
+
+  function isParentSurveyArea(area = {}) {
+    const label = `${area.name || ''} ${area.fieldName || ''}`.normalize('NFC').toLowerCase();
+    if (/phụ huynh|parent|khảo sát|survey/.test(label)) return true;
+    if (area.type === 'RATE' && Array.isArray(area.rates) && area.rates.length > 0) {
+      const hasScale1to5 = area.rates.some(r => {
+        const v = Number(r?.value);
+        return Number.isFinite(v) && v >= 1 && v <= 5;
+      });
+      if (!hasScale1to5) return true;
+    }
+    return false;
+  }
+
+  function getDefaultGradeFromRating(rating = '') {
+    const map = {
+      'Giỏi': 5,
+      'Khá': 4,
+      'Trung bình khá': 3,
+      'Trung bình': 3,
+      'Yếu': 2
+    };
+    return map[String(rating || '').trim()] || 4;
+  }
+
+  function resolveRateGrade(area = {}, cpInput = {}, rating = '') {
+    const rateGrades = (cpInput && cpInput.rateGrades && typeof cpInput.rateGrades === 'object')
+      ? cpInput.rateGrades
+      : {};
+    const candidates = [
+      area.id !== undefined ? rateGrades[area.id] : undefined,
+      area.commentAreaId !== undefined ? rateGrades[area.commentAreaId] : undefined,
+      area.fieldName !== undefined ? rateGrades[area.fieldName] : undefined,
+      rateGrades._default
+    ];
+    for (const raw of candidates) {
+      const g = Number(raw);
+      if (Number.isFinite(g) && g >= 1 && g <= 5) {
+        return Math.round(g);
+      }
+    }
+    return getDefaultGradeFromRating(rating || cpInput?.rating);
+  }
+
+  function getActiveCheckpointAreas(defaultCommentAreas = [], sessionNumber = null, slotIndex = null, slotId = null) {
+    const sNum = Number(sessionNumber);
+    const allActive = (Array.isArray(defaultCommentAreas) ? defaultCommentAreas : [])
+      .filter(a => a && a.isActive !== false);
+
+    const hasZeroBasedSlot = allActive.some(a =>
+      Array.isArray(a.slots) && a.slots.some(s => s !== null && s !== '' && Number(s) === 0)
+    );
+    const zeroIdx = (typeof slotIndex === 'number' && !Number.isNaN(slotIndex)) ? slotIndex : (sNum - 1);
+
+    const matchByTarget = (targetNum) => allActive
+      .filter(a => {
+        if (!Array.isArray(a.slots) || a.slots.length === 0) {
+          return a.type === 'CONTENT' || a.isRequired === true;
+        }
+        if (slotId && a.slots.includes(slotId)) return true;
+        return a.slots.some(s => s !== null && s !== '' && Number(s) === targetNum);
+      })
+      .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+
+    const primaryTarget = hasZeroBasedSlot ? zeroIdx : sNum;
+    let matched = matchByTarget(primaryTarget);
+
+    // Fallback: nếu không tìm thấy bất kỳ tiêu chí RATE/CHECKPOINT nào theo primaryTarget, thử chỉ số còn lại (0-based <-> 1-based)
+    const hasCpOrRate = matched.some(a => a.type === 'RATE' || a.type === 'CHECKPOINT');
+    if (!hasCpOrRate) {
+      const altTarget = hasZeroBasedSlot ? sNum : zeroIdx;
+      const altMatched = matchByTarget(altTarget);
+      if (altMatched.some(a => a.type === 'RATE' || a.type === 'CHECKPOINT')) {
+        matched = altMatched;
+      }
+    }
+    return matched;
+  }
+
+  function buildDefaultCheckpointQuestions(existingQuestions = [], correctCount = null, area = null) {
+    const templateQuestions = Array.isArray(area?.checkpointQuestions) && area.checkpointQuestions.length > 0
+      ? area.checkpointQuestions
+      : null;
+    const count = templateQuestions ? templateQuestions.length : 10;
+    const targetCorrect = typeof correctCount === 'number' && !Number.isNaN(correctCount)
+      ? Math.max(0, Math.min(count, Math.round(correctCount)))
+      : null;
+
+    return Array.from({ length: count }, (_, idx) => {
+      const existing = Array.isArray(existingQuestions) ? existingQuestions[idx] : null;
+      const tpl = templateQuestions ? templateQuestions[idx] : null;
+      const score = Number(existing?.score ?? tpl?.score ?? 0.5) || 0.5;
+      const title = String(existing?.title || tpl?.title || `${idx + 1}. `).trimEnd() + (existing?.title || tpl?.title ? '' : ' ');
+      const result = targetCorrect !== null
+        ? idx < targetCorrect
+        : Boolean(existing?.result);
+      const item = {
+        title: title.startsWith(`${idx + 1}.`) ? title : `${idx + 1}. ${title}`,
+        result,
+        score
+      };
+      if (existing?.id) item.id = existing.id;
+      else if (tpl?.id) item.id = tpl.id;
+      return item;
+    });
+  }
+
+  function round1(num) {
+    return Math.round((Number(num) || 0) * 10) / 10;
+  }
+
+  function computeCheckpointRank(totalScore) {
+    const s = Number(totalScore) || 0;
+    if (s >= 4.5) return 'S';
+    if (s >= 4.2) return 'A';
+    if (s >= 3.5) return 'B';
+    if (s >= 2.5) return 'C';
+    return 'D';
+  }
+
+  function computeCheckpointScores(checkpointData = {}, activeAreas = [], weights = null, rating = '') {
+    const rateGrades = (checkpointData && checkpointData.rateGrades && typeof checkpointData.rateGrades === 'object')
+      ? checkpointData.rateGrades
+      : {};
+    const rateAreas = (Array.isArray(activeAreas) ? activeAreas : [])
+      .filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+
+    let rateSum = 0;
+    let rateCount = 0;
+    if (rateAreas.length > 0) {
+      for (const area of rateAreas) {
+        const g = resolveRateGrade(area, checkpointData, rating);
+        if (g > 0) {
+          rateSum += g;
+          rateCount++;
+        }
+      }
+    } else {
+      for (const val of Object.values(rateGrades)) {
+        const g = Number(val);
+        if (g > 0) {
+          rateSum += g;
+          rateCount++;
+        }
+      }
+    }
+
+    const competencyScore = rateCount > 0
+      ? round1(rateSum / rateCount)
+      : round1(checkpointData.competencyScore || getDefaultGradeFromRating(rating || checkpointData.rating));
+    const practiceScore = Math.max(0, Math.min(5, round1(checkpointData.practiceScore ?? 0)));
+
+    const questions = Array.isArray(checkpointData.checkpointQuestions) ? checkpointData.checkpointQuestions : [];
+    const computedQuiz = questions.length > 0
+      ? round1(questions.reduce((acc, q) => acc + (q && q.result ? (Number(q.score) || 0.5) : 0), 0))
+      : round1(checkpointData.checkpointScore ?? 0);
+    const checkpointScore = checkpointData.checkpointScore !== undefined && checkpointData.checkpointScore !== null && questions.length === 0
+      ? Math.max(0, Math.min(5, round1(checkpointData.checkpointScore)))
+      : Math.max(0, Math.min(5, computedQuiz));
+
+    const wComp = Number(weights?.competency ?? 0.4);
+    const wPrac = Number(weights?.practice ?? 0.4);
+    const wQuiz = Number(weights?.checkpoint ?? 0.2);
+    const totalScore = round1(competencyScore * wComp + practiceScore * wPrac + checkpointScore * wQuiz);
+    const rank = computeCheckpointRank(totalScore);
+
+    return { competencyScore, practiceScore, checkpointScore, totalScore, rank };
+  }
+
+  function escapeHtmlText(str = '') {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function buildCheckpointSummaryHtml({
+    commentText = '',
+    checkpointScore = 0,
+    practiceScore = 0,
+    competencyScore = 0,
+    checkpointQuestions = [],
+    rateEntries = []
+  } = {}) {
+    const qLines = (Array.isArray(checkpointQuestions) ? checkpointQuestions : []).map((q, idx) => {
+      const label = escapeHtmlText(q?.title || `${idx + 1}.`);
+      const pts = q && q.result ? (Number(q.score) || 0.5) : 0;
+      return `<li>${label} ${pts} điểm</li>`;
+    }).join('');
+
+    const rateLines = (Array.isArray(rateEntries) ? rateEntries : []).map((entry) => {
+      const areaTitle = escapeHtmlText(entry.name || 'Tiêu chí');
+      const sampleText = escapeHtmlText(stripHtmlToText(entry.content || '') || `Mức ${entry.grade}/5`);
+      return `<li><strong>${areaTitle} (${entry.grade}/5):</strong> ${sampleText}</li>`;
+    }).join('');
+
+    const commentHtml = toHtmlParagraphs(commentText);
+
+    return [
+      '<div style="list-style-type:circle">',
+      `<p><strong>Điểm lý thuyết:</strong> ${checkpointScore}/5</p>`,
+      qLines ? `<ul>${qLines}</ul>` : '',
+      `<p><strong>Điểm thực hành:</strong> ${practiceScore}/5</p>`,
+      `<p><strong>Điểm năng lực:</strong> ${competencyScore}/5</p>`,
+      rateLines ? `<ul>${rateLines}</ul>` : '',
+      commentHtml ? `<p><strong>Đánh giá chung:</strong></p>${commentHtml}` : '',
+      '</div>'
+    ].filter(Boolean).join('');
+  }
+
   async function scanClasses({ status = 'running', search = '' } = {}) {
     const auth = await getValidAuth();
     const queries = getQueries();
@@ -492,7 +711,26 @@
 
     const classSiteId = cls.classSites?.[0]?._id || cls.students?.[0]?.classSite?._id || null;
     const courseProcessId = cls.courseProcessId || cls.courseProcess?.id || cls.course?.courseProcess?.id || null;
-    const defaultCommentAreas = cls.courseProcess?.defaultCommentAreas || cls.course?.courseProcess?.defaultCommentAreas || [];
+    const clsAreas = Array.isArray(cls.courseProcess?.defaultCommentAreas) && cls.courseProcess.defaultCommentAreas.length > 0
+      ? cls.courseProcess.defaultCommentAreas
+      : null;
+    const crsAreas = Array.isArray(cls.course?.courseProcess?.defaultCommentAreas) && cls.course.courseProcess.defaultCommentAreas.length > 0
+      ? cls.course.courseProcess.defaultCommentAreas
+      : [];
+    const crsAreaMap = new Map(crsAreas.map(a => [a.id, a]));
+    const defaultCommentAreas = clsAreas
+      ? clsAreas.map(a => {
+          const fallback = crsAreaMap.get(a.id);
+          if (!fallback) return a;
+          return {
+            ...fallback,
+            ...a,
+            rates: (Array.isArray(a.rates) && a.rates.length > 0) ? a.rates : (fallback.rates || []),
+            translations: (Array.isArray(a.translations) && a.translations.length > 0) ? a.translations : (fallback.translations || []),
+            guideline: a.guideline ?? fallback.guideline ?? null
+          };
+        })
+      : crsAreas;
     const normalizedSlots = sortAndNormalizeSlots(Array.isArray(cls.slots) ? cls.slots : []);
 
     activeClassContext = {
@@ -592,6 +830,12 @@
       }
     }
 
+    const isCheckpoint = isCheckpointSession(clsCtx.classCode, targetNum);
+    const slotIndex = typeof slot.index === 'number' ? slot.index : (slot.index !== undefined && slot.index !== null && slot.index !== '' ? Number(slot.index) : null);
+    const activeCheckpointAreas = isCheckpoint
+      ? getActiveCheckpointAreas(clsCtx.defaultCommentAreas || [], targetNum, slotIndex, slot._id)
+      : [];
+
     const rawAttendances = Array.isArray(slot.studentAttendance) ? slot.studentAttendance : [];
     const students = rawAttendances.map((att, idx) => {
       const stId = att.student?.id || `st-${idx}`;
@@ -600,7 +844,49 @@
       const mk = makeupByStudentId.get(stId);
       const rawComment = att.comment || (mk && mk.content) || '';
 
-      return {
+      let studentCommentText = stripHtmlToText(rawComment);
+      let checkpointData = null;
+
+      if (isCheckpoint) {
+        const savedByAreas = Array.isArray(att.commentByAreas) && att.commentByAreas.length > 0
+          ? att.commentByAreas
+          : (Array.isArray(mk?.commentByAreas) ? mk.commentByAreas : []);
+        const contentAreaSaved = savedByAreas.find(a => a && a.type === 'CONTENT');
+        if (contentAreaSaved && contentAreaSaved.content) {
+          studentCommentText = stripHtmlToText(contentAreaSaved.content);
+        }
+
+        const rateGrades = {};
+        savedByAreas
+          .filter(a => a && a.type === 'RATE' && a.commentAreaId)
+          .forEach((a) => {
+            if (Number(a.grade) > 0) rateGrades[a.commentAreaId] = Number(a.grade);
+          });
+
+        const cpAreaSaved = savedByAreas.find(a => a && a.type === 'CHECKPOINT');
+        const cpObj = cpAreaSaved?.checkpoint || null;
+        if (cpObj || Object.keys(rateGrades).length > 0) {
+          const questions = buildDefaultCheckpointQuestions(cpObj?.checkpointQuestions || []);
+          const scores = computeCheckpointScores({
+            rateGrades,
+            practiceScore: cpObj?.practiceScore ?? 0,
+            checkpointScore: cpObj?.checkpointScore ?? 0,
+            checkpointQuestions: questions
+          }, activeCheckpointAreas);
+
+          checkpointData = {
+            rateGrades,
+            practiceScore: scores.practiceScore,
+            checkpointScore: scores.checkpointScore,
+            competencyScore: scores.competencyScore,
+            totalScore: scores.totalScore,
+            rank: scores.rank,
+            checkpointQuestions: questions
+          };
+        }
+      }
+
+      const baseStudent = {
         id: stId,
         studentId: stId,
         studentAttendanceId: att._id,
@@ -609,11 +895,17 @@
         attendanceStatus: attStatus,
         attendance: attStatus === 'ABSENT' ? 'ABSENT' : 'PRESENT',
         attendanceLabel: attStatus === 'ABSENT' ? 'Vắng' : (attStatus === 'ATTENDED' ? 'Có mặt' : 'Chưa điểm danh'),
-        comment: stripHtmlToText(rawComment),
+        comment: studentCommentText,
         commentStatus: att.commentStatus?.status || (rawComment ? 'COMMENTED' : 'PENDING'),
         sendCommentStatus: att.sendCommentStatus || 'PENDING',
         canComment: attStatus !== 'ABSENT'
       };
+
+      if (isCheckpoint && checkpointData) {
+        baseStudent.checkpointData = checkpointData;
+      }
+
+      return baseStudent;
     });
 
     const summary = stripHtmlToText(slot.summary || '');
@@ -624,7 +916,10 @@
       classSiteId: clsCtx.classSiteId,
       courseProcessId: clsCtx.courseProcessId,
       defaultCommentAreas: clsCtx.defaultCommentAreas || [],
+      isCheckpoint,
+      activeCheckpointAreas,
       slotId: slot._id,
+      slotIndex,
       slotType: 'Default',
       sessionNumber: targetNum,
       summary,
@@ -636,7 +931,8 @@
       success: true,
       sessionNumber: targetNum,
       summary,
-      students
+      students,
+      ...(isCheckpoint ? { isCheckpoint: true, defaultCommentAreas: activeCheckpointAreas } : {})
     };
   }
 
@@ -657,7 +953,11 @@
       err.errorCode = 'GRAPHQL_ERROR';
       throw err;
     }
-    return { success: true, students: sessCtx.students || [] };
+    return {
+      success: true,
+      students: sessCtx.students || [],
+      ...(sessCtx.isCheckpoint ? { isCheckpoint: true, defaultCommentAreas: sessCtx.activeCheckpointAreas || [] } : {})
+    };
   }
 
   async function saveSummary({ content }) {
@@ -696,6 +996,17 @@
     return { success: true, message: 'Đã lưu Summary lên MindX LMS qua GraphQL API.' };
   }
 
+  async function getActiveSessionMeta() {
+    const sessCtx = await ensureSessionContext();
+    if (!sessCtx) return null;
+    return {
+      classId: sessCtx.classId,
+      classCode: sessCtx.classCode,
+      sessionNumber: sessCtx.sessionNumber,
+      isCheckpoint: isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber)
+    };
+  }
+
   async function saveSingleComment({ studentName, studentId, commentText }) {
     const sessCtx = await ensureSessionContext();
     if (!sessCtx) {
@@ -703,6 +1014,14 @@
       err.errorCode = 'GRAPHQL_ERROR';
       throw err;
     }
+
+    // Các buổi Checkpoint (ROB 4, 8 và C4K 5, 9) KHÔNG dùng GraphQL API — chạy thẳng luồng DOM automation
+    if (isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber)) {
+      const err = new Error('Buổi Checkpoint sử dụng luồng DOM automation trực tiếp, bỏ qua GraphQL API.');
+      err.errorCode = 'CHECKPOINT_DOM_ONLY';
+      throw err;
+    }
+
     const auth = await getValidAuth();
     const queries = getQueries();
 
@@ -718,6 +1037,7 @@
       throw err;
     }
 
+    // Luồng buổi thường: giữ nguyên 100% schema & logic cũ
     const areas = sessCtx.defaultCommentAreas || [];
     const contentArea = areas.find(a => a.type === 'CONTENT' || a.fieldName === 'content') || areas[0] || null;
     const htmlComment = toHtmlParagraphs(commentText);
@@ -788,7 +1108,12 @@
     getCachedStudentsFromContext,
     saveSummary,
     saveSingleComment,
-    resetContexts
+    getActiveSessionMeta,
+    resetContexts,
+    isCheckpointSession,
+    computeCheckpointScores,
+    buildDefaultCheckpointQuestions,
+    buildCheckpointSummaryHtml
   };
 
   globalThis.lmsApiClient = client;

@@ -296,6 +296,7 @@
           <div class="action-card" style="margin-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap;">
               <span id="students-selected-pill" class="tag tag-gray">Chưa chọn buổi học</span>
+              <span id="students-checkpoint-badge" class="tag tag-red" style="display: none;">Buổi Checkpoint</span>
               <span id="students-draft-badge" class="tag tag-amber" style="display: none;">Đã khôi phục bản nháp</span>
               <span id="students-selected-desc" class="text-muted" style="font-size: 13px;">Chọn lớp và buổi học ở bước trước để tải danh sách học viên</span>
             </div>
@@ -825,7 +826,7 @@
     </main>
   </div>
 
-  <!-- Slide-out Log Drawer (Nhật ký Playwright Console) -->
+  <!-- Slide-out Log Drawer (Nhật ký Extension Console) -->
   <div id="log-drawer-panel" class="log-drawer">
     <div class="log-drawer-header">
       <div style="display: flex; align-items: center; gap: 8px;">
@@ -858,6 +859,22 @@
       <div id="review-result-tp-note" class="result-modal-tp-note" style="display: none;"></div>
 
       <div id="review-result-actions" class="result-modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Chi tiết tiêu chí Buổi Checkpoint -->
+  <div id="checkpoint-criteria-modal" class="result-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cp-modal-title" style="display: none;">
+    <div class="result-modal-box" style="max-width: 640px; max-height: 88vh; overflow-y: auto; text-align: left;">
+      <button type="button" id="btn-cp-modal-close" class="result-modal-close" aria-label="Đóng">&times;</button>
+      <div style="margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #E2E8F0;">
+        <h3 id="cp-modal-title" style="margin: 0; font-size: 16px; color: #0F172A;">Chi tiết tiêu chí Checkpoint</h3>
+        <p id="cp-modal-subtitle" class="text-muted" style="margin: 4px 0 0 0; font-size: 12.5px;">-</p>
+      </div>
+      <div id="cp-modal-body" style="display: flex; flex-direction: column; gap: 14px;"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #E2E8F0;">
+        <button type="button" id="btn-cp-modal-cancel" class="btn btn-secondary btn-sm">Đóng</button>
+        <button type="button" id="btn-cp-modal-save" class="btn btn-primary btn-sm">Áp dụng &amp; Lưu nháp</button>
+      </div>
     </div>
   </div>
 

@@ -549,6 +549,16 @@ Yêu cầu output:
     return { group: 'GENERAL', kit: null };
   }
 
+  isCheckpointSession(classCode = '', sessionNumber = null) {
+    const upper = String(classCode || '').toUpperCase();
+    const sNum = Number(sessionNumber);
+    if (!Number.isFinite(sNum)) return false;
+    if (upper.includes('ROB')) return sNum === 4 || sNum === 8;
+    const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
+    if (isC4K) return sNum === 5 || sNum === 9;
+    return false;
+  }
+
   _cleanSummaryTopic(summary = '', title = '') {
     let raw = String(summary || title || 'nội dung bài học')
       .replace(/\s+/g, ' ')
@@ -783,6 +793,7 @@ Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có
     const cfg = getProviderConfig(provider);
     const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
+    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle);
@@ -802,7 +813,30 @@ Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có
     const styleVariation = openingStyles[studentIndex % openingStyles.length];
 
     let criteriaInstructions = '';
-    if (customCriteria.length > 0) {
+    if (isCheckpoint) {
+      const cp = student.checkpointData || {};
+      const cpScoreLine = `Điểm Checkpoint thực tế: Thực hành ${cp.practiceScore ?? 0}/5, Trắc nghiệm ${cp.checkpointScore ?? 0}/5, Năng lực ${cp.competencyScore ?? 0}/5, Tổng điểm ${cp.totalScore ?? 0}/5 (Rank ${cp.rank || 'B'}).`;
+      if (courseType.group === 'ROB') {
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Robotics (${classCode || 'ROB'}) sử dụng bộ kit ${courseType.kit}.
+${cpScoreLine}
+Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm số thực tế trên và bám sát 4 trọng tâm Checkpoint:
+1. Mức độ hoàn thành thử thách lắp ráp và lập trình Checkpoint với ${courseType.kit}.
+2. Kỹ năng hợp tác nhóm và phối hợp xử lý tình huống khi thi Checkpoint.
+3. Kỹ năng trình bày, thuyết trình ý tưởng và giải thích nguyên lý hoạt động.
+4. Định hướng phát triển và mục tiêu cho chặng học tiếp theo (dựa trên phân loại "${rating}" và ghi chú riêng).`;
+      } else if (courseType.group === 'C4K') {
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Coding for Kids (${classCode || 'C4K'}).
+${cpScoreLine}
+Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm số thực tế trên và bám sát 4 trọng tâm Checkpoint:
+1. Đánh giá chất lượng bài thi / sản phẩm Checkpoint thực tế của con.
+2. Tư duy lập trình, khả năng phân tích logic và xử lý lỗi độc lập.
+3. Kỹ năng thuyết trình, trình bày sản phẩm trước lớp.
+4. Định hướng cải thiện và chuẩn bị cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
+      } else {
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT. ${cpScoreLine}
+Hãy viết đánh giá chung khớp điểm số thực tế, tập trung vào kết quả bài thi/sản phẩm Checkpoint, kỹ năng trình bày và định hướng chặng tiếp theo.`;
+      }
+    } else if (customCriteria.length > 0) {
       const kitHint = courseType.group === 'ROB' && courseType.kit ? ` (bộ kit ${courseType.kit})` : '';
       criteriaInstructions = `Ngữ cảnh lớp học: ${classCode || 'N/A'}${kitHint}.
 Hãy bám sát hoàn toàn cấu trúc và tiêu chí bắt buộc đã nêu trong System Instruction (${customCriteria.join(', ')}).`;
@@ -995,13 +1029,22 @@ ${formatRule}`);
 
     const { contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
+    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle);
     const isCustomBullets = customCriteria.length > 0 && normalizedStyle.outputFormat === 'bullets';
 
     let courseHint = '';
-    if (customCriteria.length === 0) {
+    if (isCheckpoint) {
+      if (courseType.group === 'ROB') {
+        courseHint = `Buổi Checkpoint Robotics (${courseType.kit}): viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung hoàn thành thử thách lắp ráp & lập trình Checkpoint, hợp tác nhóm, trình bày ý tưởng và định hướng chặng tiếp theo.`;
+      } else if (courseType.group === 'C4K') {
+        courseHint = 'Buổi Checkpoint Coding for Kids: viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung đánh giá bài thi/sản phẩm Checkpoint, tư duy lập trình, thuyết trình và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.';
+      } else {
+        courseHint = 'Buổi Checkpoint: viết Đánh giá chung khớp điểm số thực tế, đánh giá sản phẩm Checkpoint, kỹ năng trình bày và định hướng chặng tiếp theo.';
+      }
+    } else if (customCriteria.length === 0) {
       if (courseType.group === 'ROB') {
         courseHint = `Lớp Robotics (${courseType.kit}): đủ 4 ý Thái độ, Làm việc nhóm, Lắp ráp & Lập trình ${courseType.kit}, Điều cần cải thiện.`;
       } else if (courseType.group === 'C4K') {
@@ -1073,13 +1116,25 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
     const byBatchId = new Map();
 
     const chunkFns = chunks.map((chunk) => async () => {
-      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => ({
-        studentId: studentKey,
-        id: batchId,
-        rating: st.rating || 'Khá',
-        note: st.note || '',
-        variant: (studentIndex % 8) + 1
-      }));
+      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => {
+        const item = {
+          studentId: studentKey,
+          id: batchId,
+          rating: st.rating || 'Khá',
+          note: st.note || '',
+          variant: (studentIndex % 8) + 1
+        };
+        if (isCheckpoint && st.checkpointData) {
+          item.checkpoint = {
+            practiceScore: st.checkpointData.practiceScore ?? 0,
+            checkpointScore: st.checkpointData.checkpointScore ?? 0,
+            competencyScore: st.checkpointData.competencyScore ?? 0,
+            totalScore: st.checkpointData.totalScore ?? 0,
+            rank: st.checkpointData.rank || 'B'
+          };
+        }
+        return item;
+      });
 
       const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
 ${contextBlock}
