@@ -26,6 +26,48 @@ class GeminiClient {
       .trim();
   }
 
+  _isRateLimitOrOverloadError(status, message = '') {
+    if (status === 429 || status === 503) return true;
+    return /\b(429|503)\b|rate\s*limit|too many requests|overloaded|high demand|unavailable|resource_exhausted/i.test(String(message || ''));
+  }
+
+  async _withExponentialBackoff(fn, { maxRetries = 3, baseDelayMs = 1000 } = {}) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await fn(attempt);
+      } catch (err) {
+        lastErr = err;
+        const status = err && (err.status || err.statusCode);
+        const msg = err && err.message ? err.message : '';
+        const shouldRetry = this._isRateLimitOrOverloadError(status, msg);
+        if (!shouldRetry || attempt >= maxRetries) {
+          throw err;
+        }
+        const delayMs = baseDelayMs * Math.pow(2, attempt); // 1s -> 2s -> 4s
+        this._log('WARN', `[AIClient] Gặp giới hạn/quá tải (${status || msg}), thử lại lần ${attempt + 1}/${maxRetries} sau ${delayMs}ms...`);
+        await new Promise(r => setTimeout(r, delayMs));
+      }
+    }
+    throw lastErr;
+  }
+
+  async _runWithConcurrency(taskFns = [], limit = 2) {
+    const results = new Array(taskFns.length);
+    let nextIdx = 0;
+    const workerCount = Math.max(1, Math.min(limit, taskFns.length));
+
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextIdx < taskFns.length) {
+        const currentIdx = nextIdx++;
+        results[currentIdx] = await taskFns[currentIdx](currentIdx);
+      }
+    });
+
+    await Promise.all(workers);
+    return results;
+  }
+
   async _fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller
@@ -244,23 +286,28 @@ class GeminiClient {
       headers['X-Title'] = 'MindX Teacher Assistant';
     }
 
-    const response = await this._fetchWithTimeout(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: maxTokens,
-        temperature,
-        stream: Boolean(stream)
-      })
-    }, timeoutMs);
+    const response = await this._withExponentialBackoff(async () => {
+      const res = await this._fetchWithTimeout(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: maxTokens,
+          temperature,
+          stream: Boolean(stream)
+        })
+      }, timeoutMs);
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => null);
-      const errMsg = errData?.error?.message || `HTTP ${response.status}`;
-      throw new Error(`${cfg.name} lỗi (${model}): ${errMsg}`);
-    }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        const errMsg = errData?.error?.message || `HTTP ${res.status}`;
+        const err = new Error(`${cfg.name} lỗi (${model}): ${errMsg}`);
+        err.status = res.status;
+        throw err;
+      }
+      return res;
+    });
 
     if (stream && response.body && typeof response.body.getReader === 'function') {
       const reader = response.body.getReader();
@@ -315,15 +362,33 @@ class GeminiClient {
 
       let response;
       try {
-        response = await this._fetchWithTimeout(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify(bodyPayload)
-        }, timeoutMs);
+        response = await this._withExponentialBackoff(async () => {
+          const res = await this._fetchWithTimeout(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify(bodyPayload)
+          }, timeoutMs);
+          if (res.status === 429 || res.status === 503) {
+            const errData = await res.json().catch(() => null);
+            const msg = errData?.error?.message || `HTTP ${res.status}`;
+            const err = new Error(`Gemini API lỗi (${target}): ${msg}`);
+            err.status = res.status;
+            throw err;
+          }
+          return res;
+        });
       } catch (err) {
+        if (err && (err.status === 429 || err.status === 503)) {
+          lastError = err;
+          if (i < candidates.length - 1) {
+            this._log('WARN', `[GeminiClient] Model ${target} quá tải (${err.status}), chuyển sang ${candidates[i + 1]}...`);
+            continue;
+          }
+          throw err;
+        }
         const reason = err && err.name === 'AbortError'
           ? 'Hết thời gian chờ phản hồi từ Gemini API (timeout).'
           : (err && err.message ? err.message : 'Lỗi kết nối mạng.');
@@ -827,6 +892,72 @@ ${formatRule}`);
     return text.trim();
   }
 
+  _extractNdjsonAndJsonItems(rawText = '', idToBatchMap = null) {
+    const items = new Map();
+    const lines = String(rawText || '').split(/\r?\n/);
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim().replace(/^```(?:json|ndjson)?\s*/i, '').replace(/```$/, '').trim();
+      if (!line || line === '[' || line === ']' || line === ',') continue;
+      const cleanLine = line.replace(/,$/, '');
+      if (cleanLine.startsWith('{') && cleanLine.endsWith('}')) {
+        try {
+          const obj = JSON.parse(cleanLine);
+          const rawKey = obj.studentId !== undefined ? String(obj.studentId) : (obj.id !== undefined ? String(obj.id) : null);
+          if (rawKey !== null && typeof obj.comment === 'string') {
+            const batchId = idToBatchMap && idToBatchMap.has(rawKey)
+              ? idToBatchMap.get(rawKey)
+              : (Number.isFinite(Number(rawKey)) ? Number(rawKey) : null);
+            if (batchId !== null) {
+              items.set(batchId, { comment: obj.comment, done: true });
+            }
+          }
+          continue;
+        } catch (_) {}
+      }
+
+      // Partial line streaming support for NDJSON object currently being typed
+      const idMatch = cleanLine.match(/"(?:studentId|id)"\s*:\s*(?:"([^"]+)"|(\d+))/);
+      const commentStart = cleanLine.match(/"comment"\s*:\s*"/);
+      if (idMatch && commentStart) {
+        const rawKey = idMatch[1] !== undefined ? String(idMatch[1]) : String(idMatch[2]);
+        const batchId = idToBatchMap && idToBatchMap.has(rawKey)
+          ? idToBatchMap.get(rawKey)
+          : (Number.isFinite(Number(rawKey)) ? Number(rawKey) : null);
+        if (batchId !== null) {
+          let i = commentStart.index + commentStart[0].length;
+          let out = '';
+          let done = false;
+          while (i < cleanLine.length) {
+            const ch = cleanLine[i];
+            if (ch === '"') { done = true; break; }
+            if (ch === '\\' && i + 1 < cleanLine.length) {
+              const next = cleanLine[i + 1];
+              if (next === 'n') { out += '\n'; i += 2; continue; }
+              if (next === 'r') { out += '\r'; i += 2; continue; }
+              if (next === 't') { out += '\t'; i += 2; continue; }
+              out += next;
+              i += 2;
+              continue;
+            }
+            out += ch;
+            i++;
+          }
+          items.set(batchId, { comment: out, done });
+        }
+      }
+    }
+
+    // Merge any multi-line JSON array matches as fallback
+    const legacy = this._extractStreamingBatchItems(rawText);
+    for (const [id, info] of legacy.entries()) {
+      if (!items.has(id) || (!items.get(id).done && info.comment.length > items.get(id).comment.length)) {
+        items.set(id, info);
+      }
+    }
+    return items;
+  }
+
   async generateBatchComments(students = [], lessonData, apiKey, model = this.defaultModel, style = 'standard', onProgress = null, onStream = null, provider = 'gemini') {
     const cleanKey = String(apiKey || '').trim();
     if (!cleanKey) {
@@ -846,8 +977,10 @@ ${formatRule}`);
         results[originalIndex] = { name: st.name || st.studentName, comment: '', skipped: true };
       } else {
         const idx = typeof st.studentIndex === 'number' ? st.studentIndex : activeIdx;
+        const batchId = activeIdx;
+        const studentKey = String(st.id || st.studentId || batchId);
         activeIdx++;
-        presentTasks.push({ st, originalIndex, studentIndex: idx, batchId: activeIdx - 1 });
+        presentTasks.push({ st, originalIndex, studentIndex: idx, batchId, studentKey });
       }
     });
 
@@ -860,7 +993,7 @@ ${formatRule}`);
       sessionNumber = 1
     } = lessonData || {};
 
-    const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
+    const { contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
@@ -880,30 +1013,27 @@ ${formatRule}`);
       ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn; mỗi gạch đầu dòng viết 2–3 câu ngắn cụ thể.`
       : 'Mỗi comment là 1 đoạn văn tự nhiên, KHÔNG Markdown.';
 
-    const systemInstructionText = this._compactText(`Bạn là Giảng viên MindX. Viết nhận xét cá nhân hóa cho từng học viên trong danh sách, chỉ trả về JSON array [{"id": số, "comment": chuỗi}].
+    const systemInstructionText = this._compactText(`Bạn là Giảng viên MindX. Viết nhận xét cá nhân hóa cho từng học viên trong danh sách.
+ĐỊNH DẠNG BẮT BUỘC: Trả về dạng NDJSON (mỗi học viên 1 dòng JSON độc lập, không bọc trong mảng [], không markdown):
+{"studentId": "mã_học_viên", "comment": "nội_dung_nhận_xét"}
 ${stylePrompt}
 Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Điều chỉnh sắc thái khác nhau theo rating/note/variant để không lặp văn mẫu. ${courseHint} ${formatHint}`);
 
-    const compactStudents = presentTasks.map(({ st, studentIndex, batchId }) => ({
-      id: batchId,
-      rating: st.rating || 'Khá',
-      note: st.note || '',
-      variant: (studentIndex % 8) + 1
-    }));
+    const idToBatchMap = new Map();
+    const taskByBatchId = new Map();
+    presentTasks.forEach((task) => {
+      idToBatchMap.set(task.studentKey, task.batchId);
+      idToBatchMap.set(String(task.batchId), task.batchId);
+      taskByBatchId.set(task.batchId, task);
+    });
 
-    const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
-${contextBlock}
-Danh sách học viên (giữ đúng id, viết khác nhau rõ rệt theo variant/note/rating):
-${JSON.stringify(compactStudents)}`);
-
-    let fullJsonText = '';
     const lastEmittedText = new Map();
     const completedIds = new Set();
 
     const emitStreamingUpdates = (rawText) => {
-      const extracted = this._extractStreamingBatchItems(rawText);
+      const extracted = this._extractNdjsonAndJsonItems(rawText, idToBatchMap);
       for (const [id, info] of extracted.entries()) {
-        const task = presentTasks[id];
+        const task = taskByBatchId.get(id);
         if (!task) continue;
         const prev = lastEmittedText.get(id);
         if (prev !== info.comment || (info.done && !completedIds.has(id))) {
@@ -912,6 +1042,7 @@ ${JSON.stringify(compactStudents)}`);
           if (typeof onStream === 'function') {
             onStream({
               batchId: id,
+              studentId: task.studentKey,
               name: task.st.name || task.st.studentName,
               comment: info.comment,
               done: info.done
@@ -932,127 +1063,171 @@ ${JSON.stringify(compactStudents)}`);
       onProgress({ current: 1, total: totalPresent, studentName: presentTasks[0].st.name || presentTasks[0].st.studentName || '' });
     }
 
-    if (cfg.type === 'openai-compatible') {
-      fullJsonText = await this._callOpenAICompatible({
-        provider: cfg.id,
-        apiKey: cleanKey,
-        model: resolvedModel,
-        systemPrompt: systemInstructionText,
-        userPrompt: batchPrompt,
-        maxTokens: Math.min(8192, Math.max(2048, totalPresent * 420)),
-        temperature: 0.8,
-        stream: true,
-        onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),
-        timeoutMs: 45000
-      });
-      emitStreamingUpdates(fullJsonText);
-    } else {
-      const generationConfig = this._buildGenerationConfig(resolvedModel, 8192, {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'ARRAY',
-          items: {
-            type: 'OBJECT',
-            properties: {
-              id: { type: 'INTEGER' },
-              comment: { type: 'STRING' }
-            },
-            required: ['id', 'comment']
-          }
-        }
-      });
-
-      const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:streamGenerateContent?alt=sse`;
-      let response;
-      try {
-        response = await this._fetchWithTimeout(streamUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': cleanKey
-          },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemInstructionText }] },
-            contents: [{ parts: [{ text: batchPrompt }] }],
-            generationConfig
-          })
-        }, 45000);
-      } catch (err) {
-        const reason = err && err.name === 'AbortError'
-          ? 'Hết thời gian chờ phản hồi từ Gemini API (timeout).'
-          : (err && err.message ? err.message : 'Lỗi kết nối mạng.');
-        this._log('ERROR', `[AIClient] Lỗi kết nối Gemini API (${resolvedModel}): ${reason}`);
-        throw new Error(`Không thể kết nối tới Gemini API (${resolvedModel}): ${reason}`);
-      }
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null);
-        const apiErrMsg = errData?.error?.message || `HTTP ${response.status}`;
-        this._log('ERROR', `[AIClient] Gemini API lỗi (${resolvedModel}): ${apiErrMsg}`);
-        throw new Error(`Gemini API lỗi (${resolvedModel}): ${apiErrMsg}`);
-      }
-
-      if (response.body && typeof response.body.getReader === 'function') {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder('utf-8');
-        let sseBuffer = '';
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-
-          const lines = sseBuffer.split(/\r?\n/);
-          sseBuffer = lines.pop() || '';
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith('data:')) continue;
-            const payloadStr = trimmed.slice(5).trim();
-            if (!payloadStr || payloadStr === '[DONE]') continue;
-            try {
-              const chunk = JSON.parse(payloadStr);
-              const partText = chunk?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-              if (partText) {
-                fullJsonText += partText;
-                emitStreamingUpdates(fullJsonText);
-              }
-            } catch (_) {}
-          }
-        }
-      } else {
-        const data = await response.json().catch(() => null);
-        if (Array.isArray(data)) {
-          fullJsonText = data.map(c => c?.candidates?.[0]?.content?.parts?.[0]?.text || '').join('');
-        } else {
-          fullJsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        }
-        emitStreamingUpdates(fullJsonText);
-      }
+    // Gom nhóm 5 học viên / request (giảm 80% số HTTP request) và chạy qua hàng đợi Concurrency Limit = 2
+    const CHUNK_SIZE = 5;
+    const chunks = [];
+    for (let i = 0; i < presentTasks.length; i += CHUNK_SIZE) {
+      chunks.push(presentTasks.slice(i, i + CHUNK_SIZE));
     }
 
-    let parsedArray = [];
-    try {
-      const cleaned = fullJsonText.trim().replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-      const firstBracket = cleaned.indexOf('[');
-      const lastBracket = cleaned.lastIndexOf(']');
-      const jsonSlice = firstBracket !== -1 && lastBracket > firstBracket
-        ? cleaned.slice(firstBracket, lastBracket + 1)
-        : cleaned;
-      const parsed = JSON.parse(jsonSlice);
-      if (Array.isArray(parsed)) parsedArray = parsed;
-    } catch (_) {}
+    const byBatchId = new Map();
 
-    const byId = new Map();
-    parsedArray.forEach((item) => {
-      if (item && typeof item.id === 'number' && typeof item.comment === 'string' && item.comment.trim()) {
-        byId.set(item.id, item.comment.trim());
+    const chunkFns = chunks.map((chunk) => async () => {
+      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => ({
+        studentId: studentKey,
+        id: batchId,
+        rating: st.rating || 'Khá',
+        note: st.note || '',
+        variant: (studentIndex % 8) + 1
+      }));
+
+      const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
+${contextBlock}
+Danh sách học viên (trả về đúng từng dòng NDJSON theo studentId):
+${JSON.stringify(compactStudents)}`);
+
+      let chunkRawText = '';
+
+      if (cfg.type === 'openai-compatible') {
+        chunkRawText = await this._callOpenAICompatible({
+          provider: cfg.id,
+          apiKey: cleanKey,
+          model: resolvedModel,
+          systemPrompt: systemInstructionText,
+          userPrompt: batchPrompt,
+          maxTokens: Math.min(8192, Math.max(1536, chunk.length * 420)),
+          temperature: 0.8,
+          stream: true,
+          onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),
+          timeoutMs: 45000
+        });
+        emitStreamingUpdates(chunkRawText);
+      } else {
+        const generationConfig = this._buildGenerationConfig(resolvedModel, Math.min(8192, Math.max(2048, chunk.length * 450)), {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                id: { type: 'INTEGER' },
+                studentId: { type: 'STRING' },
+                comment: { type: 'STRING' }
+              },
+              required: ['id', 'comment']
+            }
+          }
+        });
+        const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:streamGenerateContent?alt=sse`;
+
+        const response = await this._withExponentialBackoff(async () => {
+          let res;
+          try {
+            res = await this._fetchWithTimeout(streamUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': cleanKey
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemInstructionText }] },
+                contents: [{ parts: [{ text: batchPrompt }] }],
+                generationConfig
+              })
+            }, 45000);
+          } catch (err) {
+            const reason = err && err.name === 'AbortError'
+              ? 'Hết thời gian chờ phản hồi từ Gemini API (timeout).'
+              : (err && err.message ? err.message : 'Lỗi kết nối mạng.');
+            this._log('ERROR', `[AIClient] Lỗi kết nối Gemini API (${resolvedModel}): ${reason}`);
+            throw new Error(`Không thể kết nối tới Gemini API (${resolvedModel}): ${reason}`);
+          }
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => null);
+            const apiErrMsg = errData?.error?.message || `HTTP ${res.status}`;
+            const err = new Error(`Gemini API lỗi (${resolvedModel}): ${apiErrMsg}`);
+            err.status = res.status;
+            throw err;
+          }
+          return res;
+        });
+
+        if (response.body && typeof response.body.getReader === 'function') {
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let sseBuffer = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            sseBuffer += decoder.decode(value, { stream: true });
+
+            const lines = sseBuffer.split(/\r?\n/);
+            sseBuffer = lines.pop() || '';
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const payloadStr = trimmed.slice(5).trim();
+              if (!payloadStr || payloadStr === '[DONE]') continue;
+              try {
+                const parsedChunk = JSON.parse(payloadStr);
+                const partText = parsedChunk?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                if (partText) {
+                  chunkRawText += partText;
+                  emitStreamingUpdates(chunkRawText);
+                }
+              } catch (_) {}
+            }
+          }
+        } else {
+          const data = await response.json().catch(() => null);
+          if (Array.isArray(data)) {
+            chunkRawText = data.map(c => c?.candidates?.[0]?.content?.parts?.[0]?.text || '').join('');
+          } else {
+            chunkRawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          }
+          emitStreamingUpdates(chunkRawText);
+        }
       }
+
+      // Parse NDJSON lines first
+      const ndjsonExtracted = this._extractNdjsonAndJsonItems(chunkRawText, idToBatchMap);
+      for (const [bId, info] of ndjsonExtracted.entries()) {
+        if (info && typeof info.comment === 'string' && info.comment.trim()) {
+          byBatchId.set(bId, info.comment.trim());
+        }
+      }
+
+      // Fallback: parse JSON array if provider returned [...]
+      try {
+        const cleaned = chunkRawText.trim().replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+        const firstBracket = cleaned.indexOf('[');
+        const lastBracket = cleaned.lastIndexOf(']');
+        if (firstBracket !== -1 && lastBracket > firstBracket) {
+          const parsed = JSON.parse(cleaned.slice(firstBracket, lastBracket + 1));
+          if (Array.isArray(parsed)) {
+            parsed.forEach((item) => {
+              if (!item || typeof item.comment !== 'string' || !item.comment.trim()) return;
+              const rawKey = item.studentId !== undefined ? String(item.studentId) : (item.id !== undefined ? String(item.id) : null);
+              if (rawKey !== null) {
+                const bId = idToBatchMap.has(rawKey) ? idToBatchMap.get(rawKey) : (Number.isFinite(Number(rawKey)) ? Number(rawKey) : null);
+                if (bId !== null && !byBatchId.has(bId)) {
+                  byBatchId.set(bId, item.comment.trim());
+                }
+              }
+            });
+          }
+        }
+      } catch (_) {}
     });
 
-    // Fallback per-student only for any item missing from the single batch JSON
+    await this._runWithConcurrency(chunkFns, 2);
+
+    // Fallback per-student (concurrency = 2) only for any item missing
     const missingTasks = [];
     presentTasks.forEach((task) => {
-      const comment = byId.get(task.batchId);
+      const comment = byBatchId.get(task.batchId);
       if (comment) {
         results[task.originalIndex] = {
           name: task.st.name || task.st.studentName,
@@ -1065,7 +1240,7 @@ ${JSON.stringify(compactStudents)}`);
     });
 
     if (missingTasks.length > 0) {
-      await Promise.all(missingTasks.map(async (task) => {
+      const fallbackFns = missingTasks.map((task) => async () => {
         const comment = await this.generateStudentComment(
           { ...task.st, studentIndex: task.studentIndex },
           lessonData,
@@ -1082,12 +1257,14 @@ ${JSON.stringify(compactStudents)}`);
         if (typeof onStream === 'function') {
           onStream({
             batchId: task.batchId,
+            studentId: task.studentKey,
             name: task.st.name || task.st.studentName,
             comment,
             done: true
           });
         }
-      }));
+      });
+      await this._runWithConcurrency(fallbackFns, 2);
     }
 
     this._lastUsedFallback = false;

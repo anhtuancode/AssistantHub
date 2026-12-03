@@ -11,7 +11,9 @@ export async function handleSessionExpiredIfAny(data) {
   const errStr = String(data.error || data.message || '');
   const isExpired =
     data.errorCode === 'SESSION_EXPIRED' ||
-    /session_expired|phiên đăng nhập.*hết hạn|đăng nhập lại/i.test(errStr);
+    data.errorCode === 'TOKEN_EXPIRED' ||
+    data.code === 'TOKEN_EXPIRED' ||
+    /session_expired|token_expired|phiên đăng nhập.*hết hạn|đăng nhập lại/i.test(errStr);
 
   if (!isExpired) return false;
 

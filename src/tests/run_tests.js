@@ -1803,6 +1803,66 @@ async function main() {
     assert.ok(elements['qr-modal-canvas'].innerHTML.includes('width="240"'));
   });
 
+  // 30. ROBOGEN Curriculum Test — 14/14 sessions, VEX GO competition platform, index registration & class code extraction
+  await runTest('ROBOGEN Curriculum: loads all 14/14 sessions, registers in index.json, and auto-detects ROBOGEN from class codes', async () => {
+    const store = {};
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    };
+    global.fetch = async (url) => {
+      const cleanPath = url.replace(/^\.\//, '');
+      const fullPath = path.join(ROOT, cleanPath);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, status: 404 };
+      }
+      const content = fs.readFileSync(fullPath, 'utf8');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(content)
+      };
+    };
+
+    const rawCurriculum = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const currUrl = `data:text/javascript;base64,${Buffer.from(rawCurriculum, 'utf8').toString('base64')}`;
+    const { CurriculumService } = await import(currUrl);
+    const service = new CurriculumService('./data/curriculum');
+
+    assert.strictEqual(service.extractCourseCode('PVT-ROB-ROBOGEN01'), 'ROBOGEN');
+    assert.strictEqual(service.extractCourseCode('TK-ROBOGEN02'), 'ROBOGEN');
+    assert.strictEqual(service.extractCourseCode('ROBOGEN-03'), 'ROBOGEN');
+
+    const allData = await service.getAllCourses();
+    assert.ok(allData.courses.ROBOGEN, 'ROBOGEN must be registered in getAllCourses()');
+    assert.strictEqual(allData.courses.ROBOGEN.category, 'ROBOTICS');
+    assert.strictEqual(allData.courses.ROBOGEN.platform, 'VEX GO');
+    assert.strictEqual(allData.courses.ROBOGEN.cluster, 'ROBOGEN');
+
+    const robogenData = await service.getMergedCourseData('ROBOGEN');
+    assert.ok(robogenData, 'ROBOGEN data should be loaded');
+    assert.strictEqual(robogenData.sessions.length, 14, 'ROBOGEN must have 14 sessions');
+    for (let i = 1; i <= 14; i++) {
+      const s = robogenData.sessions.find(x => x.sessionNumber === i);
+      assert.ok(s, `Missing ROBOGEN session ${i}`);
+      assert.ok(s.title && s.title.trim().length > 0, `Session ${i} missing title`);
+      assert.ok(s.summary && s.summary.trim().length > 0, `Session ${i} missing summary`);
+      assert.ok(s.hardwareAndCommands && s.hardwareAndCommands.trim().length > 0, `Session ${i} missing hardwareAndCommands`);
+      assert.ok(Array.isArray(s.objectives) && s.objectives.length > 0, `Session ${i} missing objectives`);
+    }
+
+    const s1 = robogenData.sessions.find(x => x.sessionNumber === 1);
+    const s4 = robogenData.sessions.find(x => x.sessionNumber === 4);
+    const s8 = robogenData.sessions.find(x => x.sessionNumber === 8);
+    const s11 = robogenData.sessions.find(x => x.sessionNumber === 11);
+    const s14 = robogenData.sessions.find(x => x.sessionNumber === 14);
+    assert.ok(s1.summary.includes('1800 x 2400 mm') && s1.summary.includes('490 x 410 mm'));
+    assert.ok(s4.summary.includes('C1–C6') && s4.summary.includes('M4'));
+    assert.ok(s8.summary.includes('Combo Sao Hỏa') && s8.summary.includes('M7') && s8.summary.includes('M8') && s8.summary.includes('M5'));
+    assert.ok(s11.summary.includes('Combo Vô Cực') && s11.summary.includes('180 giây'));
+    assert.ok(s14.summary.includes('50%'));
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

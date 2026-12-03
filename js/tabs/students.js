@@ -395,6 +395,66 @@ async function loadDefaultSummaryForSession() {
   }
 }
 
+function renderStudentsErrorBanner(errorInfo = {}) {
+  const tbody = document.getElementById('students-table-body');
+  const countBadge = document.getElementById('students-count-header');
+  if (countBadge) countBadge.textContent = '0';
+  if (!tbody) return;
+
+  const code = errorInfo.code || 'API_ERROR';
+  const message = errorInfo.message || 'Không thể tải danh sách học viên từ MindX LMS.';
+
+  tbody.innerHTML = `
+    <tr>
+      <td colspan="6" style="padding: 24px;">
+        <div id="students-error-banner" style="display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px; border: 1px solid #FECACA; background: #FEF2F2; border-radius: 10px; color: #991B1B; text-align: center;">
+          <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px;">
+            ${ICONS.alertTriangle(18)}
+            <span>Lỗi tải danh sách học viên (${escapeHtml(code)})</span>
+          </div>
+          <div style="font-size: 13px; color: #7F1D1D; max-width: 560px;">${escapeHtml(message)}</div>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
+            <button type="button" id="btn-retry-load-students" class="btn btn-primary btn-sm">↻ Thử lại</button>
+            <button type="button" id="btn-check-lms-connection" class="btn btn-secondary btn-sm">Kiểm tra kết nối LMS</button>
+          </div>
+        </div>
+      </td>
+    </tr>
+  `;
+
+  const retryBtn = document.getElementById('btn-retry-load-students');
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      loadStudentsForSession();
+    };
+  }
+
+  const checkBtn = document.getElementById('btn-check-lms-connection');
+  if (checkBtn) {
+    checkBtn.onclick = async () => {
+      checkBtn.disabled = true;
+      checkBtn.textContent = '⏳ Đang kiểm tra...';
+      try {
+        const res = await apiRequest('/api/automation/check-session');
+        if (res.ok && res.data && res.data.valid) {
+          toast.success('Phiên đăng nhập MindX LMS hợp lệ! Đang thử tải lại danh sách...');
+          await loadStudentsForSession();
+        } else {
+          toast.error('Phiên đăng nhập MindX LMS không hợp lệ hoặc đã hết hạn. Đang chuyển sang Cấu hình.');
+          switchTab('tab-config');
+        }
+      } catch (err) {
+        toast.error(`Không thể kiểm tra kết nối LMS: ${err.message}`);
+      } finally {
+        if (checkBtn) {
+          checkBtn.disabled = false;
+          checkBtn.textContent = 'Kiểm tra kết nối LMS';
+        }
+      }
+    };
+  }
+}
+
 async function loadStudentsForSession() {
   const tbody = document.getElementById('students-table-body');
   const countBadge = document.getElementById('students-count-header');
@@ -408,11 +468,16 @@ async function loadStudentsForSession() {
     `;
   }
 
-  try {
-    const data = await apiRequest('/api/automation/students');
+  const isDebugMockEnabled = () => typeof window !== 'undefined' && window.__MINDX_DEBUG_MOCK__ === true;
 
-    if (data.success && Array.isArray(data.students) && data.students.length > 0) {
-      currentStudents = data.students.map((s, idx) => {
+  try {
+    const res = await apiRequest('/api/automation/students');
+    const studentsList = (res && res.data && Array.isArray(res.data.students))
+      ? res.data.students
+      : (res && Array.isArray(res.students) ? res.students : null);
+
+    if (res && res.ok && studentsList) {
+      currentStudents = studentsList.map((s, idx) => {
         const rawAtt = (s.attendanceStatus || s.attendance || 'ATTENDED').toUpperCase();
         const normalizedAtt = rawAtt === 'ABSENT' ? 'ABSENT' : 'PRESENT';
         return {
@@ -426,14 +491,33 @@ async function loadStudentsForSession() {
           comment: ''
         };
       });
-    } else if (data.success && Array.isArray(data.students)) {
-      currentStudents = [];
     } else {
-      currentStudents = generateMockStudents();
+      await handleSessionExpiredIfAny(res);
+      if (isDebugMockEnabled()) {
+        currentStudents = generateMockStudents();
+      } else {
+        currentStudents = [];
+        setTeacherPointContext(currentClass, currentSession, []);
+        renderStudentsErrorBanner({
+          code: (res && res.code) || 'API_ERROR',
+          message: (res && (res.message || res.error)) || 'Không thể tải danh sách học viên từ MindX LMS.'
+        });
+        return;
+      }
     }
   } catch (err) {
-    console.warn('[Students] Lỗi nạp học viên, dùng danh sách dự phòng:', err);
-    currentStudents = generateMockStudents();
+    console.warn('[Students] Lỗi nạp học viên:', err);
+    if (isDebugMockEnabled()) {
+      currentStudents = generateMockStudents();
+    } else {
+      currentStudents = [];
+      setTeacherPointContext(currentClass, currentSession, []);
+      renderStudentsErrorBanner({
+        code: (err && err.code) || 'NETWORK_ERROR',
+        message: (err && err.message) || 'Lỗi kết nối khi tải danh sách học viên.'
+      });
+      return;
+    }
   }
 
   if (countBadge) countBadge.textContent = currentStudents.length;

@@ -204,7 +204,8 @@ export class CurriculumService {
 
       let clusterCode = (courseData && courseData.cluster) || info.cluster || '';
       if (!clusterCode) {
-        if (code.startsWith('PRE')) clusterCode = 'PRE';
+        if (code.startsWith('ROBOGEN')) clusterCode = 'ROBOGEN';
+        else if (code.startsWith('PRE')) clusterCode = 'PRE';
         else if (code.startsWith('ARM')) clusterCode = 'ARM';
         else if (code.startsWith('SEMI')) clusterCode = 'SEMI';
         else if (['SB', 'SA', 'SI'].includes(code)) clusterCode = 'SCRATCH';
@@ -318,7 +319,7 @@ export class CurriculumService {
   extractCourseCode(text = '') {
     if (!text) return null;
     const combined = String(text).toUpperCase();
-    const match = combined.match(/(?:^|[^A-Z])(SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
+    const match = combined.match(/(?:^|[^A-Z])(ROBOGEN|SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
     return match ? match[1].toUpperCase() : null;
   }
 

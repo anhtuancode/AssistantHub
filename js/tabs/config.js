@@ -7,6 +7,13 @@ import { toast } from '../services/toast.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest } from '../services/apiBridge.js';
 import {
+  migrateFromLocalStorageOnce,
+  saveLmsConfig,
+  loadLmsConfig,
+  saveAiConfig,
+  loadAiConfig
+} from '../services/storageService.js';
+import {
   COMMENT_PRESETS,
   CUSTOM_CRITERIA_TEMPLATES,
   DEFAULT_COMMENT_STYLE_CONFIG,
@@ -67,10 +74,7 @@ function persistAiConfig() {
     apiKeys: { ...DEFAULT_API_KEYS, ...aiState.apiKeys },
     models: { ...DEFAULT_PROVIDER_MODELS, ...aiState.models }
   };
-  try {
-    localStorage.setItem(STORAGE_KEY_GEMINI, JSON.stringify(payload));
-  } catch (_) {}
-  writeChromeStorage(STORAGE_KEY_GEMINI, payload);
+  saveAiConfig(payload).catch(() => {});
 }
 
 function persistModelsCache(providerId, models) {
@@ -140,9 +144,10 @@ export async function initConfigTab() {
 
 async function loadSavedConfigs() {
   try {
-    const lmsRaw = localStorage.getItem(STORAGE_KEY_LMS);
-    if (lmsRaw) {
-      const lms = JSON.parse(lmsRaw);
+    await migrateFromLocalStorageOnce();
+
+    const lms = await loadLmsConfig();
+    if (lms) {
       const urlSel = document.getElementById('cfg-lms-url');
       const emailInp = document.getElementById('cfg-lms-email');
       const nameInp = document.getElementById('cfg-lms-name');
@@ -172,10 +177,7 @@ async function loadSavedConfigs() {
       }
     }
 
-    const chromeCfg = await readChromeStorage(STORAGE_KEY_GEMINI);
-    const localCfgRaw = localStorage.getItem(STORAGE_KEY_GEMINI);
-    const saved = chromeCfg || (localCfgRaw ? JSON.parse(localCfgRaw) : null);
-
+    const saved = await loadAiConfig();
     if (saved && typeof saved === 'object') {
       const provider = saved.provider || 'gemini';
       aiState.provider = provider;
@@ -270,13 +272,17 @@ function bindConfigEvents() {
     };
   }
 
-  // Tự động lưu khi gõ phím
+  // Tự động lưu khi gõ phím (mã hóa mật khẩu vào chrome.storage.local)
   const lmsInputs = ['cfg-lms-url', 'cfg-lms-email', 'cfg-lms-name', 'cfg-lms-pass'];
   lmsInputs.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', () => {
-        localStorage.setItem(STORAGE_KEY_LMS, JSON.stringify(getLmsConfig()));
+        const cfg = getLmsConfig();
+        saveLmsConfig(cfg).catch(() => {});
+        if (cfg.name) {
+          try { localStorage.setItem('mindx_teacher_name', cfg.name); } catch (_) {}
+        }
       });
     }
   });

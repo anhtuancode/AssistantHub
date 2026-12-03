@@ -65,6 +65,98 @@ export async function setCachedSessions(classId, sessions, updatedAt = Date.now(
   } catch (_) {}
 }
 
+let activePortController = null;
+let activeWorkerPort = null;
+
+function runViaPort(type, payload = {}, { onProgress, onItemDone, signal } = {}) {
+  return new Promise((resolve) => {
+    if (typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.connect !== 'function') {
+      const fallbackType = type === 'API_SYNC_CLASSES'
+        ? 'API_GET_CLASSES'
+        : (type === 'API_FILL_ALL' ? 'API_COMMENT_BATCH' : type);
+      sendToBackground(fallbackType, payload).then(resolve);
+      return;
+    }
+
+    let settled = false;
+    let port = null;
+    try {
+      port = chrome.runtime.connect({ name: 'mindx-batch-worker' });
+    } catch (err) {
+      resolve({ success: false, code: 'PORT_ERROR', message: err.message, retryable: true });
+      return;
+    }
+
+    activeWorkerPort = port;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      if (activeWorkerPort === port) activeWorkerPort = null;
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
+      try { port.disconnect(); } catch (_) {}
+      resolve(res);
+    };
+
+    const onAbort = () => {
+      try {
+        port.postMessage({ type: 'API_CANCEL' });
+      } catch (_) {}
+      finish({
+        success: false,
+        cancelled: true,
+        code: 'CANCELLED',
+        message: 'Tiến trình đã được hủy bởi người dùng.',
+        retryable: false
+      });
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    port.onDisconnect.addListener(() => {
+      if (!settled) {
+        const lastErr = chrome.runtime.lastError ? chrome.runtime.lastError.message : 'Port đã ngắt kết nối.';
+        finish({ success: false, code: 'PORT_DISCONNECTED', message: lastErr, retryable: true });
+      }
+    });
+
+    port.onMessage.addListener((msg) => {
+      if (!msg || settled) return;
+      if (msg.type === 'PROGRESS') {
+        if (typeof onProgress === 'function') onProgress(msg);
+        return;
+      }
+      if (msg.type === 'ITEM_DONE') {
+        if (typeof onItemDone === 'function') onItemDone(msg);
+        return;
+      }
+      if (msg.type === 'CANCELLED') {
+        finish({
+          success: false,
+          cancelled: true,
+          code: 'CANCELLED',
+          message: msg.message || 'Tiến trình đã được hủy.',
+          report: msg.report,
+          retryable: false
+        });
+        return;
+      }
+      if (msg.type === 'DONE' || msg.type === 'COMPLETED') {
+        finish(msg.result || { success: true, report: msg.report, savedCount: msg.savedCount, failedCount: msg.failedCount });
+      }
+    });
+
+    port.postMessage({ type, payload });
+  });
+}
+
 function sendToBackground(type, payload = {}) {
   return new Promise((resolve) => {
     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
@@ -89,6 +181,67 @@ function parseBody(options = {}) {
   return options.body;
 }
 
+function inferErrorCode(raw = {}, fallbackMsg = '') {
+  if (raw && raw.code) return String(raw.code);
+  if (raw && raw.errorCode) return String(raw.errorCode);
+  const msg = String((raw && (raw.message || raw.error)) || fallbackMsg || '').toLowerCase();
+  if (/session_expired|phiên đăng nhập.*hết hạn|401|unauthorized|unauthenticated/.test(msg)) return 'SESSION_EXPIRED';
+  if (/429|rate limit|too many requests/.test(msg)) return 'RATE_LIMIT';
+  if (/503|overloaded|high demand|unavailable/.test(msg)) return 'SERVICE_UNAVAILABLE';
+  if (/timeout|hết thời gian chờ|aborted/.test(msg)) return 'TIMEOUT';
+  if (/network|mạng|failed to fetch|net::/.test(msg)) return 'NETWORK_ERROR';
+  return 'API_ERROR';
+}
+
+function isRetryableError(code = '', message = '') {
+  if (/^(NETWORK_ERROR|TIMEOUT|RATE_LIMIT|SERVICE_UNAVAILABLE|HTTP_5\d\d|GRAPHQL_ERROR)$/i.test(code)) {
+    return true;
+  }
+  return /timeout|hết thời gian|network|mạng|failed to fetch|429|500|502|503|504|quá tải/i.test(String(message || ''));
+}
+
+export function normalizeApiResponse(raw, source = 'runtime') {
+  if (raw && typeof raw === 'object') {
+    const isSuccess = raw.ok === true || raw.success === true || raw.status === 'OK';
+    if (isSuccess) {
+      const dataPayload = raw.data !== undefined ? raw.data : raw;
+      return {
+        ...raw,
+        ok: true,
+        success: true,
+        data: dataPayload,
+        source: raw.source || source
+      };
+    }
+
+    const message = String(raw.message || raw.error || 'Lỗi hệ thống');
+    const code = inferErrorCode(raw, message);
+    const retryable = raw.retryable !== undefined ? Boolean(raw.retryable) : isRetryableError(code, message);
+    return {
+      ...raw,
+      ok: false,
+      success: false,
+      code,
+      errorCode: code,
+      message,
+      error: message,
+      retryable,
+      source: raw.source || source
+    };
+  }
+
+  return {
+    ok: false,
+    success: false,
+    code: 'INVALID_RESPONSE',
+    errorCode: 'INVALID_RESPONSE',
+    message: 'Phản hồi không hợp lệ từ hệ thống.',
+    error: 'Phản hồi không hợp lệ từ hệ thống.',
+    retryable: true,
+    source
+  };
+}
+
 export async function apiRequest(endpoint, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const body = parseBody(options);
@@ -98,19 +251,19 @@ export async function apiRequest(endpoint, options = {}) {
   try {
     // --- Automation Routes ---
     if (path === '/api/automation/status') {
-      return await sendToBackground('API_STATUS');
+      return normalizeApiResponse(await sendToBackground('API_STATUS'), 'background');
     }
     if (path === '/api/automation/check-session') {
-      return await sendToBackground('API_CHECK_SESSION');
+      return normalizeApiResponse(await sendToBackground('API_CHECK_SESSION'), 'background');
     }
     if (path === '/api/automation/login' && method === 'POST') {
-      return await sendToBackground('API_LOGIN', body);
+      return normalizeApiResponse(await sendToBackground('API_LOGIN', body), 'background');
     }
     if (path === '/api/automation/login-interactive' && method === 'POST') {
-      return await sendToBackground('API_LOGIN_INTERACTIVE', body);
+      return normalizeApiResponse(await sendToBackground('API_LOGIN_INTERACTIVE', body), 'background');
     }
     if (path === '/api/automation/logout' && method === 'POST') {
-      return await sendToBackground('API_LOGOUT');
+      return normalizeApiResponse(await sendToBackground('API_LOGOUT'), 'background');
     }
     if (path === '/api/automation/classes' && method === 'GET') {
       const forceRefresh =
@@ -121,28 +274,31 @@ export async function apiRequest(endpoint, options = {}) {
       if (!forceRefresh) {
         const cached = await getCachedClasses();
         if (cached) {
-          return {
+          return normalizeApiResponse({
             success: true,
             classes: cached.classes,
             fromCache: true,
             updatedAt: cached.updatedAt
-          };
+          }, 'cache');
         }
       }
 
-      const res = await sendToBackground('API_GET_CLASSES', {
+      const res = await runViaPort('API_SYNC_CLASSES', {
         status: url.searchParams.get('status') || 'running',
         search: url.searchParams.get('search') || ''
+      }, {
+        onProgress: options.onProgress,
+        signal: options.signal
       });
       if (res && res.success && Array.isArray(res.classes)) {
         const updatedAt = Date.now();
         await setCachedClasses(res.classes, updatedAt);
-        return { ...res, fromCache: false, updatedAt };
+        return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
       }
-      return res;
+      return normalizeApiResponse(res, 'background');
     }
     if (path === '/api/automation/classes/select' && method === 'POST') {
-      return await sendToBackground('API_SELECT_CLASS', body);
+      return normalizeApiResponse(await sendToBackground('API_SELECT_CLASS', body), 'background');
     }
     if (path === '/api/automation/sessions' && method === 'GET') {
       const classId = url.searchParams.get('classId') || '';
@@ -154,12 +310,12 @@ export async function apiRequest(endpoint, options = {}) {
       if (classId && !forceRefresh) {
         const cached = await getCachedSessions(classId);
         if (cached) {
-          return {
+          return normalizeApiResponse({
             success: true,
             sessions: cached.sessions,
             fromCache: true,
             updatedAt: cached.updatedAt
-          };
+          }, 'cache');
         }
       }
 
@@ -167,51 +323,78 @@ export async function apiRequest(endpoint, options = {}) {
       if (classId && res && res.success && Array.isArray(res.sessions)) {
         const updatedAt = Date.now();
         await setCachedSessions(classId, res.sessions, updatedAt);
-        return { ...res, fromCache: false, updatedAt };
+        return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
       }
-      return res;
+      return normalizeApiResponse(res, 'background');
     }
     if (path === '/api/automation/sessions/select' && method === 'POST') {
-      return await sendToBackground('API_SELECT_SESSION', body);
+      return normalizeApiResponse(await sendToBackground('API_SELECT_SESSION', body), 'background');
     }
     if (path === '/api/automation/summary' && method === 'GET') {
       const sNum = url.searchParams.get('sessionNumber');
-      return await sendToBackground('API_GET_SUMMARY', { sessionNumber: sNum ? parseInt(sNum, 10) : null });
+      return normalizeApiResponse(
+        await sendToBackground('API_GET_SUMMARY', { sessionNumber: sNum ? parseInt(sNum, 10) : null }),
+        'background'
+      );
     }
     if (path === '/api/automation/summary' && method === 'POST') {
-      return await sendToBackground('API_FILL_SUMMARY', body);
+      return normalizeApiResponse(await sendToBackground('API_FILL_SUMMARY', body), 'background');
     }
     if (path === '/api/automation/students' && method === 'GET') {
       const sNum = url.searchParams.get('sessionNumber');
-      return await sendToBackground('API_GET_STUDENTS', { sessionNumber: sNum ? parseInt(sNum, 10) : null });
+      return normalizeApiResponse(
+        await sendToBackground('API_GET_STUDENTS', { sessionNumber: sNum ? parseInt(sNum, 10) : null }),
+        'background'
+      );
     }
     if (path === '/api/automation/comment/single' && method === 'POST') {
-      return await sendToBackground('API_COMMENT_SINGLE', body);
+      return normalizeApiResponse(await sendToBackground('API_COMMENT_SINGLE', body), 'background');
     }
-    if (path === '/api/automation/comment/batch' && method === 'POST') {
-      return await sendToBackground('API_COMMENT_BATCH', body);
+    if ((path === '/api/automation/comment/batch' || path === '/api/automation/fill-all') && method === 'POST') {
+      const controller = options.signal ? null : new AbortController();
+      activePortController = controller;
+      const signal = options.signal || controller.signal;
+      try {
+        const res = await runViaPort('API_FILL_ALL', body, {
+          onProgress: options.onProgress,
+          onItemDone: options.onItemDone,
+          signal
+        });
+        return normalizeApiResponse(res, 'port');
+      } finally {
+        if (activePortController === controller) activePortController = null;
+      }
     }
     if (path === '/api/automation/cancel' && method === 'POST') {
-      return await sendToBackground('API_CANCEL');
+      if (activePortController && !activePortController.signal.aborted) {
+        activePortController.abort();
+      }
+      if (activeWorkerPort) {
+        try { activeWorkerPort.postMessage({ type: 'API_CANCEL' }); } catch (_) {}
+      }
+      return normalizeApiResponse(await sendToBackground('API_CANCEL'), 'background');
     }
     if (path === '/api/automation/logs' && method === 'GET') {
       const limit = parseInt(url.searchParams.get('limit'), 10) || 100;
-      return await sendToBackground('API_LOGS', { limit });
+      return normalizeApiResponse(await sendToBackground('API_LOGS', { limit }), 'background');
     }
 
     // --- AI Multi-Provider Routes ---
     if (path === '/api/gemini/models' && method === 'POST') {
-      if (body.provider) {
-        return await geminiClient.fetchModels(body.provider, body.apiKey, { forceRefresh: body.forceRefresh !== false });
-      }
-      return await geminiClient.listModels(body.apiKey, { forceRefresh: body.forceRefresh !== false });
+      const res = body.provider
+        ? await geminiClient.fetchModels(body.provider, body.apiKey, { forceRefresh: body.forceRefresh !== false })
+        : await geminiClient.listModels(body.apiKey, { forceRefresh: body.forceRefresh !== false });
+      return normalizeApiResponse(res, 'ai');
     }
     if (path === '/api/gemini/test' && method === 'POST') {
-      return await geminiClient.testConnection(body.apiKey, body.model, body.provider || 'gemini');
+      return normalizeApiResponse(
+        await geminiClient.testConnection(body.apiKey, body.model, body.provider || 'gemini'),
+        'ai'
+      );
     }
     if (path === '/api/gemini/summary' && method === 'POST') {
       const summary = await geminiClient.generateSummary(body.lessonData, body.apiKey, body.model, body.provider || 'gemini');
-      return { success: true, summary };
+      return normalizeApiResponse({ success: true, summary }, 'ai');
     }
     if (path === '/api/gemini/comment' && method === 'POST') {
       const comment = await geminiClient.generateStudentComment(
@@ -222,7 +405,7 @@ export async function apiRequest(endpoint, options = {}) {
         body.styleConfig || body.style,
         body.provider || 'gemini'
       );
-      return { success: true, comment, usedFallback: Boolean(geminiClient._lastUsedFallback) };
+      return normalizeApiResponse({ success: true, comment, usedFallback: Boolean(geminiClient._lastUsedFallback) }, 'ai');
     }
     if (path === '/api/gemini/batch-comments' && method === 'POST') {
       const results = await geminiClient.generateBatchComments(
@@ -235,7 +418,7 @@ export async function apiRequest(endpoint, options = {}) {
         typeof options.onStream === 'function' ? options.onStream : null,
         body.provider || 'gemini'
       );
-      return { success: true, results, usedFallback: Boolean(geminiClient._lastUsedFallback) };
+      return normalizeApiResponse({ success: true, results, usedFallback: Boolean(geminiClient._lastUsedFallback) }, 'ai');
     }
 
     // --- Curriculum Routes ---
@@ -245,7 +428,7 @@ export async function apiRequest(endpoint, options = {}) {
         courseCode: url.searchParams.get('courseCode') || '',
         session: url.searchParams.get('session') || ''
       });
-      return { success: true, data };
+      return normalizeApiResponse({ success: true, data }, 'curriculum');
     }
 
     // --- Teacher Point Routes ---
@@ -255,38 +438,51 @@ export async function apiRequest(endpoint, options = {}) {
       const classCode = url.searchParams.get('classCode') || '';
       const schema = await teacherPointClient.parseGoogleForm(formUrl, force);
       const suggestedCampus = teacherPointClient.suggestCampus(classCode, schema.campuses);
-      return {
+      return normalizeApiResponse({
         success: true,
         formUrl: schema.formUrl,
         defaultUrl: teacherPointClient.getDefaultFormUrl(),
         campuses: schema.campuses,
         suggestedCampus,
         fieldsCount: schema.fields.length
-      };
+      }, 'teacher-point');
     }
     if (path === '/api/teacher-point/submit-single' && method === 'POST') {
       if (!body.studentName || !String(body.studentName).trim()) {
-        return { success: false, error: 'Tên học viên không được để trống.' };
+        return normalizeApiResponse({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: 'Tên học viên không được để trống.',
+          retryable: false
+        }, 'teacher-point');
       }
-      return await teacherPointClient.submitSingleStudent({
+      return normalizeApiResponse(await teacherPointClient.submitSingleStudent({
         formUrl: body.formUrl,
         studentName: String(body.studentName).trim(),
         classCode: body.classCode,
         sessionNumber: body.sessionNumber,
         campus: body.campus
-      });
+      }), 'teacher-point');
     }
 
     if (path === '/api/health') {
-      return { status: 'OK', mode: 'chrome-extension', time: new Date().toISOString() };
+      return normalizeApiResponse({ status: 'OK', mode: 'chrome-extension', time: new Date().toISOString() }, 'runtime');
     }
 
-    return { success: false, error: `Endpoint không được hỗ trợ: ${path}` };
-  } catch (err) {
-    return {
+    return normalizeApiResponse({
       success: false,
-      errorCode: err.errorCode || undefined,
-      error: err.message || 'Lỗi hệ thống'
-    };
+      code: 'ENDPOINT_NOT_FOUND',
+      message: `Endpoint không được hỗ trợ: ${path}`,
+      retryable: false
+    }, 'runtime');
+  } catch (err) {
+    const message = (err && err.message) ? err.message : 'Lỗi hệ thống';
+    const code = inferErrorCode(err, message);
+    return normalizeApiResponse({
+      success: false,
+      code,
+      message,
+      retryable: isRetryableError(code, message)
+    }, 'runtime');
   }
 }

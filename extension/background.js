@@ -440,6 +440,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (type === 'API_CANCEL') {
+        if (activeBatchAbortController && !activeBatchAbortController.signal.aborted) {
+          activeBatchAbortController.abort();
+        }
         await setState({ isCancelled: true, state: 'CANCELLED', currentTask: 'Người dùng đã bấm hủy tiến trình' });
         sendResponse({ success: true, message: 'Đã gửi lệnh hủy tiến trình.' });
         return;
@@ -853,47 +856,250 @@ if (typeof chrome !== 'undefined' && chrome.webRequest) {
   );
 }
 
-// Port listener cho streaming tiến độ thời gian thực khi chạy batch
+let activeBatchAbortController = null;
+
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect) {
   chrome.runtime.onConnect.addListener((port) => {
-    if (port.name !== 'mindx-batch-progress') return;
-    port.onMessage.addListener(async (msg) => {
-      if (!msg || msg.type !== 'START_BATCH') return;
-      const students = msg.students || [];
-      const api = globalThis.lmsApiClient;
-      await setState({ isCancelled: false, state: 'PROCESS_STUDENTS' });
+    if (port.name !== 'mindx-batch-worker' && port.name !== 'mindx-batch-progress') return;
 
-      let savedCount = 0;
-      let failedCount = 0;
-      for (let i = 0; i < students.length; i++) {
-        const st = await getState();
-        if (st.isCancelled) {
-          port.postMessage({ type: 'CANCELLED', current: i, total: students.length });
-          return;
+    let portAbortController = null;
+    let isDisconnected = false;
+
+    const safePost = (data) => {
+      if (isDisconnected) return;
+      try {
+        port.postMessage(data);
+      } catch (_) {}
+    };
+
+    port.onDisconnect.addListener(() => {
+      isDisconnected = true;
+      if (portAbortController && !portAbortController.signal.aborted) {
+        portAbortController.abort();
+      }
+    });
+
+    port.onMessage.addListener(async (msg) => {
+      if (!msg || !msg.type) return;
+
+      if (msg.type === 'API_CANCEL') {
+        if (portAbortController && !portAbortController.signal.aborted) {
+          portAbortController.abort();
         }
-        const item = students[i];
-        const studentName = item.name || item.studentName;
-        port.postMessage({
-          type: 'PROGRESS',
-          current: i + 1,
-          total: students.length,
-          percent: Math.round(((i + 1) / students.length) * 100),
-          studentName
-        });
+        if (activeBatchAbortController && !activeBatchAbortController.signal.aborted) {
+          activeBatchAbortController.abort();
+        }
+        await setState({ isCancelled: true, state: 'CANCELLED', currentTask: 'Người dùng đã bấm hủy tiến trình' });
+        safePost({ type: 'CANCELLED', message: 'Đã dừng tiến trình ngay lập tức.' });
+        return;
+      }
+
+      if (msg.type === 'API_SYNC_CLASSES') {
+        const payload = msg.payload || {};
+        portAbortController = new AbortController();
+        activeBatchAbortController = portAbortController;
+        const signal = portAbortController.signal;
 
         try {
-          const res = api
-            ? await api.saveSingleComment({ studentName, studentId: item.studentId || item.id, commentText: item.comment })
-            : await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', { studentName, commentText: item.comment, forceOverwrite: true });
-          if (res && res.success) savedCount++;
-          else failedCount++;
-          port.postMessage({ type: 'ITEM_DONE', studentName, result: res });
+          safePost({ type: 'PROGRESS', percent: 20, stage: 'SYNC_CLASSES' });
+          const api = globalThis.lmsApiClient;
+          let res = null;
+          if (api) {
+            try {
+              await setState({ state: 'LOAD_CLASSES', currentTask: 'Đang tải danh sách lớp (API)' });
+              res = await api.scanClasses({ status: payload.status || 'running', search: payload.search || '' });
+            } catch (err) {
+              if (signal.aborted) throw new Error('CANCELLED');
+              await appendLog('WARN', `[GraphQL] GetClasses fallback DOM: ${err.message}`);
+            }
+          }
+          if (signal.aborted) {
+            safePost({ type: 'CANCELLED' });
+            return;
+          }
+          if (!res) {
+            res = await handleGetClasses(payload.status || 'running', payload.search || '');
+          }
+          await setState({ state: 'IDLE', currentTask: null, hasSavedSession: Boolean(res && res.success) });
+          safePost({ type: 'DONE', result: res });
         } catch (err) {
-          failedCount++;
-          port.postMessage({ type: 'ITEM_DONE', studentName, result: { success: false, error: err.message } });
+          safePost({
+            type: 'DONE',
+            result: { success: false, errorCode: err.errorCode || 'API_ERROR', error: err.message }
+          });
         }
+        return;
       }
-      port.postMessage({ type: 'COMPLETED', savedCount, failedCount });
+
+      if (msg.type === 'API_FILL_ALL' || msg.type === 'START_BATCH') {
+        const payload = msg.payload || msg;
+        const students = Array.isArray(payload.students) ? payload.students : [];
+        const summaryContent = typeof payload.summary === 'string' ? payload.summary.trim() : '';
+        const forceOverwrite = payload.forceOverwrite !== false;
+        const api = globalThis.lmsApiClient;
+
+        portAbortController = new AbortController();
+        activeBatchAbortController = portAbortController;
+        const signal = portAbortController.signal;
+
+        await setState({
+          isCancelled: false,
+          state: 'PROCESS_STUDENTS',
+          currentTask: `Xử lý hàng loạt ${students.length} học viên`,
+          progress: { current: 0, total: students.length, percent: 0, currentStudent: '' }
+        });
+
+        const report = {
+          startTime: new Date().toISOString(),
+          total: students.length,
+          verifiedCount: 0,
+          skippedCount: 0,
+          failedCount: 0,
+          summarySaved: false,
+          details: []
+        };
+
+        const totalSteps = students.length + (summaryContent ? 1 : 0);
+        let completedSteps = 0;
+
+        if (summaryContent) {
+          if (signal.aborted) {
+            safePost({ type: 'CANCELLED', report });
+            return;
+          }
+          safePost({
+            type: 'PROGRESS',
+            stage: 'SUMMARY',
+            current: 0,
+            total: students.length,
+            percent: Math.round((0.3 / Math.max(1, totalSteps)) * 100),
+            studentName: 'Tóm tắt buổi học (Summary)'
+          });
+          try {
+            let sumRes = null;
+            if (api) {
+              try {
+                sumRes = await api.saveSummary({ content: summaryContent, forceOverwrite });
+              } catch (gqlErr) {
+                await appendLog('WARN', `[GraphQL] SaveSummary fallback DOM: ${gqlErr.message}`);
+              }
+            }
+            if (!sumRes && !signal.aborted) {
+              sumRes = await forwardToActiveLmsTab('LMS_FILL_SUMMARY', { content: summaryContent, forceOverwrite });
+            }
+            report.summarySaved = Boolean(sumRes && sumRes.success);
+            if (sumRes && (sumRes.errorCode === 'SESSION_EXPIRED' || sumRes.errorCode === 'TOKEN_EXPIRED')) {
+              safePost({ type: 'DONE', result: { success: false, errorCode: sumRes.errorCode, error: sumRes.error, report } });
+              return;
+            }
+          } catch (sumErr) {
+            await appendLog('WARN', `[Port] Lỗi lưu Summary: ${sumErr.message}`);
+          }
+          completedSteps++;
+        }
+
+        for (let i = 0; i < students.length; i++) {
+          const stState = await getState();
+          if (signal.aborted || stState.isCancelled) {
+            report.endTime = new Date().toISOString();
+            await setState({ state: 'CANCELLED', currentTask: 'Đã hủy tiến trình', lastReport: report });
+            safePost({ type: 'CANCELLED', current: i, total: students.length, report });
+            return;
+          }
+
+          const item = students[i];
+          const studentName = item.name || item.studentName;
+          const attendance = (item.attendance || 'PRESENT').toUpperCase();
+          const percent = Math.min(99, Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
+
+          safePost({
+            type: 'PROGRESS',
+            stage: 'STUDENT',
+            index: i,
+            current: i + 1,
+            total: students.length,
+            percent,
+            studentName
+          });
+
+          if (attendance === 'ABSENT') {
+            report.skippedCount++;
+            const skipRes = { success: true, studentName, status: 'SKIPPED_ABSENT', message: 'Bỏ qua do học viên vắng mặt' };
+            report.details.push(skipRes);
+            safePost({ type: 'ITEM_DONE', index: i, studentName, result: skipRes });
+            completedSteps++;
+            continue;
+          }
+
+          try {
+            let res = null;
+            if (api) {
+              try {
+                res = await api.saveSingleComment({
+                  studentName,
+                  studentId: item.studentId || item.id,
+                  commentText: item.comment,
+                  forceOverwrite
+                });
+              } catch (gqlErr) {
+                if (gqlErr && (gqlErr.errorCode === 'SESSION_EXPIRED' || gqlErr.errorCode === 'TOKEN_EXPIRED')) {
+                  res = { success: false, errorCode: gqlErr.errorCode, error: gqlErr.message };
+                } else {
+                  await appendLog('WARN', `[GraphQL] Batch fallback DOM (${studentName}): ${gqlErr.message}`);
+                }
+              }
+            }
+            if (!res && !signal.aborted) {
+              res = await forwardToActiveLmsTab('LMS_COMMENT_SINGLE', {
+                studentName,
+                commentText: item.comment,
+                forceOverwrite
+              });
+            }
+
+            if (signal.aborted) {
+              report.endTime = new Date().toISOString();
+              safePost({ type: 'CANCELLED', current: i, total: students.length, report });
+              return;
+            }
+
+            if (res && (res.status === 'VERIFIED' || res.status === 'SAVED_UNVERIFIED')) {
+              report.verifiedCount++;
+            } else if (res && res.status && res.status.startsWith('SKIPPED')) {
+              report.skippedCount++;
+            } else {
+              report.failedCount++;
+            }
+            report.details.push(res || { studentName, status: 'FAILED', error: 'Không có phản hồi' });
+            safePost({ type: 'ITEM_DONE', index: i, studentName, result: res });
+
+            if (res && (res.errorCode === 'SESSION_EXPIRED' || res.errorCode === 'TOKEN_EXPIRED')) {
+              report.endTime = new Date().toISOString();
+              safePost({ type: 'DONE', result: { success: false, errorCode: res.errorCode, error: res.error, report } });
+              return;
+            }
+          } catch (err) {
+            report.failedCount++;
+            const errRes = { success: false, studentName, status: 'FAILED', error: err.message };
+            report.details.push(errRes);
+            safePost({ type: 'ITEM_DONE', index: i, studentName, result: errRes });
+          }
+          completedSteps++;
+        }
+
+        report.endTime = new Date().toISOString();
+        await setState({
+          state: 'COMPLETED',
+          currentTask: `Hoàn tất: ${report.verifiedCount} thành công`,
+          lastReport: report
+        });
+        safePost({
+          type: 'DONE',
+          savedCount: report.verifiedCount,
+          failedCount: report.failedCount,
+          result: { success: true, report }
+        });
+      }
     });
   });
 }

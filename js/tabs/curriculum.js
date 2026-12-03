@@ -46,18 +46,67 @@ function getCachedShortUrl(longUrl) {
   return '';
 }
 
+let tinyUrlActive = 0;
+const tinyUrlQueue = [];
+
+function enqueueTinyUrlTask(taskFn) {
+  return new Promise((resolve, reject) => {
+    const run = async () => {
+      tinyUrlActive++;
+      try {
+        resolve(await taskFn());
+      } catch (err) {
+        reject(err);
+      } finally {
+        tinyUrlActive--;
+        if (tinyUrlQueue.length > 0 && tinyUrlActive < 2) {
+          const next = tinyUrlQueue.shift();
+          next();
+        }
+      }
+    };
+    if (tinyUrlActive < 2) {
+      run();
+    } else {
+      tinyUrlQueue.push(run);
+    }
+  });
+}
+
 async function resolveShortUrl(longUrl) {
   const cached = getCachedShortUrl(longUrl);
   if (cached) return cached;
 
   if (typeof fetch !== 'function') return '';
   const apiUrl = `https://tinyurl.com/api-create.php?url=${encodeURIComponent(longUrl)}`;
-  const res = await fetch(apiUrl);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = (await res.text()).trim();
-  if (!text.startsWith('http')) throw new Error('Invalid short URL');
-  saveShortUrlToCache(longUrl, text);
-  return text;
+
+  return enqueueTinyUrlTask(async () => {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(apiUrl);
+        if (res.status === 429 || res.status === 503) {
+          const err = new Error(`HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = (await res.text()).trim();
+        if (!text.startsWith('http')) throw new Error('Invalid short URL');
+        saveShortUrlToCache(longUrl, text);
+        return text;
+      } catch (err) {
+        lastErr = err;
+        if ((err.status === 429 || err.status === 503) && attempt < 3) {
+          const delayMs = 1000 * Math.pow(2, attempt); // 1s -> 2s -> 4s
+          await new Promise(r => setTimeout(r, delayMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  });
 }
 
 let activeBuildModalSession = null;
@@ -298,7 +347,7 @@ function renderCoursePills(category) {
     clustersMap[cluster].push(c);
   });
 
-  const clusterOrder = ['PRE', 'ARM', 'SEMI', 'SCRATCH', 'GAMEMAKER', 'PYTHON', 'WEB_JS', 'COMPUTER_SCIENCE'];
+  const clusterOrder = ['PRE', 'ARM', 'SEMI', 'ROBOGEN', 'SCRATCH', 'GAMEMAKER', 'PYTHON', 'WEB_JS', 'COMPUTER_SCIENCE'];
   const sortedClusters = Object.keys(clustersMap).sort((a, b) => {
     const idxA = clusterOrder.indexOf(a);
     const idxB = clusterOrder.indexOf(b);

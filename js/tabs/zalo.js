@@ -445,7 +445,7 @@ function populateZaloCourseDropdown(preferredCourse = null) {
   });
 
   const robGroup = document.createElement('optgroup');
-  robGroup.label = 'Robotics (9 khóa)';
+  robGroup.label = `Robotics (${robCourses.length} khóa)`;
   robCourses.forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.code;
@@ -455,7 +455,7 @@ function populateZaloCourseDropdown(preferredCourse = null) {
   sel.appendChild(robGroup);
 
   const codGroup = document.createElement('optgroup');
-  codGroup.label = 'Coding - C4K (15 khóa)';
+  codGroup.label = `Coding - C4K (${codCourses.length} khóa)`;
   codCourses.forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.code;

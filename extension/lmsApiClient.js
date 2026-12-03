@@ -190,22 +190,81 @@
     return null;
   }
 
-  async function getValidAuth() {
-    const stored = await getStoredAuth();
-    if (stored && stored.token && (!stored.expMs || Date.now() < stored.expMs - 60000)) {
-      return stored;
+  const JWT_REFRESH_BUFFER_MS = 120000; // 2 phút trước khi hết hạn
+
+  function isTokenFresh(authRecord, bufferMs = JWT_REFRESH_BUFFER_MS) {
+    if (!authRecord || !authRecord.token) return false;
+    if (!authRecord.expMs) return true;
+    return Date.now() <= authRecord.expMs - bufferMs;
+  }
+
+  async function silentReloadLmsTabForToken(timeoutMs = 5000) {
+    if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.tabs.query) return null;
+    try {
+      const tabs = await chrome.tabs.query({ url: ['https://lms.mindx.edu.vn/*'] });
+      if (!tabs || tabs.length === 0) return null;
+      const tab = tabs[0];
+      if (!tab || !tab.id) return null;
+
+      // Silent reload tab LMS ở chế độ nền (không cướp focus của người dùng)
+      if (typeof chrome.tabs.reload === 'function') {
+        await chrome.tabs.reload(tab.id).catch(() => {});
+      }
+
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs) {
+        await new Promise(r => setTimeout(r, 350));
+        const currentTab = await chrome.tabs.get(tab.id).catch(() => null);
+        if (currentTab && currentTab.url && (currentTab.url.includes('base.mindx.edu.vn/login') || currentTab.url.includes('/login'))) {
+          return null;
+        }
+        const stored = await getStoredAuth();
+        if (isTokenFresh(stored)) {
+          return stored;
+        }
+        const fromIdb = await extractJwtFromLmsTab();
+        if (isTokenFresh(fromIdb)) {
+          return fromIdb;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  async function getValidAuth({ forceRefresh = false } = {}) {
+    if (!forceRefresh) {
+      const stored = await getStoredAuth();
+      if (isTokenFresh(stored)) {
+        return stored;
+      }
     }
+
+    // 1. Thử đọc lại accessToken mới từ IndexedDB của tab lms.mindx.edu.vn đang mở
     const fromTab = await extractJwtFromLmsTab();
-    if (fromTab && fromTab.token && (!fromTab.expMs || Date.now() < fromTab.expMs - 60000)) {
+    if (isTokenFresh(fromTab)) {
       return fromTab;
     }
+
+    // 2. Thử silent reload tab LMS ở chế độ nền và đợi tối đa 5s cho webRequest / IndexedDB bắt lại JWT mới
+    const reloadedAuth = await silentReloadLmsTabForToken(5000);
+    if (isTokenFresh(reloadedAuth)) {
+      return reloadedAuth;
+    }
+
+    // 3. Thử gọi base-api GetCustomToken làm fallback cuối
     await refreshTokenFromBaseApi();
+    const afterBase = await getStoredAuth();
+    if (isTokenFresh(afterBase)) {
+      return afterBase;
+    }
+
     const err = new Error('Phiên đăng nhập MindX LMS đã hết hạn hoặc chưa mở LMS. Vui lòng mở lms.mindx.edu.vn đăng nhập 1 lần.');
-    err.errorCode = 'SESSION_EXPIRED';
+    err.errorCode = 'TOKEN_EXPIRED';
+    err.code = 'TOKEN_EXPIRED';
     throw err;
   }
 
-  async function graphqlRequest(endpoint, operationName, variables, query, { token } = {}) {
+  async function graphqlRequest(endpoint, operationName, variables, query, { token, _retriedAuth = false } = {}) {
     const headers = { 'Content-Type': 'application/json' };
     if (token) {
       headers.Authorization = token;
@@ -218,8 +277,16 @@
     });
 
     if (res.status === 401 || res.status === 403) {
+      if (!_retriedAuth && endpoint === LMS_GRAPHQL_URL) {
+        const refreshed = await getValidAuth({ forceRefresh: true });
+        return await graphqlRequest(endpoint, operationName, variables, query, {
+          token: refreshed.token,
+          _retriedAuth: true
+        });
+      }
       const err = new Error('Phiên đăng nhập MindX LMS đã hết hạn.');
-      err.errorCode = 'SESSION_EXPIRED';
+      err.errorCode = 'TOKEN_EXPIRED';
+      err.code = 'TOKEN_EXPIRED';
       throw err;
     }
 
@@ -232,9 +299,18 @@
 
     if (Array.isArray(json.errors) && json.errors.length > 0) {
       const msg = json.errors.map(e => e.message).filter(Boolean).join('; ') || 'GraphQL error';
+      const isAuthErr = /unauthenticated|unauthorized|jwt|token expired|invalid token/i.test(msg);
+      if (isAuthErr && !_retriedAuth && endpoint === LMS_GRAPHQL_URL) {
+        const refreshed = await getValidAuth({ forceRefresh: true });
+        return await graphqlRequest(endpoint, operationName, variables, query, {
+          token: refreshed.token,
+          _retriedAuth: true
+        });
+      }
       const err = new Error(msg);
-      if (/unauthenticated|unauthorized|jwt|token expired|invalid token/i.test(msg)) {
-        err.errorCode = 'SESSION_EXPIRED';
+      if (isAuthErr) {
+        err.errorCode = 'TOKEN_EXPIRED';
+        err.code = 'TOKEN_EXPIRED';
       } else {
         err.errorCode = 'GRAPHQL_ERROR';
       }

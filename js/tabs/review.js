@@ -20,6 +20,7 @@ let reviewStudents = [];
 let selectedStudentIndex = 0;
 let isBatchCancelled = false;
 let isBatchRunning = false;
+let batchAbortController = null;
 let isAiStreaming = false;
 let userPickedStudentDuringStream = false;
 let isResultModalBound = false;
@@ -241,108 +242,100 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
 
   isBatchCancelled = false;
   isBatchRunning = true;
+  batchAbortController = new AbortController();
+
   if (btnFillAll) {
     btnFillAll.disabled = true;
     btnFillAll.innerHTML = '⏳ Đang lưu lên LMS...';
   }
 
   const shouldSaveSummary = !skipSummary && Boolean(reviewSummary && reviewSummary.trim());
-  const totalSteps = targetIndices.length + (shouldSaveSummary ? 1 : 0);
-  let completedSteps = 0;
+  const batchStudents = targetIndices.map(({ s }) => ({
+    id: s.id,
+    studentId: s.studentId || s.id,
+    name: s.name,
+    attendance: s.attendance || 'PRESENT',
+    comment: s.comment
+  }));
 
   try {
-    // 1. Lưu Summary trước nếu có
-    if (shouldSaveSummary) {
-      updateProgressUI(true, 'Đang lưu Tóm tắt buổi học (Summary)...', Math.round((0.3 / totalSteps) * 100));
-      const sumData = await apiRequest('/api/automation/summary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: reviewSummary, forceOverwrite: true })
-      });
-      if (await handleSessionExpiredIfAny(sumData)) {
-        updateProgressUI(false);
-        return;
-      }
-      completedSteps++;
-    }
+    updateProgressUI(true, 'Đang kết nối Worker lưu nhận xét...', 5);
 
-    // 2. Lưu từng học viên có mặt và cập nhật icon trạng thái trực tiếp
-    for (let k = 0; k < targetIndices.length; k++) {
-      if (isBatchCancelled) {
-        toast.warning('Đã dừng tiến trình lưu nhận xét.');
-        break;
-      }
-      const { s, i } = targetIndices[k];
-      s.saveStatus = 'saving';
-      s.saveError = '';
-      selectedStudentIndex = i;
-      renderReviewUI();
-
-      const pct = Math.min(99, Math.round((completedSteps / totalSteps) * 100));
-      updateProgressUI(true, `Đang lưu học viên ${k + 1}/${targetIndices.length}: ${s.name}...`, pct);
-
-      try {
-        const data = await apiRequest('/api/automation/comment/single', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            studentName: s.name,
-            commentText: s.comment,
-            forceOverwrite: true
-          })
-        });
-        if (await handleSessionExpiredIfAny(data)) {
-          s.saveStatus = 'error';
-          s.saveError = 'Phiên đăng nhập LMS đã hết hạn';
+    const res = await apiRequest('/api/automation/fill-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: batchAbortController.signal,
+      onProgress: (msg) => {
+        if (msg.stage === 'SUMMARY') {
+          updateProgressUI(true, 'Đang lưu Tóm tắt buổi học (Summary)...', msg.percent || 5);
+        } else if (typeof msg.index === 'number' && targetIndices[msg.index]) {
+          const { s, i } = targetIndices[msg.index];
+          s.saveStatus = 'saving';
+          s.saveError = '';
+          selectedStudentIndex = i;
           renderReviewUI();
-          updateProgressUI(false);
-          return;
+          updateProgressUI(true, `Đang lưu học viên ${msg.current}/${msg.total}: ${s.name}...`, msg.percent || 10);
         }
-        if (data.success && (data.status === 'VERIFIED' || data.status === 'SAVED_UNVERIFIED')) {
+      },
+      onItemDone: (msg) => {
+        if (typeof msg.index !== 'number' || !targetIndices[msg.index]) return;
+        const { s } = targetIndices[msg.index];
+        const itemRes = msg.result || {};
+        if (itemRes.success && (itemRes.status === 'VERIFIED' || itemRes.status === 'SAVED_UNVERIFIED')) {
           s.saveStatus = 'saved';
           s.saveError = '';
         } else {
           s.saveStatus = 'error';
-          s.saveError = data.message || data.error || 'Chưa lưu được nhận xét';
+          s.saveError = itemRes.message || itemRes.error || 'Chưa lưu được nhận xét';
         }
-      } catch (err) {
-        s.saveStatus = 'error';
-        s.saveError = err && err.message ? err.message : 'Lỗi kết nối';
-      }
+        renderReviewUI();
+      },
+      body: JSON.stringify({
+        summary: shouldSaveSummary ? reviewSummary : '',
+        students: batchStudents,
+        forceOverwrite: true
+      })
+    });
 
-      completedSteps++;
-      renderReviewUI();
+    if (res.cancelled || isBatchCancelled || res.code === 'CANCELLED') {
+      toast.warning('Đã dừng tiến trình lưu nhận xét.');
+      updateProgressUI(false);
+      return;
     }
 
-    if (!isBatchCancelled) {
-      const allPresent = reviewStudents.filter(
-        s => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim()
-      );
-      const totalSaved = allPresent.filter(s => s.saveStatus === 'saved').length;
-      const failedStudents = allPresent
-        .filter(s => s.saveStatus !== 'saved')
-        .map(s => ({ name: s.name, reason: s.saveError || '' }));
-
-      updateProgressUI(true, `Hoàn tất ${totalSaved}/${allPresent.length} học viên!`, 100);
-
-      if (failedStudents.length === 0) {
-        if (totalSaved > 0) {
-          markSessionSavedToLms(reviewStudents);
-        }
-        toast.success(`Đã lưu thành công Summary và ${totalSaved}/${allPresent.length} nhận xét lên LMS.`, 4000);
-      } else {
-        syncStudentStatusesToDraft(reviewStudents);
-        toast.warning(`Hoàn tất: ${totalSaved} thành công, ${failedStudents.length} lỗi (bấm "Thử lại" tại học viên bị lỗi).`, 5000);
-      }
-
-      showResultModal({
-        totalCount: allPresent.length,
-        savedCount: totalSaved,
-        failedStudents
-      });
+    if (await handleSessionExpiredIfAny(res)) {
+      updateProgressUI(false);
+      return;
     }
+
+    const allPresent = reviewStudents.filter(
+      s => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim()
+    );
+    const totalSaved = allPresent.filter(s => s.saveStatus === 'saved').length;
+    const failedStudents = allPresent
+      .filter(s => s.saveStatus !== 'saved')
+      .map(s => ({ name: s.name, reason: s.saveError || '' }));
+
+    updateProgressUI(true, `Hoàn tất ${totalSaved}/${allPresent.length} học viên!`, 100);
+
+    if (failedStudents.length === 0) {
+      if (totalSaved > 0) {
+        markSessionSavedToLms(reviewStudents);
+      }
+      toast.success(`Đã lưu thành công Summary và ${totalSaved}/${allPresent.length} nhận xét lên LMS.`, 4000);
+    } else {
+      syncStudentStatusesToDraft(reviewStudents);
+      toast.warning(`Hoàn tất: ${totalSaved} thành công, ${failedStudents.length} lỗi (bấm "Thử lại" tại học viên bị lỗi).`, 5000);
+    }
+
+    showResultModal({
+      totalCount: allPresent.length,
+      savedCount: totalSaved,
+      failedStudents
+    });
   } finally {
     isBatchRunning = false;
+    batchAbortController = null;
     if (btnFillAll) {
       btnFillAll.disabled = false;
       btnFillAll.innerHTML = `${ICONS.send(16)} Lưu tất cả lên LMS`;
@@ -611,6 +604,9 @@ function bindReviewEvents() {
   if (btnCancelAuto) {
     btnCancelAuto.onclick = async () => {
       isBatchCancelled = true;
+      if (batchAbortController && !batchAbortController.signal.aborted) {
+        batchAbortController.abort();
+      }
       await apiRequest('/api/automation/cancel', { method: 'POST' });
       toast.info('Đã gửi lệnh dừng tiến trình.');
     };

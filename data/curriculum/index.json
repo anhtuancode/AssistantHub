@@ -32,6 +32,14 @@
             "SEMII"
           ],
           "studentBookUrl": ""
+        },
+        "ROBOGEN": {
+          "name": "Robogen (VEX GO Competition)",
+          "platform": "VEX GO",
+          "courses": [
+            "ROBOGEN"
+          ],
+          "studentBookUrl": ""
         }
       }
     },
@@ -163,6 +171,14 @@
       "platform": "VEX IQ",
       "cluster": "SEMI",
       "file": "SEMII.json"
+    },
+    "ROBOGEN": {
+      "code": "ROBOGEN",
+      "name": "Robotics Robogen (VEX GO)",
+      "category": "ROBOTICS",
+      "platform": "VEX GO",
+      "cluster": "ROBOGEN",
+      "file": "ROBOGEN.json"
     },
     "SB": {
       "code": "SB",

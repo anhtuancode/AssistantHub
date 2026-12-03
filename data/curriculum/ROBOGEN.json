@@ -1,0 +1,219 @@
+{
+  "courseCode": "ROBOGEN",
+  "courseName": "Robotics Robogen (VEX GO)",
+  "category": "ROBOTICS",
+  "platform": "VEX GO",
+  "cluster": "ROBOGEN",
+  "sessions": {
+    "1": {
+      "sessionNumber": 1,
+      "title": "Tổng quan sa bàn & Luật thi đấu Planet Explorer 2026",
+      "summary": "Phân tích sa bàn bạt PVC kích thước 1800 x 2400 mm, vùng START 490 x 410 mm (robot phải nằm trọn bên trong khi xuất phát) và toàn bộ 9 nhiệm vụ M1–M9 cùng luật thưởng/phạt giải đấu Planet Explorer Robotics Challenge 2026. Phân vai đội thi 2–3 thành viên (Lập trình viên, Kỹ sư lắp ráp, Kỹ thuật viên thao tác bàn) và làm quen định hướng thi đấu trên bộ kit VEX GO.",
+      "hardwareAndCommands": "Bộ kit VEX GO, sa bàn bạt PVC (1800 x 2400 mm), khung chuẩn vùng START (490 x 410 mm); phân tích thể thức thi 3 lượt x 180 giây và quy trình Pit Area (15–30 phút).",
+      "objectives": [
+        "Nắm vững thông số sa bàn (1800 x 2400 mm), giới hạn vùng START (490 x 410 mm) và thể thức 3 lượt x 180 giây",
+        "Phân biệt chính xác 9 nhiệm vụ (M1–M9), ký hiệu vật thể (C1–C8, P1–P2, R1–R2) và các mức điểm thưởng/phạt",
+        "Hoàn thành lập đội 2–3 thành viên và phân vai rõ ràng (Lập trình viên, Kỹ sư lắp ráp, Kỹ thuật viên thao tác bàn)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Chế tạo Chassis VEX GO & Chinh phục M1, M9"
+    },
+    "2": {
+      "sessionNumber": 2,
+      "title": "Chế tạo Chassis VEX GO & Chinh phục M1, M9",
+      "summary": "Thiết kế và chế tạo khung gầm (Chassis) VEX GO phù hợp độ ma sát bề mặt bạt PVC (1800 x 2400 mm), đảm bảo kích thước gọn trong vùng START 490 x 410 mm. Lập trình trên VEXcode GO điều khiển robot thực hiện nhiệm vụ M1 (Rời trạm phóng — 10đ) và M9 (Trở về trạm phóng, nằm hoàn toàn trong vùng START — 20đ).",
+      "hardwareAndCommands": "Khung gầm VEX GO (Chassis cơ bản, 2 động cơ truyền động đối xứng, bánh xe bám bạt PVC); thẻ lệnh di chuyển chính xác khoảng cách/góc quay trong VEXcode GO.",
+      "objectives": [
+        "Lắp ráp khung gầm VEX GO chắc chắn, tối ưu trọng tâm và độ bám trên bạt PVC (1800 x 2400 mm)",
+        "Kiểm soát kích thước robot nằm trọn trong vùng START 490 x 410 mm khi xuất phát",
+        "Lập trình VEXcode GO hoàn thành ổn định nhiệm vụ M1 (10đ) và M9 (20đ)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Cơ cấu Bumper/Tay gạt & Nhiệm vụ M6"
+    },
+    "3": {
+      "sessionNumber": 3,
+      "title": "Cơ cấu Bumper/Tay gạt & Nhiệm vụ M6",
+      "summary": "Thiết kế và lắp đặt cản trước (Bumper) hoặc tay gạt trên khung robot VEX GO. Thực hành lập trình thi đấu VEXcode GO thực hiện nhiệm vụ M6 (Dọn dẹp quỹ đạo): đẩy vệ tinh hỏng R1, R2 vào quỹ đạo xử lý và tối ưu góc tiếp cận để đạt điểm tối đa 15đ/vệ tinh (nằm hoàn toàn).",
+      "hardwareAndCommands": "Cản trước (Bumper) / tay gạt VEX GO gắn trên Chassis; thẻ lệnh VEXcode GO điều chỉnh tốc độ, góc rẽ và căn chỉnh hướng đẩy R1, R2.",
+      "objectives": [
+        "Thiết kế và lắp ráp Bumper/tay gạt VEX GO có độ mở và độ cứng phù hợp để dẫn hướng vật thể",
+        "Lập trình tối ưu góc tiếp cận đẩy vệ tinh hỏng R1, R2 vào đúng quỹ đạo xử lý",
+        "Đạt điểm tối đa nhiệm vụ M6 (15đ/vệ tinh nằm hoàn toàn, tránh rơi vào mức 10đ không hoàn toàn)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Tay gắp/Tay càng số lượng lớn & Nhiệm vụ M4"
+    },
+    "4": {
+      "sessionNumber": 4,
+      "title": "Tay gắp/Tay càng số lượng lớn & Nhiệm vụ M4",
+      "summary": "Thiết kế cơ cấu tay gắp hoặc tay càng chuyên dụng trên VEX GO để gom và vận chuyển nhiều mẫu vật cùng lúc. Thực hành lập trình VEXcode GO hoàn thành nhiệm vụ M4 (Thu thập mẫu vật): đưa 6 khối C1–C6 vào Trung tâm nghiên cứu nằm hoàn toàn để nhận thưởng thêm 10đ (tối đa 70đ).",
+      "hardwareAndCommands": "Cơ cấu tay gắp / tay càng số lượng lớn VEX GO kết hợp động cơ phụ; thẻ lệnh VEXcode GO điều khiển động cơ tay càng và lộ trình gom C1–C6.",
+      "objectives": [
+        "Lắp ráp cơ cấu tay gắp/tay càng VEX GO giữ chắc và giải phóng đồng thời nhiều khối C1–C6",
+        "Xây dựng thuật toán di chuyển gom khối C1–C6 nhanh gọn, hạn chế rơi vãi trên sa bàn",
+        "Hoàn thành đưa cả 6 khối C1–C6 nằm hoàn toàn trong Trung tâm nghiên cứu để đạt tối đa 70đ cho M4"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Cơ cấu nâng hạ (Lift) & Nhiệm vụ M5"
+    },
+    "5": {
+      "sessionNumber": 5,
+      "title": "Cơ cấu nâng hạ (Lift) & Nhiệm vụ M5",
+      "summary": "Nghiên cứu và lắp ráp cơ cấu nâng hạ (Lift) tương thích với bộ kit VEX GO, đảm bảo đủ hành trình nâng và độ ổn định khi mang tải. Thực hành lập trình VEXcode GO hoàn thành nhiệm vụ M5 (Tiếp năng lượng): đưa 2 tinh thể P1, P2 vào đúng trạm sạc Sao Hỏa nằm hoàn toàn (15đ/tinh thể).",
+      "hardwareAndCommands": "Cơ cấu nâng hạ (Lift) VEX GO sử dụng bánh răng truyền động và động cơ nâng; thẻ lệnh VEXcode GO kiểm soát góc quay/thời gian nâng hạ chính xác.",
+      "objectives": [
+        "Hiểu nguyên lý truyền động và lắp ráp hoàn chỉnh cơ cấu nâng hạ (Lift) trên VEX GO",
+        "Lập trình điều khiển nâng – di chuyển – thả tinh thể P1, P2 chính xác vào trạm sạc Sao Hỏa",
+        "Đảm bảo P1, P2 nằm hoàn toàn trong trạm sạc để ghi trọn 15đ/tinh thể cho M5"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Gia cố khung Robot & Nhiệm vụ M7"
+    },
+    "6": {
+      "sessionNumber": 6,
+      "title": "Gia cố khung Robot & Nhiệm vụ M7",
+      "summary": "Nâng cấp và gia cố kết cấu khung robot VEX GO để chịu được lực va chạm mạnh mà không bị bung khớp. Thực hành lập trình VEXcode GO thực hiện nhiệm vụ M7 (Mở cổng năng lượng): đâm/gạt dứt khoát 2 thanh Barrier ra hoàn toàn khỏi vị trí ban đầu để đạt 10đ/thanh + 10đ thưởng thêm.",
+      "hardwareAndCommands": "Khung gia cố chịu lực VEX GO (thanh giằng chéo, chốt khóa, mũi công phá); thẻ lệnh VEXcode GO tăng tốc độ/mô-men xoắn động cơ khi thực hiện M7.",
+      "objectives": [
+        "Gia cố khung gầm và các mối ghép VEX GO chịu lực tác động mạnh khi đâm/gạt Barrier",
+        "Lập trình căn hướng và xung lực đẩy 2 thanh Barrier ra hoàn toàn khỏi vị trí ban đầu",
+        "Đạt trọn điểm M7 (10đ/thanh + 10đ thưởng thêm) và tạo điều kiện tiên quyết cho M8"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Cảm biến/Căn góc & Nhiệm vụ M8"
+    },
+    "7": {
+      "sessionNumber": 7,
+      "title": "Cảm biến/Căn góc & Nhiệm vụ M8",
+      "summary": "Tích hợp cảm biến VEX GO (cảm biến mắt / LED Bumper) và kỹ thuật căn góc/căn tường bằng phần mềm VEXcode GO. Thực hành nhiệm vụ M8 (Kích hoạt Núi lửa — 20đ) với lưu ý điều kiện tiên quyết bắt buộc phải hoàn thành ít nhất 1 nhiệm vụ M7 trước khi kích hoạt công tắc.",
+      "hardwareAndCommands": "Cảm biến mắt, LED Bumper VEX GO và thanh căn góc; thẻ lệnh VEXcode GO (Wait Until, câu lệnh điều kiện if ... else, điều chỉnh tốc độ tiếp cận công tắc).",
+      "objectives": [
+        "Lắp đặt và hiệu chỉnh cảm biến VEX GO kết hợp kỹ thuật căn góc trên sa bàn bạt PVC",
+        "Lập trình nhấn công tắc Núi lửa chính xác, an toàn, không làm hỏng mô hình cố định",
+        "Hiểu và tuân thủ điều kiện tiên quyết của M8 (20đ): phải hoàn thành ít nhất 1 nhiệm vụ M7 trước"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Luyện chuỗi Combo Sao Hỏa (M7 -> M8 -> M5)"
+    },
+    "8": {
+      "sessionNumber": 8,
+      "title": "Luyện chuỗi Combo Sao Hỏa (M7 -> M8 -> M5)",
+      "summary": "Thiết kế lộ trình ghép nối liên hoàn và tối ưu code VEXcode GO cho chuỗi nhiệm vụ M7 (Mở Barrier) -> M8 (Kích hoạt Núi lửa) -> M5 (Sạc đủ tinh thể P1 & P2). Luyện tập chuyển đổi trạng thái cơ cấu mượt mà giữa các nhiệm vụ để giành trọn điểm thưởng Combo Sao Hỏa (+20đ).",
+      "hardwareAndCommands": "Robot VEX GO tích hợp khung gia cố, cảm biến căn góc và cơ cấu Lift; lập trình VEXcode GO dạng chuỗi hàm/My Blocks ghép nối liên hoàn M7 -> M8 -> M5.",
+      "objectives": [
+        "Ghép nối liên tục 3 nhiệm vụ M7 -> M8 -> M5 trong cùng một lượt chạy không lỗi",
+        "Tối ưu thời gian chuyển tiếp giữa mở Barrier, nhấn công tắc Núi lửa và sạc P1, P2",
+        "Chinh phục thành công điểm thưởng Combo Sao Hỏa (+20đ)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Tay gạt ngang/Bánh răng & Nhiệm vụ M3"
+    },
+    "9": {
+      "sessionNumber": 9,
+      "title": "Tay gạt ngang/Bánh răng & Nhiệm vụ M3",
+      "summary": "Thiết kế cơ cấu tay gạt ngang hoặc hệ thống bánh răng tương thích trên VEX GO để ăn khớp cơ cấu trên sa bàn. Thực hành lập trình VEXcode GO hoàn thành nhiệm vụ M3 (Kích hoạt cơ máy): xoay bánh răng từ 360 độ trở lên để đạt trọn 20đ (tránh mức dưới 360 độ chỉ được 5đ hoặc 10đ).",
+      "hardwareAndCommands": "Cơ cấu tay gạt ngang / bánh răng truyền động VEX GO; thẻ lệnh VEXcode GO kiểm soát số vòng quay và mô-men động cơ cho M3.",
+      "objectives": [
+        "Lắp ráp cơ cấu tay gạt ngang hoặc bánh răng VEX GO ăn khớp chính xác với mô hình M3",
+        "Lập trình kiểm soát góc xoay bánh răng đạt từ 360 độ trở lên ổn định qua các lần chạy",
+        "Đạt trọn vẹn 20đ cho nhiệm vụ M3 thay vì mức 5đ hoặc 10đ"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Thao tác chính xác cao & Nhiệm vụ M2"
+    },
+    "10": {
+      "sessionNumber": 10,
+      "title": "Thao tác chính xác cao & Nhiệm vụ M2",
+      "summary": "Lập trình thao tác độ chính xác cao trên VEXcode GO cho nhiệm vụ M2 (Tiếp tế Trạm vũ trụ): đặt khối C7, C8 để ghi 15đ/khối. Phân tích và quản trị rủi ro thanh chữ T (ăng-ten) — nếu làm dịch chuyển thanh chữ T sẽ bị 0đ toàn bộ M2 — đồng thời rèn luyện tâm lý vững vàng cho Kỹ thuật viên thao tác bàn.",
+      "hardwareAndCommands": "Cơ cấu gắp/đặt chính xác cao VEX GO; thẻ lệnh VEXcode GO giảm tốc độ tiếp cận, dừng chính xác và rèn luyện thao tác bàn cho Kỹ thuật viên.",
+      "objectives": [
+        "Thiết kế và lập trình thao tác đặt khối C7, C8 chính xác (15đ/khối)",
+        "Kiểm soát quỹ đạo robot để tuyệt đối không làm dịch chuyển ăng-ten (thanh chữ T) tránh mất trắng M2",
+        "Rèn luyện sự bình tĩnh, phối hợp nhịp nhàng của Kỹ thuật viên thao tác bàn"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Combo Vô Cực & Tối ưu lộ trình (Pathing) 180 giây"
+    },
+    "11": {
+      "sessionNumber": 11,
+      "title": "Combo Vô Cực & Tối ưu lộ trình (Pathing) 180 giây",
+      "summary": "Tổng hợp toàn bộ cơ cấu VEX GO và thuật toán VEXcode GO để chinh phục toàn bản đồ M1–M8 kết thúc ở Trạm phóng khác (M9) nhằm đạt điểm thưởng Combo Vô Cực (+30đ). Phân tích và tối ưu hóa lộ trình (Pathing) khép kín trong giới hạn 180 giây (3 phút) mỗi lượt thi.",
+      "hardwareAndCommands": "Robot VEX GO cấu hình thi đấu hoàn chỉnh (nằm gọn trong START 490 x 410 mm); tối ưu hóa chuỗi chương trình VEXcode GO và chiến thuật Pathing 180 giây.",
+      "objectives": [
+        "Xây dựng sơ đồ Pathing tối ưu hoàn thành chuỗi M1–M8 và kết thúc ở Trạm phóng khác (M9)",
+        "Kiểm soát tổng thời gian chạy trọn vẹn dưới 180 giây (3 phút) với sai số thấp nhất",
+        "Chinh phục mục tiêu điểm thưởng Combo Vô Cực (+30đ)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Xử lý sự cố, Chi phí cứu hộ & Quán triệt luật phạt"
+    },
+    "12": {
+      "sessionNumber": 12,
+      "title": "Xử lý sự cố, Chi phí cứu hộ & Quán triệt luật phạt",
+      "summary": "Mô phỏng các tình huống kẹt robot, lệch góc hoặc lỗi code VEXcode GO giữa lượt thi. Phân tích bài toán chi phí – cơ hội khi quyết định nhấc robot về START cứu hộ (-5đ/lần) và quán triệt tuyệt đối luật phạt: chạm tay vào khối nhiệm vụ ngoài vùng START (-5đ/lần), làm gãy/vỡ mô hình cố định trên sa bàn (-20đ).",
+      "hardwareAndCommands": "Robot VEX GO thi đấu, đồng hồ bấm giờ 180 giây; quy trình xử lý lỗi nhanh và bảng phân tích điểm thưởng/phạt.",
+      "objectives": [
+        "Nhận diện nhanh các tình huống kẹt robot, lỗi cảm biến hoặc lệch code trên sa bàn bạt PVC",
+        "Tính toán chính xác chi phí – cơ hội khi cứu hộ (-5đ/lần) để bảo toàn tổng điểm cao nhất",
+        "Tuân thủ nghiêm ngặt luật phạt (-5đ chạm khối ngoài START, -20đ làm hỏng mô hình cố định)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Thi đấu nội bộ (Mock Tournament)"
+    },
+    "13": {
+      "sessionNumber": 13,
+      "title": "Thi đấu nội bộ (Mock Tournament)",
+      "summary": "Tổ chức thi đấu nội bộ đúng chuẩn thể thức giải đấu: 3 lượt chạy biệt lập x 180 giây (3 phút), xen kẽ 15–30 phút nghỉ tại Pit Area để các đội tự sửa code VEXcode GO, tinh chỉnh cơ khí VEX GO và sạc pin. Huấn luyện viên đóng vai Trọng tài chấm điểm nghiêm ngặt và không nhắc bài.",
+      "hardwareAndCommands": "Sa bàn thi đấu chuẩn 1800 x 2400 mm, khu vực Pit Area, bộ kit VEX GO và phần mềm VEXcode GO.",
+      "objectives": [
+        "Làm quen áp lực thi đấu thực tế với 3 lượt chạy biệt lập x 180 giây",
+        "Thực hành quy trình Pit Area (15–30 phút) để khắc phục lỗi code, bảo trì cơ khí và quản lý pin",
+        "Đội thi tự chủ hoàn toàn theo đúng vai trò (Lập trình viên, Kỹ sư lắp ráp, Kỹ thuật viên thao tác bàn)"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Thi đấu Vòng cơ sở (Đánh giá vượt qua >= 50%)"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Thi đấu Vòng cơ sở (Đánh giá vượt qua >= 50%)",
+      "summary": "Thi đấu Vòng cơ sở mô phỏng vòng Khu vực giải đấu Planet Explorer Robotics Challenge 2026 trên sa bàn bạt PVC 1800 x 2400 mm. Chấm điểm tổng hợp M1–M9, Combo Sao Hỏa (+20đ), Combo Vô Cực (+30đ), trừ điểm phạt (nếu có) và xét tiêu chí vượt qua Vòng cơ sở (đạt tối thiểu 50% tổng số điểm của sa bàn).",
+      "hardwareAndCommands": "Robot VEX GO phiên bản thi đấu chính thức, sa bàn Planet Explorer 2026 và bảng chấm điểm chính thức M1–M9.",
+      "objectives": [
+        "Hoàn thành 3 lượt thi đấu Vòng cơ sở đúng luật và thể thức 180 giây/lượt",
+        "Đạt tối thiểu 50% tổng số điểm của sa bàn để vượt qua Vòng cơ sở",
+        "Tổng kết kinh nghiệm chiến thuật, cơ khí VEX GO và lập trình thi đấu VEXcode GO"
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Sẵn sàng bước vào vòng Khu vực giải đấu Planet Explorer Robotics Challenge 2026"
+    }
+  }
+}
