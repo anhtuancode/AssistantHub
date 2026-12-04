@@ -1863,6 +1863,910 @@ async function main() {
     assert.ok(s14.summary.includes('50%'));
   });
 
+  // 31. Task 1: API-only saving (Zero-Tab GraphQL) — no DOM fallback on save Summary/Comment/Checkpoint, Fail-Fast on GraphQL error
+  await runTest('Task 1 API-only save: content-lms.js removes DOM save actions; background.js never opens/messages LMS tab on save or error (Fail-Fast)', async () => {
+    const contentCode = fs.readFileSync(path.join(ROOT, 'extension/content-lms.js'), 'utf8');
+    let contentListener = null;
+
+    const contentSandbox = {
+      console,
+      setTimeout,
+      clearTimeout,
+      Promise,
+      Date,
+      Math,
+      Map,
+      Set,
+      Array,
+      Object,
+      String,
+      Number,
+      Boolean,
+      RegExp,
+      window: {
+        location: { href: 'https://lms.mindx.edu.vn/admin/classes' },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => {},
+        getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' })
+      },
+      document: {
+        body: {},
+        documentElement: {},
+        querySelector: () => null,
+        querySelectorAll: () => []
+      },
+      chrome: {
+        runtime: {
+          sendMessage: () => Promise.resolve({}),
+          onMessage: { addListener: (fn) => { contentListener = fn; } }
+        }
+      }
+    };
+    contentSandbox.window.window = contentSandbox.window;
+    vm.runInNewContext(contentCode, contentSandbox);
+
+    // Removed DOM save actions must return Unknown LMS action
+    for (const removedAction of ['LMS_FILL_SUMMARY', 'LMS_COMMENT_SINGLE', 'LMS_COMMENT_CHECKPOINT']) {
+      const res = await new Promise(resolve => contentListener({ action: removedAction }, {}, resolve));
+      assert.strictEqual(res.success, false);
+      assert.ok(String(res.error || '').includes('Unknown LMS action'), `Expected Unknown LMS action for ${removedAction}`);
+    }
+
+    // Retained login error check action must still work
+    const loginErrRes = await new Promise(resolve => contentListener({ action: 'LMS_CHECK_LOGIN_ERROR' }, {}, resolve));
+    assert.strictEqual(loginErrRes.error, null);
+
+    // Now verify background.js API_COMMENT_SINGLE & Port API_FILL_ALL never touch chrome.tabs even on GraphQL error
+    const bgCode = fs.readFileSync(path.join(ROOT, 'extension/background.js'), 'utf8');
+    let bgMsgListener = null;
+    let bgConnectListener = null;
+    let tabTouches = 0;
+    const storageData = {};
+    let shouldFailSummary = false;
+    let shouldFailComment = false;
+
+    const mockApiClient = {
+      saveSummary: async ({ content }) => {
+        if (shouldFailSummary) {
+          const err = new Error('GraphQL UpdateSlotComment summary rejected');
+          err.errorCode = 'GRAPHQL_ERROR';
+          throw err;
+        }
+        return { success: true, message: `Saved summary: ${content}` };
+      },
+      saveSingleComment: async ({ studentName, commentText }) => {
+        if (shouldFailComment) {
+          const err = new Error(`GraphQL UpdateSlotComment failed for ${studentName}`);
+          err.errorCode = 'GRAPHQL_ERROR';
+          throw err;
+        }
+        return { success: true, status: 'VERIFIED', studentName, savedContent: commentText };
+      }
+    };
+
+    const bgSandbox = {
+      console,
+      setTimeout,
+      clearTimeout,
+      Promise,
+      Date,
+      URL,
+      AbortController,
+      globalThis: {},
+      chrome: {
+        action: { onClicked: { addListener: () => {} } },
+        runtime: {
+          getURL: (p) => `chrome-extension://id/${p}`,
+          onMessage: { addListener: (fn) => { bgMsgListener = fn; } },
+          onConnect: { addListener: (fn) => { bgConnectListener = fn; } }
+        },
+        storage: {
+          local: {
+            get: async (k) => ({ [k]: storageData[k] }),
+            set: async (obj) => Object.assign(storageData, obj)
+          }
+        },
+        tabs: {
+          query: async () => { tabTouches++; return []; },
+          get: async () => { tabTouches++; return null; },
+          create: async () => { tabTouches++; return { id: 99 }; },
+          update: async () => { tabTouches++; return { id: 99 }; },
+          sendMessage: async () => { tabTouches++; return { success: false }; },
+          onUpdated: { addListener: () => {}, removeListener: () => {} }
+        },
+        windows: { update: async () => {} },
+        scripting: { executeScript: async () => {} }
+      }
+    };
+    bgSandbox.globalThis = bgSandbox;
+    bgSandbox.lmsApiClient = mockApiClient;
+
+    vm.runInNewContext(bgCode, bgSandbox);
+
+    // 1. API_COMMENT_SINGLE success -> 0 tab touches
+    const singleOk = await new Promise(resolve => {
+      bgMsgListener({
+        type: 'API_COMMENT_SINGLE',
+        payload: { studentName: 'Nguyễn Minh An', studentId: 'st-1', commentText: 'Học tốt' }
+      }, {}, resolve);
+    });
+    assert.strictEqual(singleOk.success, true);
+    assert.strictEqual(singleOk.status, 'VERIFIED');
+    assert.strictEqual(tabTouches, 0);
+
+    // 2. API_COMMENT_SINGLE GraphQL error -> Fail-Fast with exact error, 0 tab touches
+    shouldFailComment = true;
+    const singleFail = await new Promise(resolve => {
+      bgMsgListener({
+        type: 'API_COMMENT_SINGLE',
+        payload: { studentName: 'Nguyễn Minh An', studentId: 'st-1', commentText: 'Học tốt' }
+      }, {}, resolve);
+    });
+    assert.strictEqual(singleFail.success, false);
+    assert.strictEqual(singleFail.errorCode, 'GRAPHQL_ERROR');
+    assert.ok(singleFail.error.includes('GraphQL UpdateSlotComment failed'));
+    assert.strictEqual(tabTouches, 0, 'Must never touch LMS tab on GraphQL comment failure');
+
+    // 3. Port API_FILL_ALL with Summary GraphQL error -> Fail-Fast immediately, 0 tab touches
+    shouldFailSummary = true;
+    shouldFailComment = false;
+    const portMessages = [];
+    let portMsgHandler = null;
+    const mockPort = {
+      name: 'mindx-batch-worker',
+      onDisconnect: { addListener: () => {} },
+      onMessage: { addListener: (fn) => { portMsgHandler = fn; } },
+      postMessage: (m) => { portMessages.push(m); }
+    };
+    bgConnectListener(mockPort);
+
+    await portMsgHandler({
+      type: 'API_FILL_ALL',
+      payload: {
+        summary: 'Tóm tắt buổi học',
+        students: [{ id: 'st-1', name: 'Nguyễn Minh An', attendance: 'PRESENT', comment: 'Tốt' }]
+      }
+    });
+    const doneMsg = portMessages.find(m => m.type === 'DONE');
+    assert.ok(doneMsg, 'Port must emit DONE on Summary Fail-Fast');
+    assert.strictEqual(doneMsg.result.success, false);
+    assert.strictEqual(doneMsg.result.errorCode, 'GRAPHQL_ERROR');
+    assert.ok(doneMsg.result.error.includes('summary rejected'));
+    assert.strictEqual(tabTouches, 0, 'Must never touch LMS tab on GraphQL summary failure');
+
+    // 4. Port API_FILL_ALL full success -> 0 tab touches
+    shouldFailSummary = false;
+    portMessages.length = 0;
+    await portMsgHandler({
+      type: 'API_FILL_ALL',
+      payload: {
+        summary: 'Tóm tắt buổi học',
+        students: [{ id: 'st-1', name: 'Nguyễn Minh An', attendance: 'PRESENT', comment: 'Tốt' }]
+      }
+    });
+    const doneOk = portMessages.find(m => m.type === 'DONE');
+    assert.ok(doneOk);
+    assert.strictEqual(doneOk.result.success, true);
+    assert.strictEqual(doneOk.savedCount, 1);
+    assert.strictEqual(tabTouches, 0, 'Must never touch LMS tab during GraphQL API_FILL_ALL');
+  });
+
+  // 32. Task 2: Checkpoint session detection (ROB & C4K incl. course prefixes), 2-decimal totalScore & Rank thresholds
+  await runTest('Task 2 Checkpoint detection & scoring: ROB (4,8), C4K (5,9), 2-decimal totalScore (4.37 -> Rank A) & empty-area fallback', async () => {
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+
+    // Robotics (with and without explicit ROB) -> sessions 4, 8
+    assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 4), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 8), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-PREB01', 4), true);
+    assert.strictEqual(client.isCheckpointSession('TK-SEMII02', 8), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 4), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 5), false);
+
+    // Coding (with and without explicit C4K) -> sessions 5, 9
+    assert.strictEqual(client.isCheckpointSession('TT-CSA04-HB', 5), true);
+    assert.strictEqual(client.isCheckpointSession('TT-CSA04-HB', 9), true);
+    assert.strictEqual(client.isCheckpointSession('QT-C4K-PTB12', 5), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-JSB03', 9), true);
+    assert.strictEqual(client.isCheckpointSession('TT-CSA04-HB', 4), false);
+
+    // Exact 2-decimal scoring: grades [5, 5, 4] -> competency = 4.67; practice = 4.0; quiz = 4.5
+    // total = round2(4.67 * 0.4 + 4.0 * 0.4 + 4.5 * 0.2) = round2(1.868 + 1.6 + 0.9) = 4.37 -> Rank A
+    const areas = [
+      { id: 'a1', type: 'RATE', name: '[ĐNL] Kiến thức', rates: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }] },
+      { id: 'a2', type: 'RATE', name: '[ĐNL] Kỹ năng', rates: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }] },
+      { id: 'a3', type: 'RATE', name: '[ĐNL] Thái độ', rates: [{ value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }, { value: 5 }] },
+      { id: 'a-gen', type: 'RATE', name: 'Nhận xét chung', rates: [] },
+      { id: 'a-parent', type: 'RATE', name: 'Khảo sát phụ huynh', rates: [{ value: 1 }, { value: 5 }] }
+    ];
+    assert.strictEqual(client.isCompetencyRateArea(areas[0]), true);
+    assert.strictEqual(client.isGeneralCommentRateArea(areas[3]), true);
+    assert.strictEqual(client.isCompetencyRateArea(areas[3]), false);
+    assert.strictEqual(client.isCompetencyRateArea(areas[4]), false);
+
+    const qs9 = Array.from({ length: 10 }, (_, i) => ({ title: `${i + 1}. `, result: i < 9, score: i < 9 ? 0.5 : 0 }));
+    const sc = client.computeCheckpointScores({
+      rateGrades: { a1: 5, a2: 5, a3: 4 },
+      practiceScore: 4.0,
+      checkpointQuestions: qs9
+    }, areas, null, 'Khá');
+    assert.strictEqual(sc.competencyScore, 4.67);
+    assert.strictEqual(sc.practiceScore, 4);
+    assert.strictEqual(sc.checkpointScore, 4.5);
+    assert.strictEqual(sc.totalScore, 4.37);
+    assert.strictEqual(sc.rank, 'A');
+
+    // Empty areas fallback (avoid divide by 0 -> defaults to rating grade 5 for Giỏi)
+    const scEmpty = client.computeCheckpointScores({
+      rateGrades: {},
+      practiceScore: 4.5,
+      checkpointQuestions: qs9
+    }, [], null, 'Giỏi');
+    assert.strictEqual(scEmpty.competencyScore, 5);
+    assert.strictEqual(scEmpty.totalScore, 4.7);
+    assert.strictEqual(scEmpty.rank, 'S');
+  });
+
+  // 33. Task 2: End-to-End Checkpoint 100% GraphQL (FindOneStudentCheckpoint + UpdateSlotComment, preserve TA CONTENT, skip ABSENT)
+  await runTest('Task 2 Checkpoint GraphQL E2E: calls FindOneStudentCheckpoint + UpdateSlotComment with CheckPoint payload, preserves TA CONTENT, skips ABSENT', async () => {
+    const queries = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    assert.ok(queries.FIND_ONE_STUDENT_CHECKPOINT_QUERY.includes('query FindOneStudentCheckpoint'));
+
+    const sessionStore = {};
+    const gqlLog = [];
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (k) => ({ [k]: sessionStore[k] }),
+          set: async (obj) => Object.assign(sessionStore, obj)
+        }
+      }
+    };
+
+    const dbQuestions = Array.from({ length: 10 }, (_, idx) => ({
+      id: `q-db-${idx + 1}`,
+      title: `${idx + 1}. `,
+      result: false,
+      score: 0,
+      __typename: 'CheckpointQuestion'
+    }));
+
+    global.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      gqlLog.push({ operationName: body.operationName, variables: body.variables });
+
+      if (body.operationName === 'GetClassById') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classesById: {
+                id: 'cls-csa04',
+                name: 'TT-CSA04-HB',
+                classSites: [{ _id: 'site-tt', name: 'TT' }],
+                courseProcessId: 'proc-csa',
+                courseProcess: {
+                  id: 'proc-csa',
+                  defaultCommentAreas: [
+                    { id: 'cp-area-default', type: 'CHECKPOINT', name: 'Checkpoint Score', slots: [5, 9], isActive: true, sortOrder: 1 },
+                    { id: 'general-rate-id', type: 'RATE', name: 'Nhận xét chung', slots: [5, 9], rates: [], isActive: true, sortOrder: 2 },
+                    {
+                      id: 'area-kt',
+                      type: 'RATE',
+                      name: '[ĐNL] Kiến thức thuật toán',
+                      slots: [5, 9],
+                      rates: [
+                        { value: 1, commentSamples: ['Chưa nắm kiến thức cơ bản'] },
+                        { value: 4, commentSamples: ['Hiểu tốt kiến thức thuật toán'] },
+                        { value: 5, commentSamples: ['Nắm vững xuất sắc toàn bộ kiến thức thuật toán'] }
+                      ],
+                      isActive: true,
+                      sortOrder: 3
+                    },
+                    {
+                      id: 'area-kn',
+                      type: 'RATE',
+                      name: '[ĐNL] Kỹ năng lập trình & thuyết trình',
+                      slots: [5, 9],
+                      rates: [
+                        { value: 1, commentSamples: ['Cần hỗ trợ nhiều khi code'] },
+                        { value: 5, commentSamples: ['Code mạch lạc và thuyết trình tự tin'] }
+                      ],
+                      isActive: true,
+                      sortOrder: 4
+                    },
+                    {
+                      id: 'area-td',
+                      type: 'RATE',
+                      name: '[ĐNL] Thái độ học tập',
+                      slots: [5, 9],
+                      rates: [
+                        { value: 1, commentSamples: ['Cần tập trung hơn'] },
+                        { value: 4, commentSamples: ['Chăm chỉ và hợp tác tốt trong giờ học'] },
+                        { value: 5, commentSamples: ['Cực kỳ chủ động và tích cực'] }
+                      ],
+                      isActive: true,
+                      sortOrder: 5
+                    },
+                    { id: 'ta-content-id', type: 'CONTENT', name: 'Nhận xét trợ giảng', slots: [5, 9], isActive: true, sortOrder: 6 }
+                  ]
+                },
+                slots: [
+                  { _id: 'slot-1-csa', index: 0, date: '2026-10-23T09:00:00.000Z', summary: '', studentAttendance: [] },
+                  { _id: 'slot-2-csa', index: 1, date: '2026-10-30T09:00:00.000Z', summary: '', studentAttendance: [] },
+                  { _id: 'slot-3-csa', index: 2, date: '2026-11-06T09:00:00.000Z', summary: '', studentAttendance: [] },
+                  { _id: 'slot-4-csa', index: 3, date: '2026-11-13T09:00:00.000Z', summary: '', studentAttendance: [] },
+                  {
+                    _id: 'slot-5-csa',
+                    index: 4,
+                    date: '2026-11-20T09:00:00.000Z',
+                    summary: '<p>Checkpoint 1</p>',
+                    studentAttendance: [
+                      {
+                        _id: 'att-khoi',
+                        status: 'ATTENDED',
+                        comment: '',
+                        commentByAreas: [
+                          {
+                            grade: 0,
+                            content: '<p>TA nhận xét: Con chăm chỉ</p>',
+                            commentAreaId: 'ta-content-id',
+                            type: 'CONTENT',
+                            __typename: 'CommentByArea'
+                          }
+                        ],
+                        student: { id: 'st-khoi', fullName: 'Nguyễn Minh Khôi' }
+                      },
+                      {
+                        _id: 'att-huy',
+                        status: 'ABSENT',
+                        comment: '',
+                        commentByAreas: [],
+                        student: { id: 'st-huy', fullName: 'Trần Gia Huy' }
+                      }
+                    ]
+                  }
+                ],
+                students: []
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'FindAllWithClass') {
+        return { ok: true, status: 200, json: async () => ({ data: { findAllWithClass: [] } }) };
+      }
+      if (body.operationName === 'FindOneStudentCheckpoint') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              findOneStudentCheckpoint: {
+                id: 'cp-rec-1',
+                studentId: 'st-khoi',
+                classId: 'cls-csa04',
+                sessionId: 'slot-5-csa',
+                sessionNumber: 5,
+                commentAreaId: 'cp-area-from-query',
+                commented: false,
+                scoreDetail: {
+                  practiceScore: 0,
+                  checkpointScore: 0,
+                  checkpointQuestions: dbQuestions
+                },
+                studentSubmissions: []
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'UpdateSlotComment') {
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { updateSlotComment: { id: 'cls-csa04', slots: [] } } } }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'u-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    await client.selectClassAndScanSessions('cls-csa04');
+    const readRes = await client.selectSessionAndReadData(5);
+    assert.strictEqual(readRes.isCheckpoint, true);
+
+    gqlLog.length = 0;
+
+    // 1. Save PRESENT Checkpoint student
+    const saveRes = await client.saveSingleComment({
+      studentName: 'Nguyễn Minh Khôi',
+      studentId: 'st-khoi',
+      rating: 'Khá',
+      commentText: 'Con hoàn thành tốt sản phẩm Checkpoint 1 và trình bày rõ ràng.',
+      checkpointData: {
+        practiceScore: 4.0,
+        correctCount: 9,
+        rateGrades: { 'area-kt': 5, 'area-kn': 5, 'area-td': 4 },
+        checkpointQuestions: Array.from({ length: 10 }, (_, idx) => ({
+          title: `${idx + 1}. `,
+          result: idx < 9,
+          score: idx < 9 ? 0.5 : 0
+        }))
+      }
+    });
+
+    assert.strictEqual(saveRes.success, true);
+    assert.strictEqual(saveRes.status, 'VERIFIED');
+    assert.strictEqual(saveRes.checkpointSummary.totalScore, 4.37);
+    assert.strictEqual(saveRes.checkpointSummary.rank, 'A');
+
+    // Must call FindOneStudentCheckpoint followed by UpdateSlotComment
+    assert.strictEqual(gqlLog.length, 2);
+    assert.strictEqual(gqlLog[0].operationName, 'FindOneStudentCheckpoint');
+    assert.deepStrictEqual(gqlLog[0].variables, { payload: { sessionId: 'slot-5-csa', studentId: 'st-khoi' } });
+
+    assert.strictEqual(gqlLog[1].operationName, 'UpdateSlotComment');
+    const up = gqlLog[1].variables.payload;
+    assert.strictEqual(up.slotType, 'CheckPoint');
+    assert.strictEqual(up.totalScore, 4.37);
+    assert.strictEqual(up.rank, 'A');
+    assert.strictEqual(up.courseProcessId, 'proc-csa');
+
+    // Verify byAreas structure
+    const areasOut = up.studentComment.byAreas;
+    assert.strictEqual(areasOut.length, 6);
+
+    const cpOut = areasOut.find(a => a.type === 'CHECKPOINT');
+    assert.ok(cpOut);
+    assert.strictEqual(cpOut.commentAreaId, 'cp-area-from-query');
+    assert.strictEqual(cpOut.grade, 0);
+    assert.ok(cpOut.content.includes('Điểm thực hành: 4'));
+    assert.ok(cpOut.content.includes('<p>Điểm trắc nghiệm: 4.5</p>'));
+    assert.strictEqual(cpOut.checkpoint.practiceScore, 4);
+    assert.strictEqual(cpOut.checkpoint.checkpointScore, 4.5);
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions.length, 10);
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[0].id, 'q-db-1');
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[0].result, true);
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[0].score, 0.5);
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[9].id, 'q-db-10');
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[9].result, false);
+    assert.strictEqual(cpOut.checkpoint.checkpointQuestions[9].score, 0.5, 'False question must preserve max question weight (0.5)');
+    assert.strictEqual('__typename' in cpOut.checkpoint.checkpointQuestions[0], false);
+
+    // General comment area (legacy RATE with grade: 0)
+    const genOut = areasOut.find(a => a.commentAreaId === 'general-rate-id');
+    assert.ok(genOut);
+    assert.strictEqual(genOut.type, 'RATE');
+    assert.strictEqual(genOut.grade, 0);
+    assert.strictEqual(genOut.content, 'Con hoàn thành tốt sản phẩm Checkpoint 1 và trình bày rõ ràng.');
+
+    // Preserved TA CONTENT area
+    const taOut = areasOut.find(a => a.commentAreaId === 'ta-content-id');
+    assert.ok(taOut);
+    assert.strictEqual(taOut.type, 'CONTENT');
+    assert.strictEqual(taOut.content, '<p>TA nhận xét: Con chăm chỉ</p>');
+
+    // Competency RATE areas (1..5 with rubric descriptions)
+    const ktOut = areasOut.find(a => a.commentAreaId === 'area-kt');
+    const knOut = areasOut.find(a => a.commentAreaId === 'area-kn');
+    const tdOut = areasOut.find(a => a.commentAreaId === 'area-td');
+    assert.strictEqual(ktOut.grade, 5);
+    assert.strictEqual(ktOut.content, '- Nắm vững xuất sắc toàn bộ kiến thức thuật toán');
+    assert.strictEqual(knOut.grade, 5);
+    assert.strictEqual(tdOut.grade, 4);
+
+    // Verify View Mode summary HTML (MindX LMS Quill format)
+    const html = up.studentComment.content;
+    assert.ok(html.includes('Điểm lý thuyết') && html.includes('4.5 điểm'));
+    assert.ok(html.includes('1. : 0.5 điểm'));
+    assert.ok(html.includes('10. : 0 điểm'));
+    assert.ok(html.includes('Điểm thực hành') && html.includes('4 điểm'));
+    assert.ok(html.includes('Điểm năng lực:') && html.includes('4.67 điểm'));
+    assert.ok(html.includes('KIẾN THỨC:'));
+    assert.ok(html.includes('KỸ NĂNG:'));
+    assert.ok(html.includes('THÁI ĐỘ:'));
+
+    // 2. ABSENT student must be skipped with 0 GraphQL calls
+    gqlLog.length = 0;
+    const absentRes = await client.saveSingleComment({
+      studentName: 'Trần Gia Huy',
+      studentId: 'st-huy',
+      commentText: 'Should be skipped'
+    });
+    assert.strictEqual(absentRes.status, 'SKIPPED_ABSENT');
+    assert.strictEqual(gqlLog.length, 0);
+  });
+
+  // 34. Task 2: Checkpoint AI Prompt includes real scores and forbids Denise homework
+  await runTest('Task 2 Checkpoint AI Prompt: classifies TT-CSA04-HB as C4K Checkpoint, passes actual scores, forbids Denise & Markdown', async () => {
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
+    const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
+    const rawGemini = fs.readFileSync(path.join(ROOT, 'js/services/geminiClient.js'), 'utf8')
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`)
+      .replace("from '../config/aiProviders.js'", `from '${providersUrl}'`);
+    const geminiUrl = `data:text/javascript;base64,${Buffer.from(rawGemini, 'utf8').toString('base64')}`;
+    const { geminiClient } = await import(geminiUrl);
+
+    assert.strictEqual(geminiClient.classifyCourseType('TT-CSA04-HB').group, 'C4K');
+    assert.strictEqual(geminiClient.isCheckpointSession('TT-CSA04-HB', 5), true);
+
+    let capturedPrompt = '';
+    global.fetch = async (url, opts) => {
+      const parsed = JSON.parse(opts.body);
+      capturedPrompt = parsed.contents[0].parts[0].text;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'Con hoàn thành tốt Checkpoint 1.' }] } }] })
+      };
+    };
+
+    await geminiClient.generateStudentComment(
+      {
+        name: 'Nguyễn Minh Khôi',
+        rating: 'Khá',
+        note: 'Thuyết trình tự tin',
+        checkpointData: { practiceScore: 4, checkpointScore: 4.5, competencyScore: 4.67, totalScore: 4.37, rank: 'A' }
+      },
+      { classCode: 'TT-CSA04-HB', title: 'Buổi 5', sessionNumber: 5, summary: 'Checkpoint 1' },
+      'AIzaFakeKey123',
+      'gemini-2.5-flash'
+    );
+
+    assert.ok(capturedPrompt.includes('Thực hành 4/5'));
+    assert.ok(capturedPrompt.includes('Trắc nghiệm 4.5/5'));
+    assert.ok(capturedPrompt.includes('Năng lực 4.67/5'));
+    assert.ok(capturedPrompt.includes('Tổng điểm 4.37/5 (Rank A)'));
+    assert.ok(capturedPrompt.includes('TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise'));
+    assert.strictEqual(capturedPrompt.includes('Nguyễn Minh Khôi'), false, 'Prompt must not inject student name');
+  });
+
+  // 35. Real MindX LMS checkpointSessions (12 byAreas + 60/20/20 weights + FindOneStudentCheckpoint "Error serializing response" fallback)
+  await runTest('Real MindX LMS checkpointSessions: builds all 12 byAreas, uses 60/20/20 gradeTree (2.5 -> C), and survives FindOneStudentCheckpoint Error serializing response', async () => {
+    const queries = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    assert.ok(queries.GET_CLASS_BY_ID_QUERY.includes('checkpointSessions'));
+    assert.ok(queries.GET_CLASS_BY_ID_QUERY.includes('checkpointGradeTrees'));
+    assert.ok(queries.GET_CLASS_BY_ID_QUERY.includes('configEvaluationRank'));
+    assert.ok(queries.UPDATE_SLOT_COMMENT_MUTATION.includes('checkpointQuestions'));
+
+    const sessionStore = {};
+    const gqlLog = [];
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (k) => ({ [k]: sessionStore[k] }),
+          set: async (obj) => Object.assign(sessionStore, obj)
+        }
+      }
+    };
+
+    const makeRateArea = (id, name, samples) => ({
+      id,
+      name,
+      type: 'RATE',
+      isActive: true,
+      rates: [
+        { value: 1, commentSamples: ['Cần cố gắng thêm'] },
+        { value: 4, commentSamples: samples },
+        { value: 5, commentSamples: ['Xuất sắc'] }
+      ]
+    });
+
+    const cpQuestionsFromClass = Array.from({ length: 10 }, (_, idx) => ({
+      id: `q-real-${idx + 1}`,
+      question: `${idx + 1}. `,
+      grade: 0.5
+    }));
+
+    const mockClassById = {
+      id: 'cls-real-c4k',
+      name: 'PVT-C4K-GA61',
+      classSites: [{ _id: 'site-pvt', name: 'PVT' }],
+      courseProcessId: 'proc-real-1',
+      courseProcess: {
+        id: 'proc-real-1',
+        defaultCommentAreas: [],
+        configEvaluationRank: {
+          id: 'rank-cfg-1',
+          isCalculate: true,
+          evaluationRanks: [
+            { id: 'r-s', minScore: 4.5, maxScore: 5, rank: 'S' },
+            { id: 'r-a', minScore: 4.2, maxScore: 4.49, rank: 'A' },
+            { id: 'r-b', minScore: 3.5, maxScore: 4.19, rank: 'B' },
+            { id: 'r-c', minScore: 2.5, maxScore: 3.49, rank: 'C' },
+            { id: 'r-d', minScore: 0, maxScore: 2.49, rank: 'D' }
+          ]
+        },
+        checkpointGradeTrees: [
+          {
+            slot: 5,
+            categories: [
+              { id: 'cat-comp', name: 'Competency Score', parentCategoryId: null, weight: 60, componentType: 'COMPETENCY', items: [] },
+              { id: 'cat-prac', name: 'Practice Score', parentCategoryId: null, weight: 20, componentType: 'PRACTICE', items: [] },
+              { id: 'cat-quiz', name: 'Checkpoint Score', parentCategoryId: null, weight: 20, componentType: 'CHECKPOINT', items: [] }
+            ]
+          }
+        ],
+        checkpointSessions: [
+          {
+            id: 'cp-sess-5',
+            session: 5,
+            alwaysShow: true,
+            checkpointCommentArea: {
+              id: 'area-cp-real',
+              name: 'Checkpoint 1',
+              type: 'CHECKPOINT',
+              isActive: true,
+              checkpoint: { gradeFrom: 0, gradeTo: 5, questions: cpQuestionsFromClass }
+            },
+            otherComments: [
+              {
+                id: 'area-survey-ph',
+                name: 'KHẢO SÁT ĐÁNH GIÁ CHẤT LƯỢNG DỊCH VỤ - DÀNH CHO PHỤ HUYNH',
+                type: 'RATE',
+                isActive: true,
+                sortOrder: 1,
+                rates: [{ value: 0, commentSamples: ['Cảm ơn Quý phụ huynh.\nhttps://forms.office.com/r/aD9aPGAw2A'] }]
+              },
+              {
+                id: 'area-gen-content',
+                name: 'Nhận xét chung của giáo viên',
+                type: 'CONTENT',
+                isActive: true,
+                sortOrder: 2
+              }
+            ],
+            evaluations: [
+              {
+                id: 'ev-kt',
+                title: 'KIẾN THỨC',
+                commentAreas: [
+                  makeRateArea('dnl-1', '[ĐNL] Kiến thức học viên tự học', ['Chủ động tìm kiếm nguồn ngoài']),
+                  makeRateArea('dnl-2', '[ĐNL] Kiến thức học viên đã được học tại lớp', ['Hiểu kiến thức ngay trong buổi học', 'Áp dụng tốt vào thực hành'])
+                ]
+              },
+              {
+                id: 'ev-kn',
+                title: 'KỸ NĂNG',
+                commentAreas: [
+                  makeRateArea('dnl-3', '[ĐNL] Kỹ năng giao tiếp, hợp tác', ['Tích cực thảo luận']),
+                  makeRateArea('dnl-4', '[ĐNL] Kỹ năng sử dụng máy tính', ['Gõ phím 2 tay tốc độ vừa phải']),
+                  makeRateArea('dnl-5', '[ĐNL] Kỹ năng giải quyết vấn đề', ['Phân tích vấn đề tốt']),
+                  makeRateArea('dnl-6', '[ĐNL] Tư duy sáng tạo', ['Biết trả lời câu hỏi mở rộng']),
+                  makeRateArea('dnl-7', '[ĐNL] Tư duy máy tính', ['Có cái nhìn tổng quát về thuật toán'])
+                ]
+              },
+              {
+                id: 'ev-td',
+                title: 'THÁI ĐỘ',
+                commentAreas: [
+                  makeRateArea('dnl-8', '[ĐNL] Thái độ luyện tập về nhà', ['Hoàn thiện đầy đủ homework']),
+                  makeRateArea('dnl-9', '[ĐNL] Thái độ học tập trên lớp', ['Chú ý lắng nghe bài giảng tốt', 'Chấp hành tốt nội quy lớp học'])
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      slots: [
+        { _id: 'sl-1', index: 0, date: '2026-10-01T09:00:00.000Z', summary: '', studentAttendance: [] },
+        { _id: 'sl-2', index: 1, date: '2026-10-08T09:00:00.000Z', summary: '', studentAttendance: [] },
+        { _id: 'sl-3', index: 2, date: '2026-10-15T09:00:00.000Z', summary: '', studentAttendance: [] },
+        { _id: 'sl-4', index: 3, date: '2026-10-22T09:00:00.000Z', summary: '', studentAttendance: [] },
+        {
+          _id: 'sl-5',
+          index: 4,
+          date: '2026-10-29T09:00:00.000Z',
+          summary: '<p>Checkpoint 1</p>',
+          studentAttendance: [
+            { _id: 'att-new-st', status: 'ATTENDED', comment: '', commentByAreas: [], student: { id: 'st-new-1', fullName: 'LÊ VĂN TIẾN MINH' } }
+          ]
+        }
+      ],
+      students: []
+    };
+
+    global.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      gqlLog.push({ operationName: body.operationName, variables: body.variables });
+
+      if (body.operationName === 'GetClassById') {
+        return { ok: true, status: 200, json: async () => ({ data: { classesById: mockClassById } }) };
+      }
+      if (body.operationName === 'FindAllWithClass') {
+        return { ok: true, status: 200, json: async () => ({ data: { findAllWithClass: [] } }) };
+      }
+      if (body.operationName === 'FindOneStudentCheckpoint') {
+        // Simulate real MindX gRPC error for students with no prior checkpoint record!
+        return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Error serializing response' }] }) };
+      }
+      if (body.operationName === 'UpdateSlotComment') {
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { updateSlotComment: { id: 'cls-real-c4k', slots: [] } } } }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'u-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    await client.selectClassAndScanSessions('cls-real-c4k');
+    const readRes = await client.selectSessionAndReadData(5);
+    assert.strictEqual(readRes.isCheckpoint, true);
+    assert.strictEqual(readRes.defaultCommentAreas.filter(a => client.isCompetencyRateArea(a)).length, 9);
+    assert.deepStrictEqual(readRes.checkpointGradingConfig.weights, { competency: 0.6, practice: 0.2, checkpoint: 0.2 });
+
+    gqlLog.length = 0;
+
+    // Exact Hồ Tấn Thịnh numbers: competency=4, practice=0, only Q10 true (checkpoint=0.5) => 4*0.6 + 0*0.2 + 0.5*0.2 = 2.5 (Rank C)
+    const userQs = Array.from({ length: 10 }, (_, idx) => ({ title: `${idx + 1}. `, result: idx === 9, score: 0.5 }));
+    const res = await client.saveSingleComment({
+      studentName: 'LÊ VĂN TIẾN MINH',
+      studentId: 'st-new-1',
+      rating: 'Khá',
+      commentText: 'Con cố gắng ôn luyện thêm để tự tin hơn ở bài thực hành.',
+      checkpointData: {
+        practiceScore: 0,
+        rateGrades: { _default: 4 },
+        checkpointQuestions: userQs
+      }
+    });
+
+    assert.strictEqual(res.success, true);
+    assert.strictEqual(res.checkpointSummary.totalScore, 2.5);
+    assert.strictEqual(res.checkpointSummary.rank, 'C');
+
+    // Must NOT crash on FindOneStudentCheckpoint error and must NOT loop!
+    assert.strictEqual(gqlLog.length, 2);
+    assert.strictEqual(gqlLog[0].operationName, 'FindOneStudentCheckpoint');
+    assert.strictEqual(gqlLog[1].operationName, 'UpdateSlotComment');
+
+    const up = gqlLog[1].variables.payload;
+    assert.strictEqual(up.totalScore, 2.5);
+    assert.strictEqual(up.rank, 'C');
+
+    const byAreas = up.studentComment.byAreas;
+    assert.strictEqual(byAreas.length, 12, 'Must include Survey + General CONTENT + CHECKPOINT + all 9 ĐNL areas = 12');
+
+    // 0: Parent Survey RATE (required by LMS backend!)
+    assert.strictEqual(byAreas[0].commentAreaId, 'area-survey-ph');
+    assert.strictEqual(byAreas[0].type, 'RATE');
+    assert.strictEqual(byAreas[0].grade, 0);
+    assert.ok(byAreas[0].content.includes('https://forms.office.com/r/aD9aPGAw2A'));
+
+    // 1: Teacher General Comment CONTENT (HTML)
+    assert.strictEqual(byAreas[1].commentAreaId, 'area-gen-content');
+    assert.strictEqual(byAreas[1].type, 'CONTENT');
+    assert.strictEqual(byAreas[1].grade, 0);
+    assert.strictEqual(byAreas[1].content, '<p>Con cố gắng ôn luyện thêm để tự tin hơn ở bài thực hành.</p>');
+
+    // 2: CHECKPOINT fallback IDs from GetClassById & score: 0.5 preserved on false questions
+    assert.strictEqual(byAreas[2].commentAreaId, 'area-cp-real');
+    assert.strictEqual(byAreas[2].type, 'CHECKPOINT');
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[0].id, 'q-real-1');
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[0].result, false);
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[0].score, 0.5);
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[9].id, 'q-real-10');
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[9].result, true);
+    assert.strictEqual(byAreas[2].checkpoint.checkpointQuestions[9].score, 0.5);
+
+    // 3..11: All 9 [ĐNL] competency areas with ALL commentSamples joined
+    const dnl2 = byAreas.find(a => a.commentAreaId === 'dnl-2');
+    assert.strictEqual(dnl2.grade, 4);
+    assert.strictEqual(dnl2.content, '- Hiểu kiến thức ngay trong buổi học\n- Áp dụng tốt vào thực hành');
+
+    const dnl9 = byAreas.find(a => a.commentAreaId === 'dnl-9');
+    assert.strictEqual(dnl9.content, '- Chú ý lắng nghe bài giảng tốt\n- Chấp hành tốt nội quy lớp học');
+
+    // View Mode HTML has all 3 exact evaluation groups & multi-line bullets
+    const html = up.studentComment.content;
+    assert.ok(html.includes('KIẾN THỨC:'));
+    assert.ok(html.includes('KỸ NĂNG:'));
+    assert.ok(html.includes('THÁI ĐỘ:'));
+    assert.ok(html.includes('Áp dụng tốt vào thực hành'));
+    assert.ok(html.includes('Chấp hành tốt nội quy lớp học'));
+  });
+
+  // 36. Stale Cache Auto-Hydration Guard (bounded max 1 GetClassById call, zero infinite loop)
+  await runTest('Checkpoint Stale Cache Guard: hydrates checkpointSessions at most ONCE even across multiple students (zero infinite loop)', async () => {
+    const sessionStore = {};
+    let getClassCalls = 0;
+    let updateCalls = 0;
+
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (k) => ({ [k]: sessionStore[k] }),
+          set: async (obj) => Object.assign(sessionStore, obj)
+        }
+      }
+    };
+
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'u-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    // Inject stale session context (as if cached BEFORE extension update: no checkpointSchemaLoaded & no checkpointSession)
+    sessionStore.mindx_lms_active_session_ctx = {
+      classId: 'cls-stale',
+      classCode: 'PVT-C4K-GA61',
+      classSiteId: 'site-1',
+      courseProcessId: 'proc-1',
+      defaultCommentAreas: [],
+      isCheckpoint: true,
+      activeCheckpointAreas: [],
+      slotId: 'sl-5',
+      slotIndex: 4,
+      slotType: 'Default',
+      sessionNumber: 5,
+      summary: 'CP1',
+      students: [
+        { id: 'st-1', studentId: 'st-1', studentAttendanceId: 'att-1', studentName: 'Học viên A', attendance: 'PRESENT', rawCommentByAreas: [] },
+        { id: 'st-2', studentId: 'st-2', studentAttendanceId: 'att-2', studentName: 'Học viên B', attendance: 'PRESENT', rawCommentByAreas: [] }
+      ]
+    };
+
+    global.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'GetClassById') {
+        getClassCalls++;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classesById: {
+                id: 'cls-stale',
+                name: 'PVT-C4K-GA61',
+                courseProcess: {
+                  id: 'proc-1',
+                  checkpointSessions: [{
+                    id: 'cs-5',
+                    session: 5,
+                    checkpointCommentArea: {
+                      id: 'cp-hydrated',
+                      type: 'CHECKPOINT',
+                      checkpoint: { questions: Array.from({ length: 10 }, (_, i) => ({ id: `hq-${i + 1}`, question: `${i + 1}. `, grade: 0.5 })) }
+                    },
+                    otherComments: [{ id: 'gen-hydrated', type: 'CONTENT', name: 'Nhận xét chung', isActive: true }],
+                    evaluations: [{ id: 'ev-1', title: 'KIẾN THỨC', commentAreas: [{ id: 'dnl-h1', type: 'RATE', name: '[ĐNL] KT', isActive: true, rates: [{ value: 1, commentSamples: ['A'] }, { value: 4, commentSamples: ['Tốt'] }] }] }]
+                  }]
+                },
+                slots: []
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'FindOneStudentCheckpoint') {
+        return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Error serializing response' }] }) };
+      }
+      if (body.operationName === 'UpdateSlotComment') {
+        updateCalls++;
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { updateSlotComment: { id: 'cls-stale', slots: [] } } } }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    const r1 = await client.saveSingleComment({ studentName: 'Học viên A', studentId: 'st-1', commentText: 'Tốt A', rating: 'Khá' });
+    const r2 = await client.saveSingleComment({ studentName: 'Học viên B', studentId: 'st-2', commentText: 'Tốt B', rating: 'Khá' });
+    assert.strictEqual(r1.success, true);
+    assert.strictEqual(r2.success, true);
+    assert.strictEqual(getClassCalls, 1, 'Stale cache hydration must execute GetClassById at most ONCE');
+    assert.strictEqual(updateCalls, 2);
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

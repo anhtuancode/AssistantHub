@@ -236,11 +236,165 @@
             commentSamples
             __typename
           }
+          checkpoint {
+            gradeFrom
+            gradeTo
+            questions {
+              question
+              grade
+              id
+              __typename
+            }
+            __typename
+          }
           sortOrder
           isActive
           isPublic
           isRequired
           guideline
+          __typename
+        }
+        configEvaluationRank {
+          evaluationRanks {
+            id
+            maxScore
+            minScore
+            rank
+            __typename
+          }
+          id
+          isCalculate
+          __typename
+        }
+        checkpointSessions {
+          id
+          session
+          alwaysShow
+          checkpointCommentArea {
+            id
+            name
+            translations {
+              key
+              value
+              locale
+              __typename
+            }
+            fieldName
+            type
+            slots
+            rates {
+              value
+              commentSamples
+              __typename
+            }
+            checkpoint {
+              gradeFrom
+              gradeTo
+              questions {
+                question
+                grade
+                id
+                __typename
+              }
+              __typename
+            }
+            sortOrder
+            isActive
+            isPublic
+            isRequired
+            guideline
+            __typename
+          }
+          otherComments {
+            id
+            name
+            translations {
+              key
+              value
+              locale
+              __typename
+            }
+            fieldName
+            type
+            slots
+            rates {
+              value
+              commentSamples
+              __typename
+            }
+            sortOrder
+            isActive
+            isPublic
+            isRequired
+            guideline
+            __typename
+          }
+          evaluations {
+            id
+            title
+            alwaysShow
+            commentAreas {
+              id
+              name
+              translations {
+                key
+                value
+                locale
+                __typename
+              }
+              fieldName
+              type
+              slots
+              rates {
+                value
+                commentSamples
+                __typename
+              }
+              sortOrder
+              isActive
+              isPublic
+              isRequired
+              guideline
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
+        gradingStandard {
+          name
+          lowerBound
+          __typename
+        }
+        checkpointGradeTrees {
+          slot
+          totalCalculationMethod {
+            method
+            includeSubcategoryItems
+            ignoreUngraded
+            __typename
+          }
+          categories {
+            id
+            name
+            parentCategoryId
+            weight
+            componentType
+            calculationMethod {
+              method
+              includeSubcategoryItems
+              ignoreUngraded
+              __typename
+            }
+            items {
+              commentAreaId
+              weight
+              required
+              scorePart
+              __typename
+            }
+            __typename
+          }
           __typename
         }
         __typename
@@ -375,11 +529,180 @@
           commentSamples
           __typename
         }
+        checkpoint {
+          gradeFrom
+          gradeTo
+          questions {
+            question
+            grade
+            id
+            __typename
+          }
+          __typename
+        }
         sortOrder
         isActive
         isPublic
         isRequired
         guideline
+        __typename
+      }
+      configEvaluationRank {
+        evaluationRanks {
+          id
+          maxScore
+          minScore
+          rank
+          __typename
+        }
+        id
+        isCalculate
+        __typename
+      }
+      checkpointSessions {
+        id
+        session
+        alwaysShow
+        checkpointCommentArea {
+          id
+          name
+          translations {
+            key
+            value
+            locale
+            __typename
+          }
+          fieldName
+          type
+          slots
+          rates {
+            value
+            commentSamples
+            __typename
+          }
+          checkpoint {
+            gradeFrom
+            gradeTo
+            questions {
+              question
+              grade
+              id
+              __typename
+            }
+            __typename
+          }
+          sortOrder
+          isActive
+          isPublic
+          isRequired
+          guideline
+          __typename
+        }
+        otherComments {
+          id
+          name
+          translations {
+            key
+            value
+            locale
+            __typename
+          }
+          fieldName
+          type
+          slots
+          rates {
+            value
+            commentSamples
+            __typename
+          }
+          sortOrder
+          isActive
+          isPublic
+          isRequired
+          guideline
+          __typename
+        }
+        evaluations {
+          id
+          title
+          alwaysShow
+          commentAreas {
+            id
+            name
+            translations {
+              key
+              value
+              locale
+              __typename
+            }
+            fieldName
+            type
+            slots
+            rates {
+              value
+              commentSamples
+              __typename
+            }
+            sortOrder
+            isActive
+            isPublic
+            isRequired
+            guideline
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+      gradingStandard {
+        name
+        lowerBound
+        __typename
+      }
+      checkpointGradeTrees {
+        slot
+        totalCalculationMethod {
+          method
+          includeSubcategoryItems
+          ignoreUngraded
+          __typename
+        }
+        categories {
+          id
+          name
+          parentCategoryId
+          weight
+          componentType
+          calculationMethod {
+            method
+            includeSubcategoryItems
+            ignoreUngraded
+            __typename
+          }
+          items {
+            commentAreaId
+            weight
+            required
+            scorePart
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+      __typename
+    }
+    scoreConfiguration {
+      id
+      name
+      description
+      isActive
+      courseId
+      configurations {
+        name
+        type
+        percentage
+        sessionIndex
         __typename
       }
       __typename
@@ -422,6 +745,38 @@
   }
 }`,
 
+    FIND_ONE_STUDENT_CHECKPOINT_QUERY: `query FindOneStudentCheckpoint($payload: FindOneStudentCheckpointPayload) {
+  findOneStudentCheckpoint(payload: $payload) {
+    id
+    studentId
+    classId
+    sessionId
+    sessionNumber
+    commentAreaId
+    commented
+    scoreDetail {
+      practiceScore
+      checkpointScore
+      checkpointQuestions {
+        title
+        score
+        result
+        id
+        __typename
+      }
+      __typename
+    }
+    studentSubmissions {
+      id
+      score
+      type
+      isDeleted
+      __typename
+    }
+    __typename
+  }
+}`,
+
     UPDATE_SLOT_COMMENT_MUTATION: `mutation UpdateSlotComment($payload: UpdateSlotCommentCommand!) {
   classes {
     updateSlotComment(payload: $payload) {
@@ -447,6 +802,18 @@
             grade
             content
             commentAreaId
+            checkpoint {
+              practiceScore
+              checkpointScore
+              checkpointQuestions {
+                id
+                title
+                result
+                score
+                __typename
+              }
+              __typename
+            }
             type
             __typename
           }

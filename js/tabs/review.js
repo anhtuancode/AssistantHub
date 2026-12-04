@@ -261,7 +261,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
   }));
 
   try {
-    updateProgressUI(true, 'Đang kết nối Worker lưu nhận xét...', 5);
+    updateProgressUI(true, 'Đang kết nối API lưu nhận xét lên MindX LMS...', 5);
 
     const res = await apiRequest('/api/automation/fill-all', {
       method: 'POST',
@@ -269,14 +269,14 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
       signal: batchAbortController.signal,
       onProgress: (msg) => {
         if (msg.stage === 'SUMMARY') {
-          updateProgressUI(true, 'Đang lưu Tóm tắt buổi học (Summary)...', msg.percent || 5);
+          updateProgressUI(true, 'Đang lưu Tóm tắt buổi học (Summary) qua API...', msg.percent || 5);
         } else if (typeof msg.index === 'number' && targetIndices[msg.index]) {
           const { s, i } = targetIndices[msg.index];
           s.saveStatus = 'saving';
           s.saveError = '';
           selectedStudentIndex = i;
           renderReviewUI();
-          updateProgressUI(true, `Đang lưu học viên ${msg.current}/${msg.total}: ${s.name}...`, msg.percent || 10);
+          updateProgressUI(true, `Đang lưu qua API (${msg.current}/${msg.total}): ${s.name}...`, msg.percent || 10);
         }
       },
       onItemDone: (msg) => {
@@ -310,6 +310,13 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
 
     if (await handleSessionExpiredIfAny(res)) {
       updateProgressUI(false);
+      return;
+    }
+
+    if (!res.success && (res.message || res.error)) {
+      const errMsg = res.message || res.error;
+      updateProgressUI(false);
+      toast.error(`Lưu lên LMS thất bại (${res.code || 'API_ERROR'}): ${errMsg}`, 6000);
       return;
     }
 
@@ -482,7 +489,7 @@ async function saveSingleStudentToLms(idx) {
   student.saveStatus = 'saving';
   selectedStudentIndex = idx;
   renderReviewUI();
-  updateProgressUI(true, `Đang lưu nhận xét cho học viên: ${student.name}...`, 40);
+  updateProgressUI(true, `Đang lưu nhận xét qua API cho học viên: ${student.name}...`, 40);
 
   try {
     const data = await apiRequest('/api/automation/comment/single', {
@@ -517,14 +524,16 @@ async function saveSingleStudentToLms(idx) {
         syncStudentStatusesToDraft(reviewStudents);
       }
       renderReviewUI();
-      updateProgressUI(true, `Đã lưu thành công nhận xét cho ${student.name}!`, 100);
-      toast.success(`Đã lưu và xác minh nhận xét cho "${student.name}" lên LMS.`);
+      updateProgressUI(true, `Đã lưu nhận xét qua API cho ${student.name}!`, 100);
+      toast.success(`Đã lưu nhận xét cho "${student.name}" lên LMS qua API.`);
       return true;
     }
     student.saveStatus = 'error';
+    student.saveError = data.message || data.error || 'Chưa lưu được nhận xét';
     syncStudentStatusesToDraft(reviewStudents);
     renderReviewUI();
-    toast.warning(`Kết quả: ${data.message || data.error || 'Chưa lưu được'}`);
+    updateProgressUI(false);
+    toast.error(`Lưu thất bại (${student.name}): ${student.saveError}`, 6000);
     return false;
   } catch (err) {
     student.saveStatus = 'error';
@@ -566,9 +575,9 @@ function bindReviewEvents() {
         return;
       }
 
-      const ok = await showConfirm(`Xác nhận nhập và lưu nhận xét cho "${student.name}" lên MindX LMS?`, {
-        title: 'Nhập nhận xét học viên',
-        confirmText: 'Nhập lên LMS'
+      const ok = await showConfirm(`Xác nhận lưu nhận xét cho "${student.name}" lên MindX LMS qua API?`, {
+        title: 'Lưu nhận xét học viên',
+        confirmText: 'Lưu lên LMS'
       });
       if (!ok) return;
 
@@ -594,7 +603,7 @@ function bindReviewEvents() {
       }
 
       const ok = await showConfirm(
-        `1. Lưu Tóm tắt buổi học (Summary) lên LMS.\n2. Lần lượt lưu và xác minh nhận xét cho ${presentIndices.length} học viên có mặt.`,
+        `1. Lưu Tóm tắt buổi học (Summary) lên LMS qua API.\n2. Lần lượt lưu nhận xét cho ${presentIndices.length} học viên có mặt qua GraphQL API.`,
         {
           title: 'Xác nhận lưu tất cả lên LMS',
           confirmText: 'Lưu tất cả lên LMS'

@@ -336,7 +336,7 @@ export async function apiRequest(endpoint, options = {}) {
       );
     }
     if (path === '/api/automation/comment/single' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_COMMENT_SINGLE', body), 'background');
+      return normalizeApiResponse(await sendToBackground('API_COMMENT_SINGLE', body), 'graphql');
     }
     if (path === '/api/automation/fill-all' && method === 'POST') {
       const controller = options.signal ? null : new AbortController();
@@ -348,7 +348,7 @@ export async function apiRequest(endpoint, options = {}) {
           onItemDone: options.onItemDone,
           signal
         });
-        return normalizeApiResponse(res, 'port');
+        return normalizeApiResponse(res, 'graphql');
       } finally {
         if (activePortController === controller) activePortController = null;
       }

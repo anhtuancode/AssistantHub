@@ -27,6 +27,7 @@ let currentSession = null;
 let currentStudents = [];
 let currentSummary = '';
 let currentCheckpointAreas = [];
+let currentCheckpointGradingConfig = null;
 let isRestoredDraft = false;
 let currentDraftStatus = null; // 'draft' | 'saved' | null
 let currentSavedAt = null;
@@ -37,7 +38,8 @@ export function isCheckpointSession(classCode = '', sessionNumber = null) {
   const upper = String(classCode || '').toUpperCase();
   const sNum = Number(sessionNumber);
   if (!Number.isFinite(sNum)) return false;
-  if (upper.includes('ROB')) return sNum === 4 || sNum === 8;
+  const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+  if (isRob) return sNum === 4 || sNum === 8;
   const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
   if (isC4K) return sNum === 5 || sNum === 9;
   return false;
@@ -64,25 +66,61 @@ function isCurrentSessionCheckpoint() {
   return isCheckpointSession(getCurrentClassCode(), currentSession ? currentSession.sessionNumber : null);
 }
 
+function hasScale1to5Rates(area = {}) {
+  if (!area || !Array.isArray(area.rates) || area.rates.length === 0) return false;
+  const vals = new Set(
+    area.rates
+      .map(r => Number(r?.value))
+      .filter(v => Number.isFinite(v) && v >= 1 && v <= 5)
+  );
+  return vals.size >= 2;
+}
+
 function isParentSurveyArea(area = {}) {
   const label = `${area.name || ''} ${area.fieldName || ''}`.normalize('NFC').toLowerCase();
-  if (/phụ huynh|parent|khảo sát|survey/.test(label)) return true;
-  if (area.type === 'RATE' && Array.isArray(area.rates) && area.rates.length > 0) {
-    const hasScale1to5 = area.rates.some(r => {
-      const v = Number(r?.value);
-      return Number.isFinite(v) && v >= 1 && v <= 5;
-    });
-    if (!hasScale1to5) return true;
-  }
-  return false;
+  return /phụ huynh|parent|khảo sát|survey/.test(label);
 }
 
-function round1(n) {
-  return Math.round((Number(n) || 0) * 10) / 10;
+function isCompetencyRateArea(area = {}) {
+  if (!area || area.type !== 'RATE') return false;
+  if (isParentSurveyArea(area)) return false;
+  return hasScale1to5Rates(area);
 }
 
-function computeRankFromTotal(total) {
+function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function getDefaultGradeForRating(rating = 'Khá') {
+  const map = { 'Giỏi': 5, 'Khá': 4, 'Trung bình khá': 3, 'Trung bình': 3, 'Yếu': 2 };
+  return map[String(rating || '').trim()] || 4;
+}
+
+function computeRankFromTotal(total, gradingConfig = currentCheckpointGradingConfig) {
   const s = Number(total) || 0;
+  const evalRanks = Array.isArray(gradingConfig?.evaluationRanks) && gradingConfig.evaluationRanks.length > 0
+    ? gradingConfig.evaluationRanks
+    : null;
+  if (evalRanks) {
+    const sorted = [...evalRanks].sort((a, b) => Number(b.minScore) - Number(a.minScore));
+    for (const r of sorted) {
+      const minS = Number(r.minScore);
+      const maxS = (r.maxScore !== null && r.maxScore !== undefined) ? Number(r.maxScore) : Infinity;
+      if (s >= minS && s <= maxS) return r.rank;
+    }
+    if (s >= Number(sorted[0].minScore)) return sorted[0].rank;
+    return sorted[sorted.length - 1].rank;
+  }
+  const standards = Array.isArray(gradingConfig?.gradingStandard) && gradingConfig.gradingStandard.length > 0
+    ? gradingConfig.gradingStandard
+    : null;
+  if (standards) {
+    const sorted = [...standards].sort((a, b) => Number(b.lowerBound) - Number(a.lowerBound));
+    for (const gs of sorted) {
+      if (s >= Number(gs.lowerBound)) return gs.name;
+    }
+    return sorted[sorted.length - 1].name;
+  }
   if (s >= 4.5) return 'S';
   if (s >= 4.2) return 'A';
   if (s >= 3.5) return 'B';
@@ -94,43 +132,52 @@ function buildDefaultQuestionsForUi(existing = [], correctCount = 8) {
   const safeCount = Math.max(0, Math.min(10, Math.round(Number(correctCount) || 0)));
   return Array.from({ length: 10 }, (_, idx) => {
     const prev = Array.isArray(existing) ? existing[idx] : null;
+    const isCorrect = prev && typeof prev.result === 'boolean' && arguments.length < 2 ? prev.result : idx < safeCount;
+    const qWeight = Number(prev?.score) > 0 ? Number(prev.score) : 0.5;
     const item = {
       title: prev?.title || `${idx + 1}. `,
-      result: prev && typeof prev.result === 'boolean' && arguments.length < 2 ? prev.result : idx < safeCount,
-      score: Number(prev?.score ?? 0.5) || 0.5
+      result: isCorrect,
+      score: qWeight
     };
     if (prev?.id) item.id = prev.id;
     return item;
   });
 }
 
-function recalculateCheckpointData(cpData = {}, areas = currentCheckpointAreas) {
-  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+function recalculateCheckpointData(cpData = {}, areas = currentCheckpointAreas, rating = '', gradingConfig = currentCheckpointGradingConfig) {
+  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => isCompetencyRateArea(a));
   const rateGrades = (cpData.rateGrades && typeof cpData.rateGrades === 'object') ? { ...cpData.rateGrades } : {};
 
   let rSum = 0;
   let rCnt = 0;
   if (rateAreas.length > 0) {
     rateAreas.forEach(a => {
-      const g = Number(rateGrades[a.id]);
+      const g = Number(rateGrades[a.id] ?? rateGrades._default);
       if (g > 0) { rSum += g; rCnt++; }
     });
   } else {
-    Object.values(rateGrades).forEach(v => {
+    Object.entries(rateGrades).forEach(([k, v]) => {
+      if (k === '_default' && Object.keys(rateGrades).length > 1) return;
       const g = Number(v);
       if (g > 0) { rSum += g; rCnt++; }
     });
   }
 
-  const competencyScore = rCnt > 0 ? round1(rSum / rCnt) : round1(cpData.competencyScore ?? 0);
-  const practiceScore = Math.max(0, Math.min(5, round1(cpData.practiceScore ?? 0)));
+  const fallbackGrade = getDefaultGradeForRating(rating || cpData.rating);
+  const competencyScore = rCnt > 0
+    ? round2(rSum / rCnt)
+    : round2(Number(cpData.competencyScore) > 0 ? cpData.competencyScore : fallbackGrade);
+  const practiceScore = Math.max(0, Math.min(5, round2(cpData.practiceScore ?? 0)));
   const questions = Array.isArray(cpData.checkpointQuestions) && cpData.checkpointQuestions.length > 0
     ? cpData.checkpointQuestions
     : buildDefaultQuestionsForUi([], cpData.correctCount ?? 8);
   const correctCount = questions.filter(q => q && q.result).length;
-  const checkpointScore = round1(questions.reduce((acc, q) => acc + (q && q.result ? (Number(q.score) || 0.5) : 0), 0));
-  const totalScore = round1(competencyScore * 0.4 + practiceScore * 0.4 + checkpointScore * 0.2);
-  const rank = computeRankFromTotal(totalScore);
+  const checkpointScore = round2(questions.reduce((acc, q) => acc + (q && q.result ? (Number(q.score) > 0 ? Number(q.score) : 0.5) : 0), 0));
+  const wComp = Number(gradingConfig?.weights?.competency ?? 0.4);
+  const wPrac = Number(gradingConfig?.weights?.practice ?? 0.4);
+  const wQuiz = Number(gradingConfig?.weights?.checkpoint ?? 0.2);
+  const totalScore = Math.round((competencyScore * wComp + practiceScore * wPrac + checkpointScore * wQuiz) * 100) / 100;
+  const rank = computeRankFromTotal(totalScore, gradingConfig);
 
   return {
     ...cpData,
@@ -154,7 +201,7 @@ function buildAutoMappedCheckpointData(rating = 'Khá', areas = currentCheckpoin
     'Yếu': { practiceScore: 2.0, correctCount: 4, rateGrade: 2 }
   };
   const preset = presetMap[rating] || presetMap['Khá'];
-  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+  const rateAreas = (Array.isArray(areas) ? areas : []).filter(a => isCompetencyRateArea(a));
   const rateGrades = {};
   rateAreas.forEach(a => { rateGrades[a.id] = preset.rateGrade; });
   if (rateAreas.length === 0) {
@@ -167,7 +214,7 @@ function buildAutoMappedCheckpointData(rating = 'Khá', areas = currentCheckpoin
     practiceScore: preset.practiceScore,
     correctCount: preset.correctCount,
     checkpointQuestions: questions
-  }, areas);
+  }, areas, rating);
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -226,6 +273,7 @@ export function saveCurrentDraft(options = {}) {
       studentStatuses: buildStudentStatusesMap(currentStudents),
       summary: summaryVal,
       checkpointAreas: currentCheckpointAreas,
+      checkpointGradingConfig: currentCheckpointGradingConfig,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -259,6 +307,7 @@ export function syncStudentStatusesToDraft(studentsList = null) {
       studentStatuses: buildStudentStatusesMap(currentStudents),
       summary: currentSummary,
       checkpointAreas: currentCheckpointAreas,
+      checkpointGradingConfig: currentCheckpointGradingConfig,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -327,6 +376,9 @@ function tryRestoreDraftIfExists() {
     if (Array.isArray(draft.checkpointAreas) && draft.checkpointAreas.length > 0 && currentCheckpointAreas.length === 0) {
       currentCheckpointAreas = draft.checkpointAreas;
     }
+    if (draft.checkpointGradingConfig && !currentCheckpointGradingConfig) {
+      currentCheckpointGradingConfig = draft.checkpointGradingConfig;
+    }
     const isCp = isCurrentSessionCheckpoint();
     if (draft.students.length > 0) {
       const statusMap = draft.studentStatuses && typeof draft.studentStatuses === 'object' ? draft.studentStatuses : {};
@@ -338,16 +390,16 @@ function tryRestoreDraftIfExists() {
           : { ...s };
         if (isCp && (nextSt.attendance || 'PRESENT') !== 'ABSENT') {
           const baseCp = nextSt.checkpointData || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', currentCheckpointAreas);
-          const rateAreas = currentCheckpointAreas.filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+          const rateAreas = currentCheckpointAreas.filter(a => isCompetencyRateArea(a));
           const mergedGrades = { ...(baseCp.rateGrades || {}) };
-          const defaultGrade = Number(mergedGrades._default) || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', []).rateGrades._default || 4;
+          const defaultGrade = Number(mergedGrades._default) || getDefaultGradeForRating(nextSt.rating || 'Khá');
           rateAreas.forEach(a => {
             const existingG = Number(mergedGrades[a.id] ?? mergedGrades[a.commentAreaId]);
             if (!(existingG >= 1 && existingG <= 5)) {
               mergedGrades[a.id] = defaultGrade;
             }
           });
-          nextSt.checkpointData = recalculateCheckpointData({ ...baseCp, rateGrades: mergedGrades }, currentCheckpointAreas);
+          nextSt.checkpointData = recalculateCheckpointData({ ...baseCp, rateGrades: mergedGrades }, currentCheckpointAreas, nextSt.rating || 'Khá');
         }
         return nextSt;
       });
@@ -404,6 +456,7 @@ async function loadSessionDataFromLms() {
   currentSummary = '';
   currentStudents = [];
   currentCheckpointAreas = [];
+  currentCheckpointGradingConfig = null;
   currentDraftStatus = null;
   currentSavedAt = null;
   if (summaryBox) summaryBox.value = '';
@@ -461,6 +514,9 @@ async function loadSessionDataFromLms() {
       }
       if (Array.isArray(selData.defaultCommentAreas)) {
         currentCheckpointAreas = selData.defaultCommentAreas;
+      }
+      if (selData.checkpointGradingConfig) {
+        currentCheckpointGradingConfig = selData.checkpointGradingConfig;
       }
     }
 
@@ -649,6 +705,9 @@ async function loadStudentsForSession() {
     if (res && res.ok && studentsList) {
       if (Array.isArray(res.defaultCommentAreas) && res.defaultCommentAreas.length > 0) {
         currentCheckpointAreas = res.defaultCommentAreas;
+      }
+      if (res.checkpointGradingConfig) {
+        currentCheckpointGradingConfig = res.checkpointGradingConfig;
       }
       const isCp = isCurrentSessionCheckpoint();
       currentStudents = studentsList.map((s, idx) => {
@@ -1253,15 +1312,30 @@ function openCheckpointCriteriaModal(studentIdx) {
     currentCheckpointAreas
   );
   const rateAreas = (Array.isArray(currentCheckpointAreas) ? currentCheckpointAreas : [])
-    .filter(a => a && a.type === 'RATE' && !isParentSurveyArea(a));
+    .filter(a => isCompetencyRateArea(a));
 
   if (titleEl) titleEl.textContent = `Chi tiết tiêu chí Checkpoint — ${student.name}`;
   if (subEl) {
     subEl.textContent = `Thực hành: ${cp.practiceScore}/5 | Trắc nghiệm: ${cp.checkpointScore}/5 | Năng lực: ${cp.competencyScore}/5 | Tổng: ${cp.totalScore} (Rank ${cp.rank})`;
   }
 
-  const rateSectionHtml = rateAreas.length > 0
-    ? rateAreas.map(area => {
+  let rateSectionHtml = '';
+  if (rateAreas.length > 0) {
+    const groupsMap = new Map();
+    const groupOrder = [];
+    rateAreas.forEach(area => {
+      const gTitle = String(area.group || area.evaluationTitle || '').trim();
+      if (!groupsMap.has(gTitle)) {
+        groupsMap.set(gTitle, []);
+        groupOrder.push(gTitle);
+      }
+      groupsMap.get(gTitle).push(area);
+    });
+    rateSectionHtml = groupOrder.map(gTitle => {
+      const header = gTitle
+        ? `<div style="font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 6px; padding-left: 2px;">${escapeHtml(gTitle)}</div>`
+        : '';
+      const rows = groupsMap.get(gTitle).map(area => {
         const val = Number(cp.rateGrades?.[area.id] ?? 4);
         return `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
@@ -1271,8 +1345,11 @@ function openCheckpointCriteriaModal(studentIdx) {
             </select>
           </div>
         `;
-      }).join('')
-    : `
+      }).join('');
+      return header + rows;
+    }).join('');
+  } else {
+    rateSectionHtml = `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
         <span style="font-size: 13px; font-weight: 600; color: #0F172A;">Điểm năng lực chung (RATE 1–5)</span>
         <select class="form-control cp-modal-rate-select" data-area-id="_default" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
@@ -1280,10 +1357,11 @@ function openCheckpointCriteriaModal(studentIdx) {
         </select>
       </div>
     `;
+  }
 
   const questionsHtml = (cp.checkpointQuestions || []).map((q, qIdx) => `
     <label style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 12.5px; cursor: pointer;">
-      <span>Câu ${qIdx + 1} (${Number(q.score) || 0.5}đ)</span>
+      <span>Câu ${qIdx + 1} (0.5đ)</span>
       <input type="checkbox" class="cp-modal-q-check" data-q-idx="${qIdx}" ${q.result ? 'checked' : ''}>
     </label>
   `).join('');
@@ -1314,14 +1392,17 @@ function openCheckpointCriteriaModal(studentIdx) {
       const nextQuestions = (cp.checkpointQuestions || []).map(q => ({ ...q }));
       bodyEl.querySelectorAll('.cp-modal-q-check').forEach(chk => {
         const qIdx = parseInt(chk.getAttribute('data-q-idx'), 10);
-        if (nextQuestions[qIdx]) nextQuestions[qIdx].result = chk.checked;
+        if (nextQuestions[qIdx]) {
+          nextQuestions[qIdx].result = chk.checked;
+          nextQuestions[qIdx].score = Number(nextQuestions[qIdx].score) > 0 ? Number(nextQuestions[qIdx].score) : 0.5;
+        }
       });
 
       student.checkpointData = recalculateCheckpointData({
         ...cp,
         rateGrades: nextRateGrades,
         checkpointQuestions: nextQuestions
-      }, currentCheckpointAreas);
+      }, currentCheckpointAreas, student.rating || 'Khá');
       saveCurrentDraft();
       renderStudentsTable();
       close();

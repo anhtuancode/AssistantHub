@@ -539,11 +539,13 @@ Yêu cầu output:
 
   classifyCourseType(classCode = '') {
     const upper = String(classCode || '').toUpperCase();
-    if (upper.includes('ROB')) {
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    if (isRob) {
       const kit = upper.includes('SEMI') ? 'VEX IQ' : 'VEX GO';
       return { group: 'ROB', kit };
     }
-    if (upper.includes('C4K')) {
+    const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
+    if (isC4K) {
       return { group: 'C4K', kit: null };
     }
     return { group: 'GENERAL', kit: null };
@@ -553,7 +555,8 @@ Yêu cầu output:
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
     if (!Number.isFinite(sNum)) return false;
-    if (upper.includes('ROB')) return sNum === 4 || sNum === 8;
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    if (isRob) return sNum === 4 || sNum === 8;
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
     if (isC4K) return sNum === 5 || sNum === 9;
     return false;
@@ -823,7 +826,7 @@ Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm
 1. Mức độ hoàn thành thử thách lắp ráp và lập trình Checkpoint với ${courseType.kit}.
 2. Kỹ năng hợp tác nhóm và phối hợp xử lý tình huống khi thi Checkpoint.
 3. Kỹ năng trình bày, thuyết trình ý tưởng và giải thích nguyên lý hoạt động.
-4. Định hướng phát triển và mục tiêu cho chặng học tiếp theo (dựa trên phân loại "${rating}" và ghi chú riêng).`;
+4. Định hướng phát triển và mục tiêu cho chặng học tiếp theo (dựa trên phân loại "${rating}" và ghi chú riêng; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
       } else if (courseType.group === 'C4K') {
         criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Coding for Kids (${classCode || 'C4K'}).
 ${cpScoreLine}
@@ -834,7 +837,7 @@ Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm
 4. Định hướng cải thiện và chuẩn bị cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
       } else {
         criteriaInstructions = `Đây là BUỔI CHECKPOINT. ${cpScoreLine}
-Hãy viết đánh giá chung khớp điểm số thực tế, tập trung vào kết quả bài thi/sản phẩm Checkpoint, kỹ năng trình bày và định hướng chặng tiếp theo.`;
+Hãy viết đánh giá chung khớp điểm số thực tế, tập trung vào kết quả bài thi/sản phẩm Checkpoint, kỹ năng thuyết trình và định hướng chặng tiếp theo (TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
       }
     } else if (customCriteria.length > 0) {
       const kitHint = courseType.group === 'ROB' && courseType.kit ? ` (bộ kit ${courseType.kit})` : '';
@@ -1038,11 +1041,11 @@ ${formatRule}`);
     let courseHint = '';
     if (isCheckpoint) {
       if (courseType.group === 'ROB') {
-        courseHint = `Buổi Checkpoint Robotics (${courseType.kit}): viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung hoàn thành thử thách lắp ráp & lập trình Checkpoint, hợp tác nhóm, trình bày ý tưởng và định hướng chặng tiếp theo.`;
+        courseHint = `Buổi Checkpoint Robotics (${courseType.kit}): viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung hoàn thành thử thách lắp ráp & lập trình Checkpoint, hợp tác nhóm, trình bày ý tưởng và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.`;
       } else if (courseType.group === 'C4K') {
         courseHint = 'Buổi Checkpoint Coding for Kids: viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung đánh giá bài thi/sản phẩm Checkpoint, tư duy lập trình, thuyết trình và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.';
       } else {
-        courseHint = 'Buổi Checkpoint: viết Đánh giá chung khớp điểm số thực tế, đánh giá sản phẩm Checkpoint, kỹ năng trình bày và định hướng chặng tiếp theo.';
+        courseHint = 'Buổi Checkpoint: viết Đánh giá chung khớp điểm số thực tế, đánh giá sản phẩm Checkpoint, kỹ năng thuyết trình và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.';
       }
     } else if (customCriteria.length === 0) {
       if (courseType.group === 'ROB') {
