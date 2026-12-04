@@ -2382,8 +2382,8 @@ async function main() {
     assert.strictEqual(gqlLog.length, 0);
   });
 
-  // 34. Task 2: Checkpoint AI Prompt includes real scores and forbids Denise homework
-  await runTest('Task 2 Checkpoint AI Prompt: classifies TT-CSA04-HB as C4K Checkpoint, passes actual scores, forbids Denise & Markdown', async () => {
+  // 34. Task 2: Checkpoint AI Prompt focuses on qualitative performance (no score/rank numbers, no Denise, no thuyết trình)
+  await runTest('Task 2 Checkpoint AI Prompt: classifies TT-CSA04-HB as C4K Checkpoint, omits numeric scores/rank, forbids Denise & thuyết trình', async () => {
     const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
     const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
     const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
@@ -2412,7 +2412,7 @@ async function main() {
       {
         name: 'Nguyễn Minh Khôi',
         rating: 'Khá',
-        note: 'Thuyết trình tự tin',
+        note: 'Nắm vững kiến thức cũ',
         checkpointData: { practiceScore: 4, checkpointScore: 4.5, competencyScore: 4.67, totalScore: 4.37, rank: 'A' }
       },
       { classCode: 'TT-CSA04-HB', title: 'Buổi 5', sessionNumber: 5, summary: 'Checkpoint 1' },
@@ -2420,11 +2420,11 @@ async function main() {
       'gemini-2.5-flash'
     );
 
-    assert.ok(capturedPrompt.includes('Thực hành 4/5'));
-    assert.ok(capturedPrompt.includes('Trắc nghiệm 4.5/5'));
-    assert.ok(capturedPrompt.includes('Năng lực 4.67/5'));
-    assert.ok(capturedPrompt.includes('Tổng điểm 4.37/5 (Rank A)'));
+    assert.strictEqual(capturedPrompt.includes('4.37'), false, 'Prompt must not pass numeric totalScore into comment text');
+    assert.strictEqual(capturedPrompt.includes('Rank A'), false, 'Prompt must not pass rank label into comment text');
+    assert.ok(capturedPrompt.includes('TUYỆT ĐỐI KHÔNG viết con số điểm số'));
     assert.ok(capturedPrompt.includes('TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise'));
+    assert.ok(capturedPrompt.includes('KHÔNG phải buổi thuyết trình'));
     assert.strictEqual(capturedPrompt.includes('Nguyễn Minh Khôi'), false, 'Prompt must not inject student name');
   });
 
@@ -2765,6 +2765,161 @@ async function main() {
     assert.strictEqual(r2.success, true);
     assert.strictEqual(getClassCalls, 1, 'Stale cache hydration must execute GetClassById at most ONCE');
     assert.strictEqual(updateCalls, 2);
+  });
+
+  // 38. Quick Note Tags per course group & session type (C4K normal BTVN vs Checkpoint without thuyết trình)
+  await runTest('Quick Note Tags: C4K normal shows BTVN tags, ROB normal hides BTVN, Checkpoint 4/8 ROB & 5/9 C4K omit thuyết trình & trắc nghiệm', async () => {
+    const mockStub = (name) => `data:text/javascript;base64,${Buffer.from(`export const ${name} = {};`, 'utf8').toString('base64')}`;
+    const rawMain = `data:text/javascript;base64,${Buffer.from('export function switchTab() {}', 'utf8').toString('base64')}`;
+    const rawReview = `data:text/javascript;base64,${Buffer.from('export function setReviewData() {} export function runReviewAiStreaming() {}', 'utf8').toString('base64')}`;
+    const rawConfig = `data:text/javascript;base64,${Buffer.from('export function getGeminiConfig() { return {}; }', 'utf8').toString('base64')}`;
+    const rawCur = `data:text/javascript;base64,${Buffer.from('export const curriculumService = {};', 'utf8').toString('base64')}`;
+    const rawToast = `data:text/javascript;base64,${Buffer.from('export const toast = {};', 'utf8').toString('base64')}`;
+    const rawGuard = `data:text/javascript;base64,${Buffer.from('export function handleSessionExpiredIfAny() {}', 'utf8').toString('base64')}`;
+    const rawTp = `data:text/javascript;base64,${Buffer.from('export function setTeacherPointContext() {}', 'utf8').toString('base64')}`;
+    const rawIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = {};', 'utf8').toString('base64')}`;
+    const rawBridge = `data:text/javascript;base64,${Buffer.from('export function apiRequest() {}', 'utf8').toString('base64')}`;
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+
+    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8')
+      .replace("from '../main.js'", `from '${rawMain}'`)
+      .replace("from './review.js'", `from '${rawReview}'`)
+      .replace("from './config.js'", `from '${rawConfig}'`)
+      .replace("from '../services/curriculum.js'", `from '${rawCur}'`)
+      .replace("from '../services/toast.js'", `from '${rawToast}'`)
+      .replace("from '../services/sessionGuard.js'", `from '${rawGuard}'`)
+      .replace("from './teacherPoint.js'", `from '${rawTp}'`)
+      .replace("from '../services/icons.js'", `from '${rawIcons}'`)
+      .replace("from '../services/apiBridge.js'", `from '${rawBridge}'`)
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`);
+    const studentsUrl = `data:text/javascript;base64,${Buffer.from(rawStudents, 'utf8').toString('base64')}`;
+    const {
+      classifyCourseGroup,
+      isCheckpointSession,
+      getQuickNoteTagsForSession,
+      buildDistributedGradePool,
+      generateDistributedRateGrades,
+      getRankBadgeInfo
+    } = await import(studentsUrl);
+
+    assert.strictEqual(classifyCourseGroup('QT-C4K-PTB12'), 'C4K');
+    assert.strictEqual(classifyCourseGroup('PVT-ROB-ARMA26'), 'ROB');
+    assert.strictEqual(classifyCourseGroup('UNKNOWN-01'), 'GENERAL');
+
+    assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 4), true);
+    assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 8), true);
+    assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 5), false);
+    assert.strictEqual(isCheckpointSession('QT-C4K-PTB12', 5), true);
+    assert.strictEqual(isCheckpointSession('QT-C4K-PTB12', 9), true);
+    assert.strictEqual(isCheckpointSession('QT-C4K-PTB12', 4), false);
+
+    const c4kNormalLabels = getQuickNoteTagsForSession('QT-C4K-PTB12', 3).map(t => t.label);
+    assert.ok(c4kNormalLabels.includes('Chưa làm bài tập về nhà'));
+    assert.ok(c4kNormalLabels.includes('Đã hoàn thành BTVN'));
+
+    const robNormalLabels = getQuickNoteTagsForSession('PVT-ROB-ARMA26', 3).map(t => t.label);
+    assert.strictEqual(robNormalLabels.includes('Chưa làm bài tập về nhà'), false);
+    assert.ok(robNormalLabels.includes('Tập trung tốt'));
+
+    const robCpLabels = getQuickNoteTagsForSession('PVT-ROB-ARMA26', 4).map(t => t.label);
+    assert.ok(robCpLabels.includes('Nắm vững kiến thức cũ'));
+    assert.ok(robCpLabels.includes('Còn cần thầy hỗ trợ nhiều'));
+    assert.ok(robCpLabels.includes('Lắp ráp & lập trình đúng yêu cầu'));
+    assert.strictEqual(robCpLabels.some(l => /thuyết trình|trắc nghiệm|còn chậm/i.test(l)), false);
+
+    const c4kCpLabels = getQuickNoteTagsForSession('QT-C4K-PTB12', 5).map(t => t.label);
+    assert.ok(c4kCpLabels.includes('Tư duy logic & debug tốt'));
+    assert.ok(c4kCpLabels.includes('Còn cần thầy hỗ trợ nhiều'));
+    assert.strictEqual(c4kCpLabels.some(l => /thuyết trình|trắc nghiệm|còn chậm/i.test(l)), false);
+    void mockStub;
+
+    // Verify Checkpoint weighted random criteria grade distributions (9 criteria like real LMS)
+    const countFreq = (arr) => arr.reduce((acc, v) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
+
+    const yeuFreq = countFreq(buildDistributedGradePool(9, 'Yếu'));
+    assert.strictEqual(Object.keys(yeuFreq).every(k => ['1', '2', '3'].includes(k)), true);
+    assert.ok(yeuFreq[2] > (yeuFreq[1] || 0) && yeuFreq[2] > (yeuFreq[3] || 0), 'Yếu: 2 must be majority');
+    assert.ok(yeuFreq[1] >= 1 && yeuFreq[3] >= 1, 'Yếu: includes some 1 and 3');
+
+    const tbFreq = countFreq(buildDistributedGradePool(9, 'Trung bình'));
+    assert.strictEqual(Object.keys(tbFreq).every(k => ['2', '3'].includes(k)), true);
+    assert.ok(tbFreq[3] > (tbFreq[2] || 0), 'Trung bình: 3 must be majority');
+    assert.ok(tbFreq[2] >= 1, 'Trung bình: includes some 2');
+
+    const tbkFreq = countFreq(buildDistributedGradePool(9, 'Trung bình khá'));
+    assert.strictEqual(Object.keys(tbkFreq).every(k => ['2', '3', '4'].includes(k)), true);
+    assert.ok(tbkFreq[3] > (tbkFreq[2] || 0) && tbkFreq[3] > (tbkFreq[4] || 0), 'TBK: 3 must be majority');
+    assert.ok(tbkFreq[2] >= 1 && tbkFreq[4] >= 1, 'TBK: includes some 2 and 4');
+
+    const khaFreq = countFreq(buildDistributedGradePool(9, 'Khá'));
+    assert.strictEqual(Object.keys(khaFreq).every(k => ['3', '4', '5'].includes(k)), true);
+    assert.ok(khaFreq[4] > (khaFreq[3] || 0) && khaFreq[4] > (khaFreq[5] || 0), 'Khá: 4 must be majority');
+    assert.ok(khaFreq[3] >= 1 && khaFreq[5] >= 1, 'Khá: includes some 3 and 5');
+
+    const gioiFreq = countFreq(buildDistributedGradePool(9, 'Giỏi'));
+    assert.strictEqual(Object.keys(gioiFreq).every(k => ['4', '5'].includes(k)), true);
+    assert.ok(gioiFreq[4] > (gioiFreq[5] || 0), 'Giỏi: 4 must be majority');
+    assert.ok(gioiFreq[5] >= 1, 'Giỏi: includes some 5');
+
+    // Verify multiple draws for Giỏi & Khá produce varied NL averages and minorities stay in [1..3]
+    const avg = (arr) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 100) / 100;
+    const gioiAvgs = new Set();
+    const khaAvgs = new Set();
+    for (let i = 0; i < 60; i++) {
+      const gPool = buildDistributedGradePool(9, 'Giỏi');
+      const gFreq = countFreq(gPool);
+      assert.ok(gFreq[5] >= 1 && gFreq[5] <= 3, `Giỏi 5s must be in [1..3], got ${gFreq[5]}`);
+      assert.ok(gFreq[4] > gFreq[5]);
+      gioiAvgs.add(avg(gPool));
+
+      const kPool = buildDistributedGradePool(9, 'Khá');
+      const kFreq = countFreq(kPool);
+      assert.ok(kFreq[3] >= 1 && kFreq[3] <= 3 && kFreq[5] >= 1 && kFreq[5] <= 3, `Khá minorities must be in [1..3], got 3:${kFreq[3]} 5:${kFreq[5]}`);
+      assert.ok(kFreq[4] > 4);
+      khaAvgs.add(avg(kPool));
+
+      const tb12Freq = countFreq(buildDistributedGradePool(12, 'Trung bình'));
+      assert.ok(tb12Freq[2] >= 1 && tb12Freq[2] <= 3, `TB(12) 2s must be in [1..3], got ${tb12Freq[2]}`);
+    }
+    assert.ok(gioiAvgs.size >= 2, `Expected varied Giỏi averages, got: ${[...gioiAvgs]}`);
+    assert.ok(khaAvgs.size >= 2, `Expected varied Khá averages, got: ${[...khaAvgs]}`);
+
+    // Edge cases: count = 0, 1, 4, and generateDistributedRateGrades mapping
+    assert.deepStrictEqual(buildDistributedGradePool(0, 'Khá'), []);
+    assert.deepStrictEqual(buildDistributedGradePool(1, 'Giỏi'), [4]);
+    const areas = Array.from({ length: 9 }, (_, i) => ({ id: `area-${i + 1}` }));
+    const mapped = generateDistributedRateGrades(areas, 'Trung bình khá');
+    assert.strictEqual(Object.keys(mapped).length, 9);
+    const mappedVals = Object.values(mapped);
+    assert.ok(mappedVals.every(v => v >= 2 && v <= 4));
+    assert.deepStrictEqual(generateDistributedRateGrades([], 'Giỏi'), { _default: 4 });
+
+    // Rank badge info mapping (A, B, C, D, S, empty)
+    assert.deepStrictEqual(getRankBadgeInfo('A'), { text: 'A', cls: 'rank-a', tooltip: 'Rank A — Xuất sắc' });
+    assert.strictEqual(getRankBadgeInfo('b').cls, 'rank-b');
+    assert.strictEqual(getRankBadgeInfo('C').cls, 'rank-c');
+    assert.strictEqual(getRankBadgeInfo('D').cls, 'rank-d');
+    assert.strictEqual(getRankBadgeInfo('').text, '-');
+    assert.strictEqual(getRankBadgeInfo('').cls, 'rank-empty');
+  });
+
+  // 39. Compact 6-column Students UI (with dedicated Rank column) & Quick-Note Popover structure in index.html
+  await runTest('Students Compact UI: 6-column table with Rank column, collapsible summary bar, quick-note popover, no THAO TÁC / inline events', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const studentsSecMatch = html.match(/<section id="tab-students"[\s\S]*?<\/section>/);
+    assert.ok(studentsSecMatch, 'Missing #tab-students section in index.html');
+    const studentsSec = studentsSecMatch[0];
+    assert.ok(studentsSec.includes('id="btn-toggle-summary-bar"'));
+    assert.ok(studentsSec.includes('id="students-summary-collapse"'));
+    assert.ok(studentsSec.includes('id="quick-note-popover"'));
+    assert.ok(studentsSec.includes('id="btn-proceed-to-review"'));
+    assert.ok(studentsSec.includes('class="col-cp-rank"'));
+    assert.strictEqual(studentsSec.includes('THAO TÁC'), false, 'THAO TÁC column must be removed');
+    assert.strictEqual(studentsSec.includes('btn-gen-single-comment'), false, 'Per-row AI comment button must be removed');
+    const thMatches = studentsSec.match(/<th[\s>]/g) || [];
+    assert.strictEqual(thMatches.length, 6, `Expected 6 table columns in tab-students, got ${thMatches.length}`);
+    assert.strictEqual(/on(click|change|input|submit)=/i.test(studentsSec), false, 'No inline event handlers in tab-students');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

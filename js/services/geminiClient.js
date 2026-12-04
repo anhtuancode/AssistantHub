@@ -817,27 +817,23 @@ Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có
 
     let criteriaInstructions = '';
     if (isCheckpoint) {
-      const cp = student.checkpointData || {};
-      const cpScoreLine = `Điểm Checkpoint thực tế: Thực hành ${cp.practiceScore ?? 0}/5, Trắc nghiệm ${cp.checkpointScore ?? 0}/5, Năng lực ${cp.competencyScore ?? 0}/5, Tổng điểm ${cp.totalScore ?? 0}/5 (Rank ${cp.rank || 'B'}).`;
       if (courseType.group === 'ROB') {
-        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Robotics (${classCode || 'ROB'}) sử dụng bộ kit ${courseType.kit}.
-${cpScoreLine}
-Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm số thực tế trên và bám sát 4 trọng tâm Checkpoint:
-1. Mức độ hoàn thành thử thách lắp ráp và lập trình Checkpoint với ${courseType.kit}.
-2. Kỹ năng hợp tác nhóm và phối hợp xử lý tình huống khi thi Checkpoint.
-3. Kỹ năng trình bày, thuyết trình ý tưởng và giải thích nguyên lý hoạt động.
-4. Định hướng phát triển và mục tiêu cho chặng học tiếp theo (dựa trên phân loại "${rating}" và ghi chú riêng; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Robotics (${classCode || 'ROB'}) sử dụng bộ kit ${courseType.kit} (buổi kiểm tra lại kiến thức bài cũ qua bài kiểm tra và thực hành, KHÔNG phải buổi thuyết trình).
+Hãy nhận xét Đánh giá chung (CONTENT) về quá trình làm bài hôm nay của con, bám sát 4 trọng tâm Checkpoint:
+1. Thái độ làm bài và mức độ nắm vững kiến thức cũ trong buổi kiểm tra.
+2. Quá trình hoàn thành bài thực hành lắp ráp và lập trình với ${courseType.kit}.
+3. Điểm cần cải thiện (sự tập trung, tính độc lập khi làm bài hoặc xử lý tình huống kỹ thuật dựa trên xếp loại "${rating}" và ghi chú riêng).
+4. Lời khuyên và định hướng ôn tập cho chặng học tiếp theo (TUYỆT ĐỐI KHÔNG viết con số điểm số, tỷ số câu đúng hay Rank S/A/B/C/D vào lời nhận xét; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise và KHÔNG nhắc đến kỹ năng thuyết trình).`;
       } else if (courseType.group === 'C4K') {
-        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Coding for Kids (${classCode || 'C4K'}).
-${cpScoreLine}
-Bắt buộc nhận xét Đánh giá chung (CONTENT) phải khớp với điểm số thực tế trên và bám sát 4 trọng tâm Checkpoint:
-1. Đánh giá chất lượng bài thi / sản phẩm Checkpoint thực tế của con.
-2. Tư duy lập trình, khả năng phân tích logic và xử lý lỗi độc lập.
-3. Kỹ năng thuyết trình, trình bày sản phẩm trước lớp.
-4. Định hướng cải thiện và chuẩn bị cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT của lớp Coding for Kids (${classCode || 'C4K'}) (buổi kiểm tra lại kiến thức bài cũ qua bài kiểm tra và thực hành, KHÔNG phải buổi thuyết trình).
+Hãy nhận xét Đánh giá chung (CONTENT) về quá trình làm bài hôm nay của con, bám sát 4 trọng tâm Checkpoint:
+1. Thái độ làm bài và mức độ nắm vững kiến thức cũ trong buổi kiểm tra.
+2. Tư duy lập trình, khả năng vận dụng kiến thức đã học và xử lý lỗi (debug) khi làm bài thực hành.
+3. Điểm cần cải thiện (dựa trên xếp loại "${rating}" và ghi chú riêng của giáo viên).
+4. Lời khuyên và định hướng ôn tập cho chặng học tiếp theo (TUYỆT ĐỐI KHÔNG viết con số điểm số, tỷ số câu đúng hay Rank S/A/B/C/D vào lời nhận xét; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise và KHÔNG nhắc đến kỹ năng thuyết trình).`;
       } else {
-        criteriaInstructions = `Đây là BUỔI CHECKPOINT. ${cpScoreLine}
-Hãy viết đánh giá chung khớp điểm số thực tế, tập trung vào kết quả bài thi/sản phẩm Checkpoint, kỹ năng thuyết trình và định hướng chặng tiếp theo (TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise).`;
+        criteriaInstructions = `Đây là BUỔI CHECKPOINT (kiểm tra lại kiến thức bài cũ, KHÔNG phải buổi thuyết trình).
+Hãy viết đánh giá chung về quá trình làm bài hôm nay của con: thái độ làm bài, mức độ nắm vững kiến thức cũ, quá trình thực hành, điểm cần cải thiện và lời khuyên cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG viết con số điểm số, tỷ số câu đúng hay Rank S/A/B/C/D vào lời nhận xét; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise và KHÔNG nhắc đến kỹ năng thuyết trình).`;
       }
     } else if (customCriteria.length > 0) {
       const kitHint = courseType.group === 'ROB' && courseType.kit ? ` (bộ kit ${courseType.kit})` : '';
@@ -1041,11 +1037,11 @@ ${formatRule}`);
     let courseHint = '';
     if (isCheckpoint) {
       if (courseType.group === 'ROB') {
-        courseHint = `Buổi Checkpoint Robotics (${courseType.kit}): viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung hoàn thành thử thách lắp ráp & lập trình Checkpoint, hợp tác nhóm, trình bày ý tưởng và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.`;
+        courseHint = `Buổi Checkpoint Robotics (${courseType.kit}) - kiểm tra lại kiến thức cũ (KHÔNG phải buổi thuyết trình): nhận xét thái độ làm bài hôm nay, mức độ nắm vững kiến thức cũ, quá trình thực hành lắp ráp & lập trình ${courseType.kit}, điểm cần cải thiện và lời khuyên ôn tập. TUYỆT ĐỐI KHÔNG ghi con số điểm, tỷ số câu đúng hay Rank S/A/B/C/D vào nhận xét; TUYỆT ĐỐI KHÔNG nhắc thuyết trình hay BTVN trên Denise.`;
       } else if (courseType.group === 'C4K') {
-        courseHint = 'Buổi Checkpoint Coding for Kids: viết Đánh giá chung khớp điểm thực hành/trắc nghiệm/năng lực/tổng điểm/rank; tập trung đánh giá bài thi/sản phẩm Checkpoint, tư duy lập trình, thuyết trình và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.';
+        courseHint = 'Buổi Checkpoint Coding for Kids - kiểm tra lại kiến thức cũ (KHÔNG phải buổi thuyết trình): nhận xét thái độ làm bài hôm nay, mức độ nắm vững kiến thức cũ, quá trình thực hành lập trình và xử lý lỗi (debug), điểm cần cải thiện và lời khuyên ôn tập. TUYỆT ĐỐI KHÔNG ghi con số điểm, tỷ số câu đúng hay Rank S/A/B/C/D vào nhận xét; TUYỆT ĐỐI KHÔNG nhắc thuyết trình hay BTVN trên Denise.';
       } else {
-        courseHint = 'Buổi Checkpoint: viết Đánh giá chung khớp điểm số thực tế, đánh giá sản phẩm Checkpoint, kỹ năng thuyết trình và định hướng chặng tiếp theo. TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise.';
+        courseHint = 'Buổi Checkpoint - kiểm tra lại kiến thức cũ (KHÔNG phải buổi thuyết trình): nhận xét thái độ làm bài hôm nay, mức độ nắm vững kiến thức cũ, quá trình thực hành, điểm cần cải thiện và lời khuyên ôn tập. TUYỆT ĐỐI KHÔNG ghi con số điểm, tỷ số câu đúng hay Rank S/A/B/C/D vào nhận xét; TUYỆT ĐỐI KHÔNG nhắc thuyết trình hay BTVN trên Denise.';
       }
     } else if (customCriteria.length === 0) {
       if (courseType.group === 'ROB') {
@@ -1119,25 +1115,13 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
     const byBatchId = new Map();
 
     const chunkFns = chunks.map((chunk) => async () => {
-      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => {
-        const item = {
-          studentId: studentKey,
-          id: batchId,
-          rating: st.rating || 'Khá',
-          note: st.note || '',
-          variant: (studentIndex % 8) + 1
-        };
-        if (isCheckpoint && st.checkpointData) {
-          item.checkpoint = {
-            practiceScore: st.checkpointData.practiceScore ?? 0,
-            checkpointScore: st.checkpointData.checkpointScore ?? 0,
-            competencyScore: st.checkpointData.competencyScore ?? 0,
-            totalScore: st.checkpointData.totalScore ?? 0,
-            rank: st.checkpointData.rank || 'B'
-          };
-        }
-        return item;
-      });
+      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => ({
+        studentId: studentKey,
+        id: batchId,
+        rating: st.rating || 'Khá',
+        note: st.note || '',
+        variant: (studentIndex % 8) + 1
+      }));
 
       const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
 ${contextBlock}

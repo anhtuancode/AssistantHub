@@ -289,54 +289,48 @@
         </section>
 
         <!-- ========================================================
-             PAGE 3: HỌC VIÊN & GHI CHÚ (Tham khảo Hình số 3 & 4)
+             PAGE 3: HỌC VIÊN & GHI CHÚ (Compact 5-column + Popover)
              ======================================================== -->
         <section id="tab-students" class="tab-pane">
-          <!-- Banner thông tin lớp đang chọn -->
-          <div class="action-card" style="margin-bottom: 16px;">
-            <div style="display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap;">
+          <!-- Compact Header: Tiêu đề + Badges + Nút phụ -->
+          <div class="students-compact-header">
+            <div class="students-header-title-row">
+              <h1 class="students-page-heading">Học viên &amp; Ghi chú</h1>
               <span id="students-selected-pill" class="tag tag-gray">Chưa chọn buổi học</span>
               <span id="students-checkpoint-badge" class="tag tag-red" style="display: none;">Buổi Checkpoint</span>
               <span id="students-draft-badge" class="tag tag-amber" style="display: none;">Đã khôi phục bản nháp</span>
-              <span id="students-selected-desc" class="text-muted" style="font-size: 13px;">Chọn lớp và buổi học ở bước trước để tải danh sách học viên</span>
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <button type="button" id="btn-reset-draft-from-lms" class="btn btn-secondary btn-sm" style="display: none;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <div class="students-header-actions-row">
+              <button type="button" id="btn-reset-draft-from-lms" class="btn btn-secondary btn-xs" style="display: none;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                 Đặt lại dữ liệu gốc từ LMS
               </button>
-              <button type="button" id="btn-reselect-class" class="btn btn-secondary btn-sm">
+              <button type="button" id="btn-reselect-class" class="btn btn-secondary btn-xs">
                 Chọn lại lớp học
+              </button>
+              <button type="button" id="btn-students-open-log" class="btn btn-secondary btn-xs">
+                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+                Nhật ký ( <span id="students-log-counter">0</span> )
               </button>
             </div>
           </div>
 
-          <!-- Card Summary Buổi học -->
-          <div class="card" style="margin-bottom: 16px;">
-            <div class="card-header space-between">
-              <div>
-                <h3 style="margin: 0; font-size: 14.5px;">Tóm tắt buổi học (Summary)</h3>
-                <span class="text-muted" style="font-size: 12px;">Nội dung chung của buổi học để lưu vào tab Comments trên LMS</span>
-              </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="button" id="btn-ai-generate-summary" class="btn btn-secondary btn-sm" style="color: #DC2626; font-weight: 600;">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                  Tạo nội dung bằng AI
-                </button>
-              </div>
+          <!-- Tóm tắt buổi học (Collapsible Bar mặc định thu gọn ~44px) + Phong cách AI -->
+          <div class="students-summary-bar-card">
+            <div class="students-summary-bar">
+              <button type="button" class="students-summary-bar-toggle" id="btn-toggle-summary-bar" aria-expanded="false" aria-controls="students-summary-collapse">
+                <svg id="students-summary-chevron" class="students-summary-chevron" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                <span class="students-summary-bar-title">Tóm tắt buổi học (Summary)</span>
+                <span class="students-summary-bar-sep">—</span>
+                <span id="students-summary-preview" class="students-summary-preview">Chưa có tóm tắt buổi học (bấm để mở rộng)</span>
+              </button>
+              <button type="button" id="btn-students-quick-style" class="students-style-pill-btn">
+                <span id="students-style-summary" class="students-style-summary">✨ Phong cách AI: Chuẩn sư phạm</span>
+              </button>
             </div>
-            <div class="card-body" style="padding: 14px 18px;">
-              <textarea id="students-summary-editor" class="form-control" rows="3" placeholder="Nhập tóm tắt buổi học hoặc nhấp 'Tạo nội dung bằng AI'..."></textarea>
-            </div>
-          </div>
 
-          <!-- Thanh trạng thái Phong cách nhận xét AI + Đổi nhanh -->
-          <div id="students-style-bar" class="students-style-bar">
-            <div class="students-style-bar-main">
-              <span id="students-style-summary" class="students-style-summary">✨ Phong cách AI: Chuẩn sư phạm</span>
-              <button type="button" id="btn-students-quick-style" class="btn btn-secondary btn-xs">Đổi nhanh</button>
-            </div>
-            <div id="students-style-popover" class="students-style-popover" style="display: none;">
+            <!-- Popover Đổi nhanh Phong cách AI -->
+            <div id="students-style-popover" class="students-style-popover students-style-popover-inline" style="display: none;">
               <div class="students-style-popover-row">
                 <span class="text-muted" style="font-size: 12px; font-weight: 600;">Mẫu có sẵn:</span>
                 <div id="students-quick-presets" class="students-quick-chips"></div>
@@ -353,34 +347,46 @@
                 </div>
               </div>
             </div>
+
+            <!-- Vùng mở rộng Textarea Summary + Nút tạo bằng AI -->
+            <div id="students-summary-collapse" class="students-summary-collapse" style="display: none;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+                <span class="text-muted" style="font-size: 12px;">Nội dung chung của buổi học để lưu vào tab Comments trên LMS</span>
+                <button type="button" id="btn-ai-generate-summary" class="btn btn-secondary btn-xs" style="color: #DC2626; font-weight: 600;">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                  Tạo nội dung bằng AI
+                </button>
+              </div>
+              <textarea id="students-summary-editor" class="form-control" rows="3" placeholder="Nhập tóm tắt buổi học hoặc nhấp 'Tạo nội dung bằng AI'..."></textarea>
+            </div>
           </div>
 
-          <!-- Card Danh sách học viên -->
-          <div class="card">
-            <div class="card-header space-between">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <h3 style="margin: 0; font-size: 14.5px;">Danh sách học viên (<span id="students-count-header">0</span>)</h3>
-              </div>
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                <span style="font-size: 12.5px; color: var(--text-muted);">Đặt nhanh:</span>
-                <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Giỏi">Giỏi</button>
-                <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Khá">Khá</button>
-                <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Trung bình khá">Trung bình khá</button>
-                <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Trung bình">Trung bình</button>
-                <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Yếu">Yếu</button>
-              </div>
+          <!-- Thanh tiêu đề Danh sách học viên + Đặt nhanh -->
+          <div class="students-list-toolbar">
+            <h3 class="students-list-heading">Danh sách học viên (<span id="students-count-header">0</span>)</h3>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span style="font-size: 12px; color: var(--text-muted);">Đặt nhanh:</span>
+              <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Giỏi">Giỏi</button>
+              <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Khá">Khá</button>
+              <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Trung bình khá">Trung bình khá</button>
+              <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Trung bình">Trung bình</button>
+              <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Yếu">Yếu</button>
             </div>
+          </div>
+
+          <!-- Card Bảng 5 cột siêu gọn -->
+          <div class="card students-table-card">
             <div class="card-body no-padding">
               <div style="overflow-x: auto;">
-                <table class="students-table">
+                <table id="students-main-table" class="students-table students-table-compact">
                   <thead>
                     <tr>
-                      <th style="width: 40px;">STT</th>
-                      <th style="width: 170px;">HỌC VIÊN</th>
-                      <th style="width: 120px;">ĐIỂM DANH</th>
-                      <th style="width: 140px;">ĐÁNH GIÁ BUỔI HỌC</th>
-                      <th>GHI CHÚ RIÊNG BUỔI HỌC (ĐIỂM MẠNH / ĐIỂM CẦN SỬA)</th>
-                      <th style="width: 120px; text-align: right;">THAO TÁC</th>
+                      <th style="width: 18%; min-width: 145px;">Học viên</th>
+                      <th style="width: 12%; min-width: 108px;">Điểm danh</th>
+                      <th style="width: 14%; min-width: 128px;">Đánh giá</th>
+                      <th class="col-cp-scores" style="width: 21%; min-width: 195px;">Điểm số</th>
+                      <th class="col-cp-rank" style="width: 58px; min-width: 58px; text-align: center;">Rank</th>
+                      <th>Ghi chú &amp; Nhận xét</th>
                     </tr>
                   </thead>
                   <tbody id="students-table-body">
@@ -391,12 +397,21 @@
             </div>
           </div>
 
-          <!-- Action bar cuối trang Học viên -->
-          <div style="margin-top: 18px; display: flex; justify-content: flex-end; align-items: center;">
-            <button type="button" id="btn-proceed-to-review" class="btn btn-primary btn-large" style="display: inline-flex; align-items: center; gap: 8px;">
-              Chuyển sang Duyệt &amp; Lưu
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          <!-- Nút hành động chính Duyệt & Lưu căn phải dưới đáy bảng -->
+          <div class="students-bottom-actions">
+            <button type="button" id="btn-proceed-to-review" class="btn btn-primary btn-proceed-review-compact">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Duyệt &amp; Lưu
             </button>
+          </div>
+
+          <!-- Floating Popover Chọn nhanh nhận xét -->
+          <div id="quick-note-popover" class="quick-note-popover" popover="auto" aria-label="Chọn nhanh nhận xét">
+            <div class="quick-note-popover-header">
+              <span class="quick-note-popover-title">Chọn nhanh nhận xét</span>
+              <button type="button" id="btn-close-note-popover" class="quick-note-popover-close" aria-label="Đóng">×</button>
+            </div>
+            <div id="quick-note-popover-body" class="quick-note-popover-body"></div>
           </div>
         </section>
 

@@ -59,13 +59,18 @@ export function switchTab(tabId, params = null) {
     pane.classList.toggle('active', pane.id === tabId);
   });
 
-  // Cập nhật tiêu đề Topbar
+  // Cập nhật tiêu đề Topbar (ẩn topbar chung khi ở tab Học viên vì có compact header riêng)
+  const topbarEl = document.querySelector('.topbar');
   const titleEl = document.getElementById('page-title');
   const subEl = document.getElementById('page-subtitle');
   const logBtn = document.getElementById('btn-open-log-drawer');
   const currSwitcher = document.getElementById('topbar-curriculum-switcher');
   const isCurrTab = tabId === 'tab-curriculum';
+  const isStudentsTab = tabId === 'tab-students';
 
+  if (topbarEl) {
+    topbarEl.style.display = isStudentsTab ? 'none' : 'flex';
+  }
   if (titleEl) titleEl.textContent = TAB_METADATA[tabId].title;
   if (subEl) {
     subEl.textContent = TAB_METADATA[tabId].subtitle;
@@ -107,6 +112,7 @@ function setupLogDrawer() {
   const drawer = document.getElementById('log-drawer-panel');
   const logBox = document.getElementById('log-drawer-content');
   const logCounter = document.getElementById('log-counter-number');
+  const studentsLogCounter = document.getElementById('students-log-counter');
 
   if (btnOpen && drawer) {
     btnOpen.onclick = () => {
@@ -125,6 +131,7 @@ function setupLogDrawer() {
       const data = await apiRequest('/api/automation/logs?limit=50');
       if (data.success && data.logs) {
         if (logCounter) logCounter.textContent = data.logs.length;
+        if (studentsLogCounter) studentsLogCounter.textContent = data.logs.length;
         if (logBox) {
           logBox.innerHTML = data.logs.map(log => {
             let color = '#94A3B8';
