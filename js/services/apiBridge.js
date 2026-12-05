@@ -380,10 +380,6 @@ export async function apiRequest(endpoint, options = {}) {
         'ai'
       );
     }
-    if (path === '/api/gemini/summary' && method === 'POST') {
-      const summary = await geminiClient.generateSummary(body.lessonData, body.apiKey, body.model, body.provider || 'gemini');
-      return normalizeApiResponse({ success: true, summary }, 'ai');
-    }
     if (path === '/api/gemini/comment' && method === 'POST') {
       const comment = await geminiClient.generateStudentComment(
         body.student,

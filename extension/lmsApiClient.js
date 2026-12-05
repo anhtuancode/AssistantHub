@@ -391,6 +391,298 @@
     return 'UNMARKED';
   }
 
+  const DEFAULT_STUDENT_WORK_THUMBNAIL = 'https://resources.mindx.edu.vn/uploads/images/mindx-1796452988038-42921-7701.jpg';
+
+  function isStudentWorkSession(_classCode = '', sessionNumber = null) {
+    const sNum = Number(sessionNumber);
+    return Number.isFinite(sNum) && sNum === 14;
+  }
+
+  function isFinalSession(_classCode = '', sessionNumber = null) {
+    const sNum = Number(sessionNumber);
+    return Number.isFinite(sNum) && sNum === 14;
+  }
+
+  function extractFinalSessionBundle(finalSession = null) {
+    if (!finalSession || typeof finalSession !== 'object') return null;
+
+    const rawEvals = Array.isArray(finalSession.finalEvaluations) ? finalSession.finalEvaluations : [];
+    const finalEvaluationGroups = rawEvals
+      .filter(Boolean)
+      .map((grp) => {
+        const areas = (Array.isArray(grp.commentAreas) ? grp.commentAreas : [])
+          .filter(a => a && a.isActive !== false)
+          .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0))
+          .map(a => ({
+            ...a,
+            courseProcessFinalEvaluationId: grp.id || null,
+            courseProcessFinalEvaluationTitle: grp.title || ''
+          }));
+        return {
+          id: grp.id || null,
+          title: grp.title || '',
+          alwaysShow: Boolean(grp.alwaysShow),
+          areas
+        };
+      })
+      .filter(g => g.areas.length > 0);
+
+    const allFinalRateAreas = finalEvaluationGroups.flatMap(g => g.areas);
+
+    const demoScoreObj = finalSession.demoScore || null;
+    const demoAreas = Array.isArray(demoScoreObj?.commentAreas)
+      ? demoScoreObj.commentAreas.filter(a => a && a.isActive !== false)
+      : [];
+    const primaryDemoArea = demoAreas.find(a => a.type === 'DEMO') || demoAreas[0] || null;
+
+    let demoQuestions = [];
+    if (primaryDemoArea) {
+      if (Array.isArray(primaryDemoArea.demo) && primaryDemoArea.demo.length > 0) {
+        demoQuestions = primaryDemoArea.demo.map((d, idx) => ({
+          courseProcessDemoDetailId: d.id || `demo-${idx}`,
+          title: String(d.title || `Tiêu chí ${idx + 1}`),
+          maxScore: Number(d.maxScore) || 1,
+          result: false,
+          score: Number(d.maxScore) || 1
+        }));
+      } else if (primaryDemoArea.demo && Array.isArray(primaryDemoArea.demo.contents) && primaryDemoArea.demo.contents.length > 0) {
+        demoQuestions = primaryDemoArea.demo.contents.map((c, idx) => ({
+          courseProcessDemoDetailId: c.id || `demo-${idx}`,
+          title: String(c.content || c.title || `Tiêu chí ${idx + 1}`),
+          maxScore: Number(c.maxScore) || 1,
+          result: false,
+          score: Number(c.maxScore) || 1
+        }));
+      }
+    }
+
+    const demoConfig = primaryDemoArea
+      ? {
+          courseProcessDemoId: demoScoreObj?.id || null,
+          commentAreaId: primaryDemoArea.id || null,
+          areaName: primaryDemoArea.name || 'Demo',
+          maxTotalScore: round2(demoQuestions.reduce((acc, q) => acc + (Number(q.maxScore) || 0), 0)) || 5,
+          demoQuestions
+        }
+      : null;
+
+    if (!demoConfig && allFinalRateAreas.length === 0) return null;
+
+    return {
+      id: finalSession.id || null,
+      demoConfig,
+      finalEvaluationGroups,
+      allFinalRateAreas
+    };
+  }
+
+  function distributeDemoScore(targetDemoScore, demoQuestions = []) {
+    if (!Array.isArray(demoQuestions) || demoQuestions.length === 0) return [];
+    const totalMax = round2(demoQuestions.reduce((acc, q) => acc + (Number(q.maxScore) || 0), 0));
+    if (totalMax <= 0) return demoQuestions.map(q => ({ ...q, score: 0, result: false }));
+
+    const target = Math.max(0, Math.min(totalMax, round2(Number(targetDemoScore) || 0)));
+    const items = demoQuestions.map((q) => {
+      const maxS = round2(Number(q.maxScore) || 0);
+      const exact = (maxS / totalMax) * target;
+      const floored = Math.min(maxS, Math.floor(exact * 4) / 4);
+      return {
+        courseProcessDemoDetailId: q.courseProcessDemoDetailId || q.id || '',
+        title: String(q.title || ''),
+        result: false,
+        maxScore: maxS,
+        score: round2(floored),
+        _frac: exact - floored
+      };
+    });
+
+    let currentSum = round2(items.reduce((acc, it) => acc + it.score, 0));
+    let rem = round2(target - currentSum);
+
+    // Phân bổ phần dư theo bước 0.25 (ưu tiên câu có phần lẻ lớn nhất)
+    let guard = 0;
+    while (rem >= 0.25 && guard < 200) {
+      guard++;
+      const candidates = items
+        .filter(it => round2(it.maxScore - it.score) >= 0.25)
+        .sort((a, b) => (b._frac - a._frac) || (b.maxScore - a.maxScore));
+      if (candidates.length === 0) break;
+      candidates[0].score = round2(candidates[0].score + 0.25);
+      candidates[0]._frac -= 0.25;
+      rem = round2(rem - 0.25);
+    }
+
+    // Nếu còn phần lẻ nhỏ hơn 0.25 (ví dụ nhập 4.35)
+    if (rem > 0) {
+      for (const it of items) {
+        const room = round2(it.maxScore - it.score);
+        if (room > 0) {
+          const add = Math.min(room, rem);
+          it.score = round2(it.score + add);
+          rem = round2(rem - add);
+          if (rem <= 0) break;
+        }
+      }
+    }
+
+    return items.map(({ _frac, ...rest }) => rest);
+  }
+
+  function resolveFinalGradingConfig({
+    scoreConfiguration = null,
+    configEvaluationRank = null,
+    gradingStandard = [],
+    sessionNumber = 14
+  } = {}) {
+    let demoWeight = 0.6;
+    let competencyWeight = 0.4;
+
+    const cfgs = Array.isArray(scoreConfiguration?.configurations) ? scoreConfiguration.configurations : [];
+    const targetNum = Number(sessionNumber) || 14;
+    const matched = cfgs.filter(c => Number(c.sessionIndex) === targetNum || Number(c.sessionIndex) === targetNum - 1);
+    if (matched.length > 0) {
+      let dw = 0;
+      let cw = 0;
+      for (const c of matched) {
+        const t = String(c.type || c.name || '').toUpperCase();
+        const pct = Number(c.percentage);
+        if (!Number.isFinite(pct) || pct <= 0) continue;
+        const w = pct > 1 ? pct / 100 : pct;
+        if (t.includes('DEMO')) dw += w;
+        else if (t.includes('COMPETENCY') || t.includes('EVALUATION') || t.includes('RATE') || t.includes('FINAL')) cw += w;
+      }
+      if (dw > 0 && cw > 0) {
+        const sum = dw + cw;
+        demoWeight = round2(dw / sum);
+        competencyWeight = round2(cw / sum);
+      }
+    }
+
+    const evaluationRanks = (configEvaluationRank && configEvaluationRank.isCalculate !== false && Array.isArray(configEvaluationRank.evaluationRanks))
+      ? configEvaluationRank.evaluationRanks
+      : [];
+
+    return {
+      demoWeight,
+      competencyWeight,
+      evaluationRanks,
+      gradingStandard: Array.isArray(gradingStandard) ? gradingStandard : []
+    };
+  }
+
+  function computeFinalScores(finalData = {}, finalBundle = null, finalGradingConfig = null) {
+    const templateQuestions = finalBundle?.demoConfig?.demoQuestions || [];
+    let demoQuestions = [];
+    if (Array.isArray(finalData.demoQuestions) && finalData.demoQuestions.length > 0) {
+      demoQuestions = finalData.demoQuestions.map((q) => {
+        const maxS = round2(Number(q.maxScore) || 1);
+        const s = Math.max(0, Math.min(maxS, round2(Number(q.score) || 0)));
+        return {
+          courseProcessDemoDetailId: q.courseProcessDemoDetailId || q.id || '',
+          title: String(q.title || ''),
+          result: false,
+          maxScore: maxS,
+          score: s
+        };
+      });
+    } else if (templateQuestions.length > 0) {
+      const target = Number.isFinite(Number(finalData.demoScore)) ? Number(finalData.demoScore) : 4.5;
+      demoQuestions = distributeDemoScore(target, templateQuestions);
+    }
+
+    const demoScore = demoQuestions.length > 0
+      ? round2(demoQuestions.reduce((acc, q) => acc + (Number(q.score) || 0), 0))
+      : round2(Number(finalData.demoScore) || 0);
+
+    const rateGrades = (finalData && typeof finalData.rateGrades === 'object' && finalData.rateGrades) ? finalData.rateGrades : {};
+    const rateAreas = finalBundle?.allFinalRateAreas || [];
+    let gradeValues = [];
+    if (rateAreas.length > 0) {
+      gradeValues = rateAreas
+        .map(a => Number(rateGrades[a.id]))
+        .filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+    } else {
+      gradeValues = Object.values(rateGrades)
+        .map(v => Number(v))
+        .filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+    }
+
+    const competencyScore = gradeValues.length > 0
+      ? round2(gradeValues.reduce((a, b) => a + b, 0) / gradeValues.length)
+      : round2(Number(finalData.competencyScore) || 4);
+
+    const demoWeight = Number.isFinite(Number(finalGradingConfig?.demoWeight)) ? Number(finalGradingConfig.demoWeight) : 0.6;
+    const competencyWeight = Number.isFinite(Number(finalGradingConfig?.competencyWeight)) ? Number(finalGradingConfig.competencyWeight) : 0.4;
+    const totalScore = round2(demoScore * demoWeight + competencyScore * competencyWeight);
+    const rank = computeCheckpointRank(totalScore, finalGradingConfig);
+
+    return {
+      demoQuestions,
+      demoScore,
+      competencyScore,
+      totalScore,
+      rank
+    };
+  }
+
+  function buildDemoAreaHtml(demoAreaName = 'Demo', demoScore = 0, demoQuestions = []) {
+    const liHtml = (Array.isArray(demoQuestions) ? demoQuestions : [])
+      .map(q => `<li>${escapeHtmlText(q.title)}: ${Number(q.score) || 0} điểm</li>`)
+      .join('');
+    return `<div>\n                <p>\n                  <strong>${escapeHtmlText(demoAreaName)}:</strong>\n                  <strong style='color: rgb(226, 80, 65)'> ${demoScore} điểm</strong>\n                </p>\n                <ul>\n                  ${liHtml}\n                </ul>\n            </div>`;
+  }
+
+  function buildFinalSummaryHtml({
+    demoAreaName = 'Demo',
+    demoScore = 0,
+    demoQuestions = [],
+    competencyScore = 0,
+    finalEvaluationGroups = [],
+    rateGrades = {}
+  }) {
+    const demoInnerHtml = buildDemoAreaHtml(demoAreaName, demoScore, demoQuestions);
+    const groupsHtml = (Array.isArray(finalEvaluationGroups) ? finalEvaluationGroups : []).map((grp) => {
+      const areaListsHtml = (Array.isArray(grp.areas) ? grp.areas : []).map((area) => {
+        const grade = Number(rateGrades[area.id]) || 4;
+        const sampleText = extractRateSampleContent(area, grade);
+        const lines = String(sampleText || '')
+          .split(/\r?\n/)
+          .map(l => l.replace(/^\s*[-•*]\s*/, '').trim())
+          .filter(Boolean);
+        if (lines.length === 0) return '';
+        const itemsHtml = lines
+          .map(line => `<li data-list='bullet' class='ql-indent-2'>\n                        <span class='ql-ui'></span>${escapeHtmlText(line)}</li>`)
+          .join('');
+        return `<ul><span style="color:rgb(0, 0, 0)">${itemsHtml}</span></ul>`;
+      }).filter(Boolean).join('');
+
+      return `<li data-list="bullet" style="list-style-type:circle"><span class="ql-ui"></span><strong style="color:rgb(226, 80, 65)"></strong><strong style="color:rgb(0, 0, 0)">${escapeHtmlText(grp.title)}: </strong>${areaListsHtml}</li>`;
+    }).join('');
+
+    return `<div style="list-style-type:circle"><p><strong style="color:rgb(0, 0, 0)">Điểm Demo</strong><span style="color:rgb(0, 0, 0)">: </span><strong style="color:rgb(226, 80, 65)">${demoScore} điểm</strong></p><ul><li data-list="bullet"><span class="ql-ui"></span><span style="color:rgb(0, 0, 0)">${demoInnerHtml}</span></li></ul><p><strong style="color:rgb(0, 0, 0)">Điểm năng lực: </strong><strong style="color:rgb(226, 80, 65)">${competencyScore} điểm</strong></p><ul>${groupsHtml}</ul></div>`;
+  }
+
+  function renderStudentLetterHtml(sourceContent = '', macros = []) {
+    let html = String(sourceContent || '');
+    for (const m of (Array.isArray(macros) ? macros : [])) {
+      if (!m || !m.key) continue;
+      html = html.split(String(m.key)).join(String(m.value ?? ''));
+    }
+    return html;
+  }
+
+  function extractLetterFieldsFromMacros(macros = []) {
+    const map = {};
+    for (const m of (Array.isArray(macros) ? macros : [])) {
+      if (m && m.key) map[m.key] = String(m.value || '');
+    }
+    return {
+      learnedFromMindx: stripHtmlToText(map['@learnedFromMindx'] || ''),
+      suggestionsFromMindx: stripHtmlToText(map['@suggestionsFromMindx'] || ''),
+      futureDirection: stripHtmlToText(map['@futureDirection'] || '')
+    };
+  }
+
   function isCheckpointSession(classCode = '', sessionNumber = null) {
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
@@ -1079,7 +1371,33 @@
     ].filter(Boolean).join('');
   }
 
-  async function scanClasses({ status = 'running', search = '' } = {}) {
+  const FINISHED_CLASS_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+  function resolveClassFinishTimeMs(cls = {}) {
+    if (cls && cls.endDate) {
+      const parsed = Date.parse(cls.endDate);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    const slots = Array.isArray(cls?.slots) ? cls.slots : [];
+    let maxTime = NaN;
+    for (const sl of slots) {
+      const raw = sl?.endTime || sl?.date || sl?.startTime;
+      if (!raw) continue;
+      const t = Date.parse(raw);
+      if (!Number.isNaN(t) && (Number.isNaN(maxTime) || t > maxTime)) {
+        maxTime = t;
+      }
+    }
+    return maxTime;
+  }
+
+  function isFinishedWithinGrace(cls = {}, nowMs = Date.now()) {
+    const finishMs = resolveClassFinishTimeMs(cls);
+    if (Number.isNaN(finishMs)) return false;
+    return (nowMs - finishMs) <= FINISHED_CLASS_GRACE_MS;
+  }
+
+  async function scanClasses({ status = 'running', search = '', now = Date.now() } = {}) {
     const auth = await getValidAuth();
     const queries = getQueries();
     const teacherId = await resolveTeacherId(auth);
@@ -1106,6 +1424,7 @@
       const courseName = cls.course?.name || '';
       const teacherName = cls.teachers?.[0]?.teacher?.fullName || cls.teachers?.[0]?.teacher?.username || '';
       const statusText = String(cls.status || '').trim();
+      const finishTimeMs = resolveClassFinishTimeMs(cls);
 
       return {
         id: cls.id,
@@ -1118,18 +1437,26 @@
         className: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
         scheduleText: `Mã: ${cleanCode}`,
         statusText,
+        endDate: cls.endDate || (Number.isNaN(finishTimeMs) ? null : new Date(finishTimeMs).toISOString()),
+        _rawFinishTimeMs: finishTimeMs,
+        _rawCls: cls,
         numberOfSessions: cls.numberOfSessions || (Array.isArray(cls.slots) ? cls.slots.length : 14)
       };
     });
 
+    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
     const filtered = mapped.filter((c) => {
       if (!status || status === 'all') return true;
       const s = (c.statusText || '').toLowerCase();
       if (status === 'running') {
-        return s === 'running' || s === 'đang diễn ra';
+        const isRunning = s === 'running' || s === 'đang diễn ra';
+        if (isRunning) return true;
+        const isFinished = s === 'finished' || s === 'đã kết thúc' || s === 'completed' || s === 'hoàn thành';
+        if (isFinished) return isFinishedWithinGrace(c._rawCls, nowMs);
+        return false;
       }
       return true;
-    });
+    }).map(({ _rawCls, _rawFinishTimeMs, ...rest }) => rest);
 
     return { success: true, classes: filtered };
   }
@@ -1219,6 +1546,8 @@
         ? primaryProcess.checkpointGradeTrees
         : (Array.isArray(fallbackProcess.checkpointGradeTrees) ? fallbackProcess.checkpointGradeTrees : []);
     const scoreConfiguration = cls.scoreConfiguration || null;
+    const finalSession = primaryProcess.finalSession || fallbackProcess.finalSession || null;
+    const courseName = cls.course?.name || '';
 
     const normalizedSlots = sortAndNormalizeSlots(Array.isArray(cls.slots) ? cls.slots : []);
 
@@ -1226,15 +1555,18 @@
       classId: cls.id,
       classCode: cls.name || classId,
       className: cls.name || classId,
+      courseName,
       classSiteId,
       courseProcessId,
       defaultCommentAreas,
       checkpointSessions,
+      finalSession,
       configEvaluationRank,
       gradingStandard,
       checkpointGradeTrees,
       scoreConfiguration,
       checkpointSchemaLoaded: true,
+      finalSchemaLoaded: true,
       slots: normalizedSlots.map(item => item.slot),
       normalizedSlots,
       students: Array.isArray(cls.students) ? cls.students : []
@@ -1310,18 +1642,92 @@
     }
 
     const slot = matched.slot;
-    const makeupComments = await graphqlRequest(
-      LMS_GRAPHQL_URL,
-      'FindAllWithClass',
-      { payload: { sessionId: slot._id, classId: clsCtx.classId } },
-      queries.FIND_ALL_WITH_CLASS_QUERY,
-      { token: auth.token }
-    ).catch(() => ({ findAllWithClass: [] }));
+    const isStudentWork = isStudentWorkSession(clsCtx.classCode, targetNum);
+    const isFinal = isFinalSession(clsCtx.classCode, targetNum);
+
+    // Hydrate finalSession nếu clsCtx lấy từ cache cũ trước khi nâng cấp schema Final
+    if (isFinal && !clsCtx.finalSession && !clsCtx.finalSchemaLoaded && clsCtx.classId && queries.GET_CLASS_BY_ID_QUERY) {
+      clsCtx.finalSchemaLoaded = true;
+      try {
+        const freshData = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClassById',
+          { id: clsCtx.classId },
+          queries.GET_CLASS_BY_ID_QUERY,
+          { token: auth.token }
+        );
+        const freshCls = freshData?.classesById;
+        if (freshCls) {
+          const pProc = freshCls.courseProcess || freshCls.course?.courseProcess || {};
+          const fProc = freshCls.course?.courseProcess || {};
+          clsCtx.finalSession = pProc.finalSession || fProc.finalSession || null;
+          clsCtx.courseName = freshCls.course?.name || clsCtx.courseName || '';
+          clsCtx.configEvaluationRank = pProc.configEvaluationRank || fProc.configEvaluationRank || clsCtx.configEvaluationRank || null;
+          clsCtx.gradingStandard = (Array.isArray(pProc.gradingStandard) && pProc.gradingStandard.length > 0)
+            ? pProc.gradingStandard
+            : (Array.isArray(fProc.gradingStandard) ? fProc.gradingStandard : (clsCtx.gradingStandard || []));
+          clsCtx.scoreConfiguration = freshCls.scoreConfiguration || clsCtx.scoreConfiguration || null;
+          await persistContext(CLASS_CTX_KEY, clsCtx);
+        }
+      } catch (_) {}
+    }
+
+    const [makeupComments, studentWorksRes, emailTemplatesRes] = await Promise.all([
+      graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'FindAllWithClass',
+        { payload: { sessionId: slot._id, classId: clsCtx.classId } },
+        queries.FIND_ALL_WITH_CLASS_QUERY,
+        { token: auth.token }
+      ).catch(() => ({ findAllWithClass: [] })),
+      isStudentWork && queries.FIND_ALL_STUDENT_WORKS_QUERY
+        ? graphqlRequest(
+            LMS_GRAPHQL_URL,
+            'findAllStudentWorks',
+            { classSessionId: slot._id, classId: clsCtx.classId },
+            queries.FIND_ALL_STUDENT_WORKS_QUERY,
+            { token: auth.token }
+          ).catch(() => ({ findAllStudentWorks: { data: [] } }))
+        : Promise.resolve({ findAllStudentWorks: { data: [] } }),
+      isFinal && queries.GET_EMAIL_TEMPLATES_QUERY
+        ? graphqlRequest(
+            LMS_GRAPHQL_URL,
+            'GetEmailTemplates',
+            {
+              payload: {
+                filter_textSearch: '',
+                itemsPerPage: 50,
+                pageIndex: 0,
+                paginationType: 'OFFSET',
+                isActive_eq: true,
+                systemCode_eq: 'StudentLetter'
+              }
+            },
+            queries.GET_EMAIL_TEMPLATES_QUERY,
+            { token: auth.token }
+          ).catch(() => ({ emailTemplates: { data: [] } }))
+        : Promise.resolve({ emailTemplates: { data: [] } })
+    ]);
 
     const makeupByStudentId = new Map();
     if (Array.isArray(makeupComments?.findAllWithClass)) {
       for (const mk of makeupComments.findAllWithClass) {
         if (mk.studentId) makeupByStudentId.set(mk.studentId, mk);
+      }
+    }
+
+    const studentWorksByStudentId = new Map();
+    const rawStudentWorks = studentWorksRes?.findAllStudentWorks?.data;
+    if (Array.isArray(rawStudentWorks)) {
+      for (const sw of rawStudentWorks) {
+        if (!sw || !sw.studentId) continue;
+        if (!studentWorksByStudentId.has(sw.studentId)) {
+          studentWorksByStudentId.set(sw.studentId, []);
+        }
+        studentWorksByStudentId.get(sw.studentId).push(sw);
+      }
+      for (const list of studentWorksByStudentId.values()) {
+        list.sort((a, b) => (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0));
       }
     }
 
@@ -1352,6 +1758,40 @@
       : null;
 
     const rawAttendances = Array.isArray(slot.studentAttendance) ? slot.studentAttendance : [];
+
+    const finalBundle = isFinal ? extractFinalSessionBundle(clsCtx.finalSession) : null;
+    const finalGradingConfig = isFinal
+      ? resolveFinalGradingConfig({
+          scoreConfiguration: clsCtx.scoreConfiguration || null,
+          configEvaluationRank: clsCtx.configEvaluationRank || null,
+          gradingStandard: clsCtx.gradingStandard || [],
+          sessionNumber: targetNum
+        })
+      : null;
+    const studentLetterTemplate = isFinal
+      ? ((Array.isArray(emailTemplatesRes?.emailTemplates?.data) && emailTemplatesRes.emailTemplates.data[0]) || null)
+      : null;
+
+    const studentLettersByStudentId = new Map();
+    if (isFinal && queries.FIND_ONE_STUDENT_LETTER_QUERY && rawAttendances.length > 0) {
+      await Promise.all(
+        rawAttendances.map(async (att) => {
+          const sid = att?.student?.id;
+          if (!sid) return;
+          const letterRes = await graphqlRequest(
+            LMS_GRAPHQL_URL,
+            'FindOneByCriteria',
+            { payload: { classId_equals: clsCtx.classId, studentId_equals: sid } },
+            queries.FIND_ONE_STUDENT_LETTER_QUERY,
+            { token: auth.token }
+          ).catch(() => ({ findOneByCriteria: null }));
+          const letter = letterRes?.findOneByCriteria || null;
+          if (letter) {
+            studentLettersByStudentId.set(sid, letter);
+          }
+        })
+      );
+    }
 
     // Thu thập sẵn nội dung Khảo sát phụ huynh đã có từ bất kỳ học viên nào trong slot (nếu có)
     const slotSurveyContentMap = {};
@@ -1438,6 +1878,82 @@
         }
       }
 
+      const stWorks = studentWorksByStudentId.get(stId) || [];
+      const primaryWork = stWorks[0] || null;
+
+      let finalData = null;
+      let studentLetter = null;
+      if (isFinal) {
+        const savedByAreas = Array.isArray(att.commentByAreas) && att.commentByAreas.length > 0
+          ? att.commentByAreas
+          : (Array.isArray(mk?.commentByAreas) ? mk.commentByAreas : []);
+        const rateGrades = {};
+        savedByAreas
+          .filter(a => a && a.type === 'RATE' && a.commentAreaId)
+          .forEach((a) => {
+            if (Number(a.grade) > 0) rateGrades[a.commentAreaId] = Number(a.grade);
+          });
+        const demoAreaSaved = savedByAreas.find(a => a && a.type === 'DEMO');
+        const savedDemoQs = Array.isArray(demoAreaSaved?.demoQuestions) && demoAreaSaved.demoQuestions.length > 0
+          ? demoAreaSaved.demoQuestions.map(q => ({
+              courseProcessDemoDetailId: q.courseProcessDemoDetailId || q.id || '',
+              title: String(q.title || ''),
+              result: Boolean(q.result),
+              maxScore: Number(q.maxScore) || 1,
+              score: Number(q.score) || 0
+            }))
+          : null;
+
+        if (savedDemoQs || Object.keys(rateGrades).length > 0) {
+          const scores = computeFinalScores(
+            {
+              demoQuestions: savedDemoQs || undefined,
+              rateGrades
+            },
+            finalBundle,
+            finalGradingConfig
+          );
+          finalData = {
+            rateGrades,
+            demoQuestions: scores.demoQuestions,
+            demoScore: scores.demoScore,
+            competencyScore: scores.competencyScore,
+            totalScore: scores.totalScore,
+            rank: scores.rank
+          };
+        }
+
+        const rawLetter = studentLettersByStudentId.get(stId) || null;
+        if (rawLetter) {
+          const fields = extractLetterFieldsFromMacros(rawLetter.macros || []);
+          studentLetter = {
+            id: rawLetter.id,
+            emailTemplateId: rawLetter.emailTemplateId || studentLetterTemplate?.id || '',
+            sourceContent: rawLetter.sourceContent || studentLetterTemplate?.content || '',
+            status: rawLetter.status || '',
+            learnedFromMindx: fields.learnedFromMindx,
+            suggestionsFromMindx: fields.suggestionsFromMindx,
+            futureDirection: fields.futureDirection
+          };
+        } else if (studentLetterTemplate) {
+          studentLetter = {
+            id: null,
+            emailTemplateId: studentLetterTemplate.id || '',
+            sourceContent: studentLetterTemplate.content || '',
+            status: '',
+            learnedFromMindx: '',
+            suggestionsFromMindx: '',
+            futureDirection: ''
+          };
+        }
+
+        if (primaryWork && primaryWork.latestData && typeof primaryWork.latestData.comment === 'string' && primaryWork.latestData.comment.trim() && primaryWork.latestData.comment.trim() !== ',' && primaryWork.latestData.comment.trim() !== '.') {
+          studentCommentText = primaryWork.latestData.comment.trim();
+        } else if (/Điểm Demo\s*:/i.test(studentCommentText)) {
+          studentCommentText = '';
+        }
+      }
+
       const baseStudent = {
         id: stId,
         studentId: stId,
@@ -1451,7 +1967,10 @@
         commentStatus: att.commentStatus?.status || (rawComment ? 'COMMENTED' : 'PENDING'),
         sendCommentStatus: att.sendCommentStatus || 'PENDING',
         canComment: attStatus !== 'ABSENT',
-        rawCommentByAreas
+        rawCommentByAreas,
+        ...(isStudentWork ? { studentWorks: stWorks, studentWork: primaryWork } : {}),
+        ...(isFinal && finalData ? { finalData } : {}),
+        ...(isFinal && studentLetter ? { studentLetter } : {})
       };
 
       if (isCheckpoint && checkpointData) {
@@ -1466,6 +1985,7 @@
     activeSessionContext = {
       classId: clsCtx.classId,
       classCode: clsCtx.classCode,
+      courseName: clsCtx.courseName || '',
       classSiteId: clsCtx.classSiteId,
       courseProcessId: clsCtx.courseProcessId,
       defaultCommentAreas: clsCtx.defaultCommentAreas || [],
@@ -1473,12 +1993,18 @@
       checkpointSession: matchedCpSession,
       checkpointGradingConfig,
       checkpointSchemaLoaded: Boolean(clsCtx.checkpointSchemaLoaded),
+      finalSchemaLoaded: Boolean(clsCtx.finalSchemaLoaded),
       slotSurveyContentMap,
       isCheckpoint,
+      isStudentWorkSession: isStudentWork,
+      isFinalSession: isFinal,
+      finalBundle,
+      finalGradingConfig,
+      studentLetterTemplate,
       activeCheckpointAreas,
       slotId: slot._id,
       slotIndex,
-      slotType: 'Default',
+      slotType: isFinal ? 'Final' : 'Default',
       sessionNumber: targetNum,
       summary,
       students
@@ -1490,6 +2016,16 @@
       sessionNumber: targetNum,
       summary,
       students,
+      ...(isStudentWork ? { isStudentWorkSession: true } : {}),
+      ...(isFinal
+        ? {
+            isFinalSession: true,
+            courseName: clsCtx.courseName || '',
+            finalBundle,
+            finalGradingConfig,
+            studentLetterTemplate
+          }
+        : {}),
       ...(isCheckpoint
         ? {
             isCheckpoint: true,
@@ -1520,6 +2056,16 @@
     return {
       success: true,
       students: sessCtx.students || [],
+      ...(sessCtx.isStudentWorkSession ? { isStudentWorkSession: true } : {}),
+      ...(sessCtx.isFinalSession
+        ? {
+            isFinalSession: true,
+            courseName: sessCtx.courseName || '',
+            finalBundle: sessCtx.finalBundle || null,
+            finalGradingConfig: sessCtx.finalGradingConfig || null,
+            studentLetterTemplate: sessCtx.studentLetterTemplate || null
+          }
+        : {}),
       ...(sessCtx.isCheckpoint
         ? {
             isCheckpoint: true,
@@ -1950,7 +2496,241 @@
     };
   }
 
-  async function saveSingleComment({ studentName, studentId, commentText, rating = 'Khá', checkpointData = null }) {
+  async function hydrateFinalSchemaOnceIfMissing(sessCtx, auth) {
+    if (!sessCtx || sessCtx.finalBundle || sessCtx._hydratedFinalSchema || !sessCtx.classId) {
+      return;
+    }
+    sessCtx._hydratedFinalSchema = true;
+    sessCtx.finalSchemaLoaded = true;
+    const queries = getQueries();
+    if (!queries.GET_CLASS_BY_ID_QUERY) return;
+
+    try {
+      const data = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'GetClassById',
+        { id: sessCtx.classId },
+        queries.GET_CLASS_BY_ID_QUERY,
+        { token: auth.token }
+      );
+      const cls = data?.classesById;
+      if (!cls) return;
+
+      const primaryProcess = cls.courseProcess || cls.course?.courseProcess || {};
+      const fallbackProcess = cls.course?.courseProcess || {};
+      const finalSession = primaryProcess.finalSession || fallbackProcess.finalSession || null;
+      const configEvaluationRank = primaryProcess.configEvaluationRank || fallbackProcess.configEvaluationRank || null;
+      const gradingStandard = (Array.isArray(primaryProcess.gradingStandard) && primaryProcess.gradingStandard.length > 0)
+        ? primaryProcess.gradingStandard
+        : (Array.isArray(fallbackProcess.gradingStandard) ? fallbackProcess.gradingStandard : []);
+      const scoreConfiguration = cls.scoreConfiguration || null;
+
+      sessCtx.courseName = cls.course?.name || sessCtx.courseName || '';
+      sessCtx.courseProcessId = cls.courseProcessId || primaryProcess.id || fallbackProcess.id || sessCtx.courseProcessId;
+      sessCtx.finalBundle = extractFinalSessionBundle(finalSession);
+      sessCtx.finalGradingConfig = resolveFinalGradingConfig({
+        scoreConfiguration,
+        configEvaluationRank,
+        gradingStandard,
+        sessionNumber: sessCtx.sessionNumber
+      });
+      await persistContext(SESSION_CTX_KEY, sessCtx);
+    } catch (_) {}
+  }
+
+  async function saveFinalCommentGraphql(sessCtx, st, { finalData = null, studentLetter = null, rating = 'Khá' } = {}, auth) {
+    const queries = getQueries();
+    await hydrateFinalSchemaOnceIfMissing(sessCtx, auth);
+    const finalBundle = sessCtx.finalBundle || null;
+    const finalGradingConfig = sessCtx.finalGradingConfig || resolveFinalGradingConfig({ sessionNumber: sessCtx.sessionNumber });
+
+    const effectiveFinal = finalData || st.finalData || {};
+    const defaultGradeByRating = {
+      'Giỏi': 5,
+      'Khá': 4,
+      'Trung bình khá': 4,
+      'Trung bình': 3,
+      'Yếu': 2
+    };
+    const fallbackGrade = defaultGradeByRating[rating] || 4;
+    const rateGrades = { ...(effectiveFinal.rateGrades || {}) };
+    const groups = finalBundle?.finalEvaluationGroups || [];
+    for (const grp of groups) {
+      for (const area of grp.areas) {
+        if (!Number.isFinite(Number(rateGrades[area.id])) || Number(rateGrades[area.id]) < 1) {
+          rateGrades[area.id] = fallbackGrade;
+        }
+      }
+    }
+
+    const scores = computeFinalScores(
+      {
+        ...effectiveFinal,
+        rateGrades
+      },
+      finalBundle,
+      finalGradingConfig
+    );
+
+    const byAreas = [];
+    const demoConfig = finalBundle?.demoConfig || null;
+    if (demoConfig && demoConfig.commentAreaId) {
+      const demoHtml = buildDemoAreaHtml(demoConfig.areaName, scores.demoScore, scores.demoQuestions);
+      byAreas.push({
+        grade: 0,
+        demoQuestions: scores.demoQuestions.map(q => ({
+          courseProcessDemoDetailId: q.courseProcessDemoDetailId,
+          title: q.title,
+          result: false,
+          maxScore: Number(q.maxScore) || 0,
+          score: Number(q.score) || 0
+        })),
+        content: demoHtml,
+        commentAreaId: demoConfig.commentAreaId,
+        type: 'DEMO',
+        courseProcessDemoId: demoConfig.courseProcessDemoId
+      });
+    }
+
+    for (const grp of groups) {
+      for (const area of grp.areas) {
+        const g = Math.max(1, Math.min(5, Math.round(Number(rateGrades[area.id]) || fallbackGrade)));
+        const sampleText = extractRateSampleContent(area, g);
+        byAreas.push({
+          grade: g,
+          content: sampleText,
+          commentAreaId: area.id,
+          type: 'RATE',
+          courseProcessFinalEvaluationId: grp.id,
+          courseProcessFinalEvaluationTitle: grp.title,
+          demoQuestions: []
+        });
+      }
+    }
+
+    const summaryHtml = buildFinalSummaryHtml({
+      demoAreaName: demoConfig?.areaName || 'Demo',
+      demoScore: scores.demoScore,
+      demoQuestions: scores.demoQuestions,
+      competencyScore: scores.competencyScore,
+      finalEvaluationGroups: groups,
+      rateGrades
+    });
+
+    const slotPayload = {
+      slotId: sessCtx.slotId,
+      sessionNumber: sessCtx.sessionNumber,
+      classSiteId: sessCtx.classSiteId,
+      studentComment: {
+        studentAttendanceId: st.studentAttendanceId,
+        studentId: st.studentId,
+        content: summaryHtml,
+        byAreas
+      },
+      classId: sessCtx.classId,
+      slotType: 'Final',
+      totalScore: scores.totalScore,
+      rank: scores.rank,
+      courseProcessId: sessCtx.courseProcessId
+    };
+
+    await graphqlRequest(
+      LMS_GRAPHQL_URL,
+      'UpdateSlotComment',
+      { payload: slotPayload },
+      queries.UPDATE_SLOT_COMMENT_MUTATION,
+      { token: auth.token }
+    );
+
+    // Cập nhật Thư từ MindX (StudentLetters update) — tự fetch FindOneByCriteria nếu thiếu letterId
+    let letterSaved = false;
+    const incomingLetter = studentLetter || st.studentLetter || null;
+    let letterId = incomingLetter?.id || st.studentLetter?.id || null;
+    let sourceContent = incomingLetter?.sourceContent || st.studentLetter?.sourceContent || sessCtx.studentLetterTemplate?.content || '';
+    let emailTemplateId = incomingLetter?.emailTemplateId || st.studentLetter?.emailTemplateId || sessCtx.studentLetterTemplate?.id || '';
+
+    if (incomingLetter && (!letterId || !sourceContent) && queries.FIND_ONE_STUDENT_LETTER_QUERY) {
+      const freshLetterRes = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'FindOneByCriteria',
+        { payload: { classId_equals: sessCtx.classId, studentId_equals: st.studentId } },
+        queries.FIND_ONE_STUDENT_LETTER_QUERY,
+        { token: auth.token }
+      ).catch(() => ({ findOneByCriteria: null }));
+      const fl = freshLetterRes?.findOneByCriteria || null;
+      if (fl) {
+        letterId = letterId || fl.id || null;
+        sourceContent = sourceContent || fl.sourceContent || '';
+        emailTemplateId = emailTemplateId || fl.emailTemplateId || '';
+      }
+    }
+
+    if (letterId && incomingLetter && queries.UPDATE_STUDENT_LETTERS_MUTATION) {
+      const fullName = String(st.studentName || '').trim();
+      const shortName = fullName.split(/\s+/).filter(Boolean).slice(-1)[0] || fullName;
+      const courseName = String(sessCtx.courseName || sessCtx.classCode || '').trim();
+
+      const macros = [
+        { key: '@studentFullName', value: fullName },
+        { key: '@studentName', value: shortName },
+        { key: '@courseName', value: courseName },
+        { key: '@learnedFromMindx', value: toHtmlParagraphs(incomingLetter.learnedFromMindx || '') },
+        { key: '@suggestionsFromMindx', value: toHtmlParagraphs(incomingLetter.suggestionsFromMindx || '') },
+        { key: '@futureDirection', value: toHtmlParagraphs(incomingLetter.futureDirection || '') }
+      ];
+      const renderedContent = renderStudentLetterHtml(sourceContent, macros);
+
+      await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'StudentLetters',
+        {
+          payload: {
+            id: letterId,
+            content: renderedContent,
+            emailTemplateId,
+            macros,
+            sourceContent
+          }
+        },
+        queries.UPDATE_STUDENT_LETTERS_MUTATION,
+        { token: auth.token }
+      );
+      letterSaved = true;
+      st.studentLetter = {
+        ...st.studentLetter,
+        ...incomingLetter,
+        id: letterId,
+        emailTemplateId,
+        sourceContent
+      };
+    }
+
+    st.finalData = {
+      rateGrades,
+      demoQuestions: scores.demoQuestions,
+      demoScore: scores.demoScore,
+      competencyScore: scores.competencyScore,
+      totalScore: scores.totalScore,
+      rank: scores.rank
+    };
+    await persistContext(SESSION_CTX_KEY, sessCtx);
+
+    return {
+      success: true,
+      status: 'VERIFIED',
+      studentName: st.studentName,
+      letterSaved,
+      finalSummary: {
+        demoScore: scores.demoScore,
+        competencyScore: scores.competencyScore,
+        totalScore: scores.totalScore,
+        rank: scores.rank
+      },
+      message: `Đã lưu điểm Final cho ${st.studentName} (${scores.totalScore}/5 • Rank ${scores.rank})${letterSaved ? ' + Thư từ MindX' : ''}.`
+    };
+  }
+
+  async function saveSingleComment({ studentName, studentId, commentText, rating = 'Khá', checkpointData = null, finalData = null, studentLetter = null }) {
     const sessCtx = await ensureSessionContext();
     if (!sessCtx) {
       const err = new Error('Chưa có ngữ cảnh buổi học để lưu nhận xét.');
@@ -1980,6 +2760,11 @@
         studentName: st.studentName,
         message: 'Bỏ qua do học viên vắng mặt.'
       };
+    }
+
+    // Luồng buổi Final (Buổi 14): UpdateSlotComment (slotType: "Final") + StudentLetters (update)
+    if (isFinalSession(sessCtx.classCode, sessCtx.sessionNumber)) {
+      return await saveFinalCommentGraphql(sessCtx, st, { finalData, studentLetter, rating }, auth);
     }
 
     // Luồng buổi Checkpoint (ROB 4, 8 và C4K 5, 9): 100% GraphQL API (FindOneStudentCheckpoint -> UpdateSlotComment)
@@ -2038,6 +2823,179 @@
     };
   }
 
+  function sanitizeRelatedUrls(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(u => u && (u.name || u.url))
+      .map(u => ({ name: String(u.name || ''), url: String(u.url || '') }));
+  }
+
+  async function saveStudentWork({ studentName, studentId, studentWorkData = null, commentText = '' }) {
+    const sessCtx = await ensureSessionContext();
+    if (!sessCtx) {
+      const err = new Error('Chưa có ngữ cảnh buổi học để lưu sản phẩm học viên.');
+      err.errorCode = 'GRAPHQL_ERROR';
+      throw err;
+    }
+
+    const auth = await getValidAuth();
+    const queries = getQueries();
+
+    const targetNorm = normalizeName(studentName);
+    const st = sessCtx.students.find(s =>
+      (studentId && s.studentId === studentId) ||
+      (targetNorm && normalizeName(s.studentName) === targetNorm)
+    );
+
+    if (!st || !st.studentId) {
+      const err = new Error(`Không tìm thấy thông tin học viên "${studentName}" trong buổi ${sessCtx.sessionNumber}.`);
+      err.errorCode = 'GRAPHQL_ERROR';
+      throw err;
+    }
+
+    if ((st.attendanceStatus || st.attendance || '').toUpperCase() === 'ABSENT') {
+      return {
+        success: true,
+        status: 'SKIPPED_ABSENT',
+        studentName: st.studentName,
+        message: 'Bỏ qua sản phẩm học viên do học viên vắng mặt.'
+      };
+    }
+
+    let existingList = Array.isArray(st.studentWorks) ? st.studentWorks : [];
+    let existingWork = (studentWorkData && studentWorkData.id
+      ? existingList.find(w => w.id === studentWorkData.id)
+      : null) || existingList.find(w => Number(w.displayOrder) === 0) || existingList[0] || st.studentWork || null;
+
+    // Nếu chưa có existingWork.id trong cache, gọi findAllStudentWorks trực tiếp cho học viên này để tránh tạo trùng hoặc ghi sai
+    if ((!existingWork || !existingWork.id) && queries.FIND_ALL_STUDENT_WORKS_QUERY) {
+      const swLookup = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'findAllStudentWorks',
+        { studentId: st.studentId, classSessionId: sessCtx.slotId, classId: sessCtx.classId },
+        queries.FIND_ALL_STUDENT_WORKS_QUERY,
+        { token: auth.token }
+      ).catch(() => ({ findAllStudentWorks: { data: [] } }));
+      const rawFound = Array.isArray(swLookup?.findAllStudentWorks?.data) ? swLookup.findAllStudentWorks.data : [];
+      const found = rawFound.filter(w => w && w.studentId === st.studentId);
+      if (found.length > 0) {
+        found.sort((a, b) => (Number(a.displayOrder) || 0) - (Number(b.displayOrder) || 0));
+        existingList = found;
+        existingWork = found.find(w => Number(w.displayOrder) === 0) || found[0];
+        st.studentWorks = found;
+        st.studentWork = existingWork;
+      }
+    }
+
+    const prevLatest = (existingWork && existingWork.latestData) || {};
+    const overrideLatest = (studentWorkData && studentWorkData.latestData) || studentWorkData || {};
+
+    const resolvedTitle = String(
+      (typeof overrideLatest.title === 'string' && overrideLatest.title.trim()) ||
+      (typeof prevLatest.title === 'string' && prevLatest.title.trim()) ||
+      `Sản phẩm cuối khóa của ${st.studentName}`
+    ).slice(0, 100);
+
+    const isPlaceholderComment = (txt) => {
+      const t = String(txt || '').trim();
+      return !t || t === ',' || t === '.';
+    };
+
+    // Luôn ưu tiên commentText mới từ ô nhận xét buổi thuyết trình của giáo viên
+    const resolvedComment = String(
+      (typeof commentText === 'string' && !isPlaceholderComment(commentText) ? commentText.trim() : '') ||
+      (typeof overrideLatest.comment === 'string' && !isPlaceholderComment(overrideLatest.comment) ? overrideLatest.comment.trim() : '') ||
+      (typeof prevLatest.comment === 'string' && !isPlaceholderComment(prevLatest.comment) ? prevLatest.comment.trim() : '') ||
+      '.'
+    );
+
+    const resolvedThumbnail = String(
+      (typeof overrideLatest.thumbnail === 'string' && overrideLatest.thumbnail.trim()) ||
+      (typeof prevLatest.thumbnail === 'string' && prevLatest.thumbnail.trim()) ||
+      DEFAULT_STUDENT_WORK_THUMBNAIL
+    );
+
+    const latestData = {
+      title: resolvedTitle,
+      thumbnail: resolvedThumbnail,
+      videoUrls: Array.isArray(overrideLatest.videoUrls)
+        ? [...overrideLatest.videoUrls]
+        : (Array.isArray(prevLatest.videoUrls) ? [...prevLatest.videoUrls] : []),
+      imageUrl: Array.isArray(overrideLatest.imageUrl)
+        ? [...overrideLatest.imageUrl]
+        : (Array.isArray(prevLatest.imageUrl) ? [...prevLatest.imageUrl] : []),
+      attachmentUrls: Array.isArray(overrideLatest.attachmentUrls)
+        ? [...overrideLatest.attachmentUrls]
+        : (Array.isArray(prevLatest.attachmentUrls) ? [...prevLatest.attachmentUrls] : []),
+      comment: resolvedComment,
+      rejectReason: prevLatest.rejectReason ?? (existingWork && existingWork.id ? null : ''),
+      relatedUrls: Array.isArray(overrideLatest.relatedUrls)
+        ? sanitizeRelatedUrls(overrideLatest.relatedUrls)
+        : sanitizeRelatedUrls(prevLatest.relatedUrls)
+    };
+
+    let savedWork = null;
+    let action = 'updated';
+
+    if (existingWork && existingWork.id) {
+      const updatePayload = {
+        id: existingWork.id,
+        payload: {
+          classId: sessCtx.classId,
+          classSessionId: sessCtx.slotId,
+          studentId: st.studentId,
+          displayOrder: Number.isFinite(Number(existingWork.displayOrder)) ? Number(existingWork.displayOrder) : 0,
+          latestData
+        }
+      };
+      const res = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'UpdateStudentWork',
+        { payload: updatePayload },
+        queries.UPDATE_STUDENT_WORK_MUTATION,
+        { token: auth.token }
+      );
+      savedWork = res?.studentWorks?.update || { ...existingWork, latestData };
+    } else {
+      action = 'created';
+      const createPayload = {
+        classId: sessCtx.classId,
+        classSessionId: sessCtx.slotId,
+        studentId: st.studentId,
+        displayOrder: 0,
+        latestData,
+        classSessionNumber: Number(sessCtx.sessionNumber) || 14
+      };
+      const res = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'CreateStudentWork',
+        { payload: createPayload },
+        queries.CREATE_STUDENT_WORK_MUTATION,
+        { token: auth.token }
+      );
+      savedWork = res?.studentWorks?.create || { ...createPayload, status: 'PENDING' };
+    }
+
+    if (savedWork) {
+      const nextList = Array.isArray(st.studentWorks) ? [...st.studentWorks] : [];
+      const idx = savedWork.id ? nextList.findIndex(w => w.id === savedWork.id) : -1;
+      if (idx >= 0) nextList[idx] = savedWork;
+      else nextList.unshift(savedWork);
+      st.studentWorks = nextList;
+      st.studentWork = nextList[0] || savedWork;
+      await persistContext(SESSION_CTX_KEY, sessCtx);
+    }
+
+    return {
+      success: true,
+      status: 'VERIFIED',
+      action,
+      studentName: st.studentName,
+      work: savedWork,
+      message: `Đã ${action === 'created' ? 'tạo mới' : 'cập nhật'} sản phẩm học viên cho ${st.studentName}.`
+    };
+  }
+
   function resetContexts() {
     activeClassContext = null;
     activeSessionContext = null;
@@ -2058,9 +3016,18 @@
     getCachedStudentsFromContext,
     saveSummary,
     saveSingleComment,
+    saveStudentWork,
     getActiveSessionMeta,
     resetContexts,
     isCheckpointSession,
+    isStudentWorkSession,
+    isFinalSession,
+    extractFinalSessionBundle,
+    distributeDemoScore,
+    resolveFinalGradingConfig,
+    computeFinalScores,
+    buildFinalSummaryHtml,
+    renderStudentLetterHtml,
     isCompetencyRateArea,
     isGeneralCommentRateArea,
     findOneStudentCheckpoint,

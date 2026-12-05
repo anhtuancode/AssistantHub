@@ -117,7 +117,9 @@
         "Đánh giá thuật toán bằng độ phức tạp."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "teacherFormUrl": "https://docs.google.com/forms/d/1dLpgX0VhQZWPhO_MUsWULCHjem8Ve_86gH5N5p-QNdA/edit",
+      "studentFormUrl": "https://docs.google.com/forms/d/e/1FAIpQLSd9jfS59rCGQg0qCJpQ4XYAN0XaTyH_hWl7JQEF59l9NM9a0A/viewform"
     },
     "6": {
       "sessionNumber": 6,
@@ -202,7 +204,9 @@
         "Cấu trúc xử lý luồng: Biểu thức logic và câu điều kiện; Vòng lặp for và vòng lặp while; pass, break, continue."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "teacherFormUrl": "https://docs.google.com/forms/d/1Wl4FgP7tPHjVKLRJz3Ub8qaPKylwCiacm4Gxif9he14/edit",
+      "studentFormUrl": "https://docs.google.com/forms/d/e/1FAIpQLSeBo3AN13wZXtYBhArbiJQ8p6QlA_-iJ3PVvGCKZYpOChs6xw/viewform"
     },
     "10": {
       "sessionNumber": 10,

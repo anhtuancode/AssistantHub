@@ -1,55 +1,53 @@
+# Tứng Mèo Hub — MindX Teacher Assistant (Chrome Extension MV3)
+
 Trợ lý tự động hóa miễn phí dành cho giáo viên MindX, giúp tiết kiệm thời gian sau mỗi buổi dạy:
-- **Tự động đọc lớp & học viên** trực tiếp từ MindX LMS.
-- **Viết nhận xét chuẩn sư phạm bằng Gemini AI** và tự động lưu lên LMS.
-- **Báo bài Zalo chuẩn màu** (copy 1 chạm, dán vào Zalo PC giữ nguyên màu sắc nổi bật).
-- **Teacher Point siêu tốc** dành cho khối Robotics (`ROB`) tại Buổi 4 & Buổi 8.
+- **Đồng bộ MindX LMS Zero-Tab (GraphQL + React Fiber fallback):** Quét danh sách lớp, buổi học, học viên và lưu nhận xét trực tiếp lên LMS.
+- **Nhận xét AI đa nhà cung cấp (5 Providers):** Hỗ trợ Google Gemini, OpenAI, Groq, DeepSeek, OpenRouter (streaming theo nhóm 5 học viên, tự lọc model tối ưu token).
+- **Chấm điểm Checkpoint & Đánh giá Năng lực:** Tự động ánh xạ mức xếp loại sang thang điểm 1–5 và câu hỏi trắc nghiệm theo đúng chuẩn từng khóa học trên LMS.
+- **Kho 25 Giáo trình MindX & Mã QR Offline:** Tra cứu nhanh Slide, Link lắp ráp, StudentBook, đề/bài Checkpoint (`SI`, v.v.) và tạo mã QR ngay cả khi ngoại tuyến.
+- **Báo bài Zalo chuẩn màu & BTVN:** Copy 1 chạm giữ nguyên 4 màu RGB chuẩn khi dán vào Zalo PC, tự động điền bài tập về nhà khối Coding (`PTB`, `PTA`, `PTI`, v.v.).
+- **Teacher Point siêu tốc:** Gửi nhanh phiếu khảo sát Teacher Point qua HTTP POST cho khối Robotics (`ROB`) tại Buổi 4 & Buổi 8.
 
-> **Bảo mật tuyệt đối:** Ứng dụng chạy 100% trên máy tính cá nhân của bạn. Tài khoản LMS và Gemini API Key chỉ được lưu cục bộ trên máy, không gửi lên bất kỳ máy chủ trung gian nào.
-
----
-
-## 📋 Yêu cầu trước khi dùng (Chỉ cài 1 lần duy nhất)
-
-1. Máy tính chạy **Windows 10 / 11**.
-2. Cài sẵn **Node.js** (bản LTS):
-   - Tải tại: [https://nodejs.org](https://nodejs.org) (chọn nút màu xanh **LTS**).
-   - Mở file vừa tải → bấm **Next** liên tục cho đến khi hoàn tất.
+> **Bảo mật cục bộ:** Extension chạy hoàn toàn trên trình duyệt của bạn (Zero-Backend). Mật khẩu LMS và AI API Key được mã hóa **AES-GCM 256-bit** trước khi lưu trong `chrome.storage.local`, không gửi lên bất kỳ máy chủ trung gian nào.
 
 ---
 
-## 🚀 Hướng dẫn tải và chạy (3 bước)
+## 🚀 Hướng dẫn cài đặt Chrome Extension (Chỉ làm 1 lần)
 
-### Bước 1: Tải ứng dụng về máy
-- Bấm nút màu xanh **`<> Code`** ở góc trên cùng bên phải trang GitHub này → chọn **`Download ZIP`**.
-- Giải nén file `.zip` vừa tải vào một thư mục dễ nhớ (ví dụ: `D:\TungMeoHub`).
-
-### Bước 2: Khởi động ứng dụng
-- Mở thư mục vừa giải nén, bấm đúp vào file **`Start-MindX-Assistant.bat`** (hoặc file `.bat` khởi động trong thư mục).
-- *Lưu ý:* Lần chạy đầu tiên, hệ thống sẽ tự động tải các thư viện cần thiết (mất khoảng 1–2 phút tùy tốc độ mạng). Các lần sau mở lên sẽ chạy ngay trong vài giây.
-- **Không tắt cửa sổ dòng lệnh màu đen** trong lúc đang sử dụng ứng dụng.
-
-### Bước 3: Mở giao diện làm việc
-- Sau khi khởi động xong, trình duyệt sẽ tự động mở giao diện **Tứng Mèo Hub Assistant** (hoặc bạn tự mở trình duyệt và vào địa chỉ `http://localhost:3000`).
-
-*(Nếu thư mục không có file `.bat`, bạn có thể mở Terminal/PowerShell tại thư mục đó và gõ lần lượt 2 lệnh: `npm install` rồi `npm start`.)*
+1. Tải mã nguồn về máy và giải nén (hoặc trỏ thẳng tới thư mục `AssistantHub/`).
+2. Mở trình duyệt **Google Chrome** hoặc **Microsoft Edge**, nhập vào thanh địa chỉ:
+   - Chrome: `chrome://extensions`
+   - Edge: `edge://extensions`
+3. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
+4. Bấm **Load unpacked** (Tải tiện ích đã giải nén) → chọn thư mục **`AssistantHub`** (chứa tệp `manifest.json`).
+5. Ghim biểu tượng **Tứng Mèo Hub** trên thanh công cụ trình duyệt và bấm để mở giao diện làm việc toàn màn hình.
 
 ---
 
 ## ⚙️ Thiết lập trong lần sử dụng đầu tiên
 
 Vào tab **Cấu hình** trên thanh menu bên trái:
-1. **Kết nối LMS MindX:** Nhập tài khoản LMS hoặc bấm **`Mở trình duyệt & Đăng nhập LMS`** để đăng nhập 1 lần (ứng dụng sẽ tự nhớ phiên đăng nhập cho các lần sau).
-2. **Gemini API Key (Miễn phí):**
-   - Truy cập [Google AI Studio](https://aistudio.google.com/app/apikey), đăng nhập bằng Gmail cá nhân và bấm **`Create API key`**.
-   - Copy mã Key dán vào ô **Gemini API Key** trong ứng dụng → bấm **`Kiểm tra kết nối AI`** để xác nhận.
+1. **Kết nối MindX LMS:** Nhập Email và Mật khẩu LMS → bấm **`Đăng nhập & Kiểm tra phiên LMS`** (Extension sẽ tự giữ phiên làm việc và JWT khi sử dụng).
+2. **Cấu hình AI Provider:**
+   - Chọn nhà cung cấp (**Google Gemini**, **OpenAI**, **Groq**, **DeepSeek** hoặc **OpenRouter**) hoặc dán API Key để tự động nhận diện.
+   - Hệ thống tự động tải và chọn model tối ưu tốc độ & chi phí token (có thể bấm **`Kiểm tra kết nối AI`** để xác nhận).
+
+---
+
+## 🧪 Kiểm thử dành cho lập trình viên
+
+Chạy toàn bộ bộ kiểm thử đơn vị (Node.js ESM, không cần trình duyệt):
+
+```powershell
+node AssistantHub/src/tests/run_tests.js
+```
 
 ---
 
 ## ❓ Xử lý nhanh lỗi thường gặp
 
-- **Mở file `.bat` lên rồi tự tắt ngay:** Máy bạn chưa cài Node.js (hoặc vừa cài xong chưa khởi động lại máy). Hãy cài Node.js ở bước Yêu cầu rồi thử lại.
-- **LMS báo hết phiên đăng nhập:** Vào lại tab **Cấu hình** → bấm đăng nhập lại LMS là tiếp tục dùng bình thường.
-- **Báo bài Zalo bị mất màu khi dán:** Hãy đảm bảo bạn đang dán vào **Zalo PC (ứng dụng trên Windows)**, không phải Zalo Web.
+- **LMS báo hết phiên đăng nhập (`SESSION_EXPIRED`):** Vào tab **Cấu hình** → bấm đăng nhập lại LMS để làm mới JWT.
+- **Báo bài Zalo bị mất màu khi dán:** Đảm bảo bạn đang dán vào **Zalo PC (ứng dụng trên Windows)**, không phải Zalo Web.
 
 ---
 

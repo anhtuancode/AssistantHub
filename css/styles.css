@@ -1895,21 +1895,6 @@ textarea.form-control {
   color: #0F172A;
 }
 
-.zalo-ai-class-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  color: #DC2626;
-  border-color: #FECACA;
-  background: #FEF2F2;
-}
-
-.zalo-ai-class-btn:hover:not(:disabled) {
-  background: #FEE2E2;
-  border-color: #FCA5A5;
-}
-
 .zalo-chips-row {
   display: flex;
   align-items: flex-start;
@@ -2957,7 +2942,7 @@ textarea.form-control {
   }
 }
 
-/* Modals for StudentBook, Build Link & QR */
+/* Modals for StudentBook & QR */
 .curriculum-modal-backdrop {
   position: fixed;
   inset: 0;

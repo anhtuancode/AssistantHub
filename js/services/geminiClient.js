@@ -138,7 +138,7 @@ class GeminiClient {
           const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
           if (!methods.includes('generateContent')) return false;
           if (!id.startsWith('gemini-')) return false;
-          if (/image|tts|embedding|omni|robotics|aqa|native-audio|thinking-exp/i.test(id)) return false;
+          if (/image|tts|embedding|omni|robotics|aqa|native-audio|thinking-exp|live|nano-banana|lyria|deep-research|decision|gemma|learnlm|computer-use|^gemini-2\.0|^gemini-2\.5-flash(?!-lite)/i.test(id)) return false;
           return true;
         })
         .map((m) => {
@@ -347,9 +347,18 @@ class GeminiClient {
     return text.trim();
   }
 
+  _getFallbackModelCandidates(providerId, primaryModel) {
+    const cfg = getProviderConfig(providerId);
+    const priorityList = Array.isArray(cfg.priorityModels) ? cfg.priorityModels : [];
+    const cachedModels = this._modelsCache.get(cfg.id)?.models || [];
+    const cachedIds = cachedModels.map(m => m && m.id).filter(Boolean);
+    const pool = [...priorityList, ...cachedIds];
+    const uniqueFallbacks = pool.filter((m, idx) => m && m !== primaryModel && pool.indexOf(m) === idx);
+    return [primaryModel, ...uniqueFallbacks];
+  }
+
   async _callGeminiWithRetry({ apiKey, model, payload, timeoutMs = 25000 }) {
-    const geminiFallbacks = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
-    const candidates = [model, ...geminiFallbacks.filter((m) => m !== model)];
+    const candidates = this._getFallbackModelCandidates('gemini', model);
     let lastError = null;
 
     for (let i = 0; i < candidates.length; i++) {
@@ -455,7 +464,7 @@ class GeminiClient {
             contents: [{ parts: [{ text: 'Trả lời: OK' }] }],
             generationConfig: this._buildGenerationConfig(
               targetModel,
-              isGemini3 ? 64 : 10,
+              64,
               isGemini3 ? {} : { temperature: 0 }
             )
           })
@@ -479,61 +488,6 @@ class GeminiClient {
     } catch (err) {
       this._log('ERROR', `[AIClient] Ngoại lệ kiểm tra kết nối: ${err.message}`);
       return { success: false, error: err.message, resolvedModel: targetModel, provider: cfg.id };
-    }
-  }
-
-  async generateSummary(lessonData, apiKey, model = this.defaultModel, provider = 'gemini') {
-    const { title = '', sessionNumber = 1, objectives = [], hardwareAndCommands = '', summary = '' } = lessonData || {};
-
-    if (!apiKey || !apiKey.trim()) {
-      this._log('INFO', '[AIClient] Không có API Key, sử dụng mẫu chuẩn giáo trình MindX.');
-      return this._fallbackSummary(lessonData);
-    }
-
-    const cleanKey = apiKey.trim();
-    const cfg = getProviderConfig(provider);
-    const targetModel = await this.resolveModel(cleanKey, model || this.defaultModel, cfg.id);
-
-    const prompt = this._compactText(`Bạn là Giảng viên Công nghệ tại MindX Technology School. Hãy soạn nội dung tóm tắt buổi học (Summary) gửi lên hệ thống LMS MindX theo chuẩn mực sư phạm, ngắn gọn, rõ ràng, truyền cảm hứng.
-Thông tin buổi học:
-- Buổi số: ${sessionNumber}
-- Tên bài học: ${title}
-- Tóm tắt gốc: ${summary}
-- Kiến thức & Câu lệnh / Linh kiện: ${hardwareAndCommands}
-- Mục tiêu bài học: ${Array.isArray(objectives) ? objectives.join('; ') : objectives}
-Yêu cầu output:
-- Viết bằng tiếng Việt, chia các mục rõ ràng (Nội dung trọng tâm, Kỹ năng đạt được, Hướng dẫn rèn luyện thêm).
-- Độ dài khoảng 3 - 5 câu cô đọng, không dùng ký tự Markdown lạ, văn phong sư phạm ấm áp.`);
-
-    try {
-      if (cfg.type === 'openai-compatible') {
-        return await this._callOpenAICompatible({
-          provider: cfg.id,
-          apiKey: cleanKey,
-          model: targetModel,
-          userPrompt: prompt,
-          maxTokens: 600,
-          temperature: 0.7,
-          timeoutMs: 20000
-        });
-      }
-
-      const { data } = await this._callGeminiWithRetry({
-        apiKey: cleanKey,
-        model: targetModel,
-        payload: {
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { maxOutputTokens: 600, temperature: 0.7 }
-        },
-        timeoutMs: 20000
-      });
-      if (data?.candidates?.[0]?.content?.parts?.[0]?.text) {
-        return data.candidates[0].content.parts[0].text.trim();
-      }
-      return this._fallbackSummary(lessonData);
-    } catch (err) {
-      this._log('WARN', `[AIClient] Lỗi gọi AI Summary (${err.message}), dùng fallback.`);
-      return this._fallbackSummary(lessonData);
     }
   }
 
@@ -684,98 +638,6 @@ Yêu cầu output:
     return { lessonTopic, lessonContext, contextBlock: lines.join('\n') };
   }
 
-  async generateClassSummaryComment(params, apiKey, model = this.defaultModel, provider = 'gemini') {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) {
-      throw new Error('Chưa cấu hình API Key AI. Vui lòng vào tab Cấu hình để nhập API Key.');
-    }
-
-    const {
-      courseCode = '',
-      isRobotics = false,
-      lessonTitle = '',
-      lessonSummary = '',
-      hardwareAndCommands = '',
-      praiseChips = [],
-      disciplineChips = [],
-      progressChips = [],
-      selectedChips = [],
-      customNote = '',
-      studentTendency = ''
-    } = params || {};
-
-    const cfg = getProviderConfig(provider);
-    const targetModel = await this.resolveModel(cleanKey, model || this.defaultModel, cfg.id);
-
-    const hasDiscipline = disciplineChips.length > 0;
-    const needsReview = progressChips.some(c => /ôn lại|khá khó|chậm/i.test(c));
-    const includeParentNote = hasDiscipline || needsReview;
-
-    const toneGuidance = hasDiscipline
-      ? 'Lớp hôm nay có vấn đề về nề nếp/tập trung: hãy viết thẳng thắn, lịch sự và mang tính xây dựng (không gay gắt nhưng đủ rõ ràng để phụ huynh nắm tình hình). Ghi nhận điểm tích cực nếu có, nêu rõ vấn đề nề nếp đã ảnh hưởng tới tiến độ bài học ra sao, và kết bằng dòng "- Lưu ý phụ huynh: ..." nhờ phụ huynh phối hợp nhắc nhở các con.'
-      : 'Lớp học có thái độ tích cực: viết giọng văn vui vẻ, khích lệ tinh thần cả lớp.';
-
-    const outputFormatLines = [
-      '- Thái độ & Nề nếp: [1-2 câu về tinh thần, sự tập trung, nề nếp chung của lớp]',
-      '- Tiến độ & Tiếp thu: [1-2 câu nêu rõ chủ đề/mô hình/khối lệnh buổi học và mức độ tiếp thu, thực hành chung]'
-    ];
-    if (includeParentNote) {
-      outputFormatLines.push('- Lưu ý phụ huynh: [1 câu lịch sự nhờ quý phụ huynh phối hợp nhắc nhở các con giữ trật tự/tập trung hoặc ôn lại bài cũ]');
-    }
-
-    const systemInstructionText = this._compactText(`Bạn là Giảng viên tại MindX Technology School. Viết nhận xét chung về tình hình lớp học hôm nay để gửi vào nhóm Zalo phụ huynh.
-${toneGuidance}
-Quy tắc bắt buộc:
-- Văn phong tự nhiên, đa dạng cách diễn đạt giữa các lần tạo, không dùng văn mẫu cứng nhắc.
-- TUYỆT ĐỐI KHÔNG nêu đích danh tên bất kỳ học sinh nào.
-- TUYỆT ĐỐI KHÔNG tự bịa hoặc nhắc đến ý "bảo quản thiết bị" / "giữ gìn thiết bị".
-- KHÔNG dùng ký tự Markdown (không **, ##, *).
-- BẮT BUỘC trả về đúng ${outputFormatLines.length} dòng gạch đầu dòng theo mẫu:
-${outputFormatLines.join('\n')}`);
-
-    const allChips = [...praiseChips, ...disciplineChips, ...progressChips, ...selectedChips];
-    const userPrompt = this._compactText(`Khóa học: ${courseCode || 'MindX'} (${isRobotics ? 'Robotics' : 'Coding - C4K'})
-Chủ đề buổi học: ${lessonTitle || 'Bài học hôm nay'}
-Nội dung trọng tâm: ${lessonSummary || 'Thực hành kiến thức theo lộ trình'}
-Linh kiện / Khối lệnh: ${hardwareAndCommands || 'Theo nội dung buổi học'}
-Thẻ Khen ngợi: ${praiseChips.length > 0 ? praiseChips.join(', ') : 'Không có'}
-Thẻ Nhắc nhở nề nếp: ${disciplineChips.length > 0 ? disciplineChips.join(', ') : 'Không có'}
-Thẻ Tiến độ & Chuyên môn: ${progressChips.length > 0 ? progressChips.join(', ') : (allChips.length > 0 ? allChips.join(', ') : 'Không có')}
-Ghi chú tình huống thực tế của GV: ${customNote || 'Không có'}
-Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có dữ liệu chấm điểm chi tiết'}`);
-
-    if (cfg.type === 'openai-compatible') {
-      const text = await this._callOpenAICompatible({
-        provider: cfg.id,
-        apiKey: cleanKey,
-        model: targetModel,
-        systemPrompt: systemInstructionText,
-        userPrompt,
-        maxTokens: 512,
-        temperature: 0.7,
-        timeoutMs: 20000
-      });
-      return text.trim();
-    }
-
-    const { data } = await this._callGeminiWithRetry({
-      apiKey: cleanKey,
-      model: targetModel,
-      payload: {
-        systemInstruction: { parts: [{ text: systemInstructionText }] },
-        contents: [{ parts: [{ text: userPrompt }] }],
-        generationConfig: this._buildGenerationConfig(targetModel, 512)
-      },
-      timeoutMs: 20000
-    });
-
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text || !text.trim()) {
-      throw new Error('AI không trả về nội dung nhận xét lớp học.');
-    }
-    return text.trim();
-  }
-
   async generateStudentComment(student, lessonData, apiKey, model = this.defaultModel, style = 'standard', provider = 'gemini') {
     const rating = student.rating || 'Khá';
     const note = student.note || '';
@@ -799,7 +661,7 @@ Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có
     const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
-    const stylePrompt = buildStylePrompt(normalizedStyle);
+    const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
 
     const targetModel = await this.resolveModel(cleanKey, model || this.defaultModel, cfg.id);
 
@@ -814,6 +676,8 @@ Xu hướng đánh giá học viên (ẩn danh): ${studentTendency || 'Chưa có
       'Mở đầu bằng cách đánh giá sự chuẩn bị và thái độ cầu tiến trong suốt buổi học.'
     ];
     const styleVariation = openingStyles[studentIndex % openingStyles.length];
+
+    const isFinalPresentation = !isCheckpoint && Number(sessionNumber) === 14;
 
     let criteriaInstructions = '';
     if (isCheckpoint) {
@@ -835,6 +699,14 @@ Hãy nhận xét Đánh giá chung (CONTENT) về quá trình làm bài hôm nay
         criteriaInstructions = `Đây là BUỔI CHECKPOINT (kiểm tra lại kiến thức bài cũ, KHÔNG phải buổi thuyết trình).
 Hãy viết đánh giá chung về quá trình làm bài hôm nay của con: thái độ làm bài, mức độ nắm vững kiến thức cũ, quá trình thực hành, điểm cần cải thiện và lời khuyên cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG viết con số điểm số, tỷ số câu đúng hay Rank S/A/B/C/D vào lời nhận xét; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise và KHÔNG nhắc đến kỹ năng thuyết trình).`;
       }
+    } else if (isFinalPresentation) {
+      criteriaInstructions = `Đây là BUỔI 14 — BUỔI THUYẾT TRÌNH & BẢO VỆ SẢN PHẨM CUỐI KHÓA (${classCode || 'N/A'}).
+Hãy nhận xét buổi thuyết trình hôm nay của học viên, bám sát đủ 4 khía cạnh:
+1. Sản phẩm cuối khóa (mức độ hoàn thiện, tính năng, sự sáng tạo).
+2. Slide thuyết trình (bố cục, hình ảnh, sự rõ ràng và trực quan).
+3. Kỹ năng thuyết trình (phong thái, sự tự tin, cách trình bày mạch lạc).
+4. Phần trả lời câu hỏi của Ban Giám Khảo (mức độ hiểu sản phẩm, khả năng phản xạ và giải thích).
+Lồng ghép tự nhiên các ghi chú riêng của giáo viên và phù hợp với xếp loại "${rating}".`;
     } else if (customCriteria.length > 0) {
       const kitHint = courseType.group === 'ROB' && courseType.kit ? ` (bộ kit ${courseType.kit})` : '';
       criteriaInstructions = `Ngữ cảnh lớp học: ${classCode || 'N/A'}${kitHint}.
@@ -991,6 +863,33 @@ ${formatRule}`);
     return items;
   }
 
+  _getAdaptiveChunkLimit(normalizedStyle = {}) {
+    if (normalizedStyle.mode === 'custom' || normalizedStyle.presetId === 'detailed') {
+      return 6;
+    }
+    if (normalizedStyle.presetId === 'concise') {
+      return 10;
+    }
+    return 8; // standard, warm, friendly
+  }
+
+  _splitTasksBalanced(tasks = [], normalizedStyle = {}) {
+    const total = Array.isArray(tasks) ? tasks.length : 0;
+    if (total === 0) return [];
+    const maxPerChunk = this._getAdaptiveChunkLimit(normalizedStyle);
+    const numChunks = Math.ceil(total / maxPerChunk);
+    const baseSize = Math.floor(total / numChunks);
+    const remainder = total % numChunks;
+    const chunks = [];
+    let offset = 0;
+    for (let i = 0; i < numChunks; i++) {
+      const size = baseSize + (i < remainder ? 1 : 0);
+      chunks.push(tasks.slice(offset, offset + size));
+      offset += size;
+    }
+    return chunks;
+  }
+
   async generateBatchComments(students = [], lessonData, apiKey, model = this.defaultModel, style = 'standard', onProgress = null, onStream = null, provider = 'gemini') {
     const cleanKey = String(apiKey || '').trim();
     if (!cleanKey) {
@@ -1031,7 +930,7 @@ ${formatRule}`);
     const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
     const normalizedStyle = normalizeStyleConfig(style);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
-    const stylePrompt = buildStylePrompt(normalizedStyle);
+    const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
     const isCustomBullets = customCriteria.length > 0 && normalizedStyle.outputFormat === 'bullets';
 
     let courseHint = '';
@@ -1055,11 +954,15 @@ ${formatRule}`);
       ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn; mỗi gạch đầu dòng viết 2–3 câu ngắn cụ thể.`
       : 'Mỗi comment là 1 đoạn văn tự nhiên, KHÔNG Markdown.';
 
+    const isOpenAiCompat = cfg.type === 'openai-compatible';
+    const outputFormatRule = isOpenAiCompat
+      ? 'ĐỊNH DẠNG BẮT BUỘC: Trả về dạng NDJSON (mỗi học viên 1 dòng JSON độc lập, không bọc trong mảng [], không markdown):\n{"id": 0, "comment": "nội_dung_nhận_xét"}'
+      : 'ĐỊNH DẠNG BẮT BUỘC: Trả về mảng JSON gồm các đối tượng {"id": 0, "comment": "nội_dung_nhận_xét"} khớp đúng từng id học viên trong danh sách.';
+
     const systemInstructionText = this._compactText(`Bạn là Giảng viên MindX. Viết nhận xét cá nhân hóa cho từng học viên trong danh sách.
-ĐỊNH DẠNG BẮT BUỘC: Trả về dạng NDJSON (mỗi học viên 1 dòng JSON độc lập, không bọc trong mảng [], không markdown):
-{"studentId": "mã_học_viên", "comment": "nội_dung_nhận_xét"}
+${outputFormatRule}
 ${stylePrompt}
-Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Điều chỉnh sắc thái khác nhau theo rating/note/variant để không lặp văn mẫu. ${courseHint} ${formatHint}`);
+Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Mỗi học viên trong cùng lô phải dùng cấu trúc câu mở đầu khác nhau, điều chỉnh sắc thái theo rating/note/variant để không lặp văn mẫu. ${courseHint} ${formatHint}`);
 
     const idToBatchMap = new Map();
     const taskByBatchId = new Map();
@@ -1105,133 +1008,166 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
       onProgress({ current: 1, total: totalPresent, studentName: presentTasks[0].st.name || presentTasks[0].st.studentName || '' });
     }
 
-    // Gom nhóm 5 học viên / request (giảm 80% số HTTP request) và chạy qua hàng đợi Concurrency Limit = 2
-    const CHUNK_SIZE = 5;
-    const chunks = [];
-    for (let i = 0; i < presentTasks.length; i += CHUNK_SIZE) {
-      chunks.push(presentTasks.slice(i, i + CHUNK_SIZE));
-    }
+    // Chia đều cân bằng & co giãn kích thước lô theo phong cách (concise<=10, standard<=8, detailed/custom<=6) kết hợp Concurrency = 2
+    const chunks = this._splitTasksBalanced(presentTasks, normalizedStyle);
 
     const byBatchId = new Map();
+    let activeModel = resolvedModel;
 
     const chunkFns = chunks.map((chunk) => async () => {
-      const compactStudents = chunk.map(({ st, studentIndex, studentKey, batchId }) => ({
-        studentId: studentKey,
+      const compactStudents = chunk.map(({ st, studentIndex, batchId }) => ({
         id: batchId,
         rating: st.rating || 'Khá',
         note: st.note || '',
         variant: (studentIndex % 8) + 1
       }));
 
+      const batchListInstruction = isOpenAiCompat
+        ? 'Danh sách học viên (trả về đúng từng dòng NDJSON theo id):'
+        : 'Danh sách học viên (trả về đúng mảng JSON theo id):';
+
       const batchPrompt = this._compactText(`Buổi ${sessionNumber} | Lớp: ${classCode || 'N/A'}
 ${contextBlock}
-Danh sách học viên (trả về đúng từng dòng NDJSON theo studentId):
+${batchListInstruction}
 ${JSON.stringify(compactStudents)}`);
 
+      const chunkBatchIds = chunk.map(t => t.batchId);
+      const hasChunkAnyCompleted = () => chunkBatchIds.some(id => completedIds.has(id));
+      const isChunkComplete = () => chunkBatchIds.every(id => completedIds.has(id));
+      const candidates = this._getFallbackModelCandidates(cfg.id, activeModel);
+
       let chunkRawText = '';
+      let lastChunkErr = null;
 
-      if (cfg.type === 'openai-compatible') {
-        chunkRawText = await this._callOpenAICompatible({
-          provider: cfg.id,
-          apiKey: cleanKey,
-          model: resolvedModel,
-          systemPrompt: systemInstructionText,
-          userPrompt: batchPrompt,
-          maxTokens: Math.min(8192, Math.max(1536, chunk.length * 420)),
-          temperature: 0.8,
-          stream: true,
-          onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),
-          timeoutMs: 45000
-        });
-        emitStreamingUpdates(chunkRawText);
-      } else {
-        const generationConfig = this._buildGenerationConfig(resolvedModel, Math.min(8192, Math.max(2048, chunk.length * 450)), {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                id: { type: 'INTEGER' },
-                studentId: { type: 'STRING' },
-                comment: { type: 'STRING' }
-              },
-              required: ['id', 'comment']
-            }
-          }
-        });
-        const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:streamGenerateContent?alt=sse`;
-
-        const response = await this._withExponentialBackoff(async () => {
-          let res;
-          try {
-            res = await this._fetchWithTimeout(streamUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': cleanKey
-              },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemInstructionText }] },
-                contents: [{ parts: [{ text: batchPrompt }] }],
-                generationConfig
-              })
-            }, 45000);
-          } catch (err) {
-            const reason = err && err.name === 'AbortError'
-              ? 'Hết thời gian chờ phản hồi từ Gemini API (timeout).'
-              : (err && err.message ? err.message : 'Lỗi kết nối mạng.');
-            this._log('ERROR', `[AIClient] Lỗi kết nối Gemini API (${resolvedModel}): ${reason}`);
-            throw new Error(`Không thể kết nối tới Gemini API (${resolvedModel}): ${reason}`);
-          }
-
-          if (!res.ok) {
-            const errData = await res.json().catch(() => null);
-            const apiErrMsg = errData?.error?.message || `HTTP ${res.status}`;
-            const err = new Error(`Gemini API lỗi (${resolvedModel}): ${apiErrMsg}`);
-            err.status = res.status;
-            throw err;
-          }
-          return res;
-        });
-
-        if (response.body && typeof response.body.getReader === 'function') {
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder('utf-8');
-          let sseBuffer = '';
-
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            sseBuffer += decoder.decode(value, { stream: true });
-
-            const lines = sseBuffer.split(/\r?\n/);
-            sseBuffer = lines.pop() || '';
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith('data:')) continue;
-              const payloadStr = trimmed.slice(5).trim();
-              if (!payloadStr || payloadStr === '[DONE]') continue;
-              try {
-                const parsedChunk = JSON.parse(payloadStr);
-                const partText = parsedChunk?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                if (partText) {
-                  chunkRawText += partText;
-                  emitStreamingUpdates(chunkRawText);
-                }
-              } catch (_) {}
-            }
-          }
-        } else {
-          const data = await response.json().catch(() => null);
-          if (Array.isArray(data)) {
-            chunkRawText = data.map(c => c?.candidates?.[0]?.content?.parts?.[0]?.text || '').join('');
+      for (let mIdx = 0; mIdx < candidates.length; mIdx++) {
+        const targetModel = candidates[mIdx];
+        chunkRawText = '';
+        try {
+          if (isOpenAiCompat) {
+            chunkRawText = await this._callOpenAICompatible({
+              provider: cfg.id,
+              apiKey: cleanKey,
+              model: targetModel,
+              systemPrompt: systemInstructionText,
+              userPrompt: batchPrompt,
+              maxTokens: Math.min(8192, Math.max(1536, chunk.length * 420)),
+              temperature: 0.8,
+              stream: true,
+              onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),
+              timeoutMs: 45000
+            });
+            emitStreamingUpdates(chunkRawText);
           } else {
-            chunkRawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const generationConfig = this._buildGenerationConfig(targetModel, Math.min(8192, Math.max(2048, chunk.length * 450)), {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    id: { type: 'INTEGER' },
+                    comment: { type: 'STRING' }
+                  },
+                  required: ['id', 'comment']
+                }
+              }
+            });
+            const streamUrl = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse`;
+
+            const response = await this._withExponentialBackoff(async () => {
+              let res;
+              try {
+                res = await this._fetchWithTimeout(streamUrl, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': cleanKey
+                  },
+                  body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: systemInstructionText }] },
+                    contents: [{ parts: [{ text: batchPrompt }] }],
+                    generationConfig
+                  })
+                }, 45000);
+              } catch (err) {
+                const reason = err && err.name === 'AbortError'
+                  ? 'Hết thời gian chờ phản hồi từ Gemini API (timeout).'
+                  : (err && err.message ? err.message : 'Lỗi kết nối mạng.');
+                this._log('ERROR', `[AIClient] Lỗi kết nối Gemini API (${targetModel}): ${reason}`);
+                throw new Error(`Không thể kết nối tới Gemini API (${targetModel}): ${reason}`);
+              }
+
+              if (!res.ok) {
+                const errData = await res.json().catch(() => null);
+                const apiErrMsg = errData?.error?.message || `HTTP ${res.status}`;
+                const err = new Error(`Gemini API lỗi (${targetModel}): ${apiErrMsg}`);
+                err.status = res.status;
+                throw err;
+              }
+              return res;
+            });
+
+            if (response.body && typeof response.body.getReader === 'function') {
+              const reader = response.body.getReader();
+              const decoder = new TextDecoder('utf-8');
+              let sseBuffer = '';
+
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                sseBuffer += decoder.decode(value, { stream: true });
+
+                const lines = sseBuffer.split(/\r?\n/);
+                sseBuffer = lines.pop() || '';
+                for (const line of lines) {
+                  const trimmed = line.trim();
+                  if (!trimmed.startsWith('data:')) continue;
+                  const payloadStr = trimmed.slice(5).trim();
+                  if (!payloadStr || payloadStr === '[DONE]') continue;
+                  try {
+                    const parsedChunk = JSON.parse(payloadStr);
+                    const partText = parsedChunk?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                    if (partText) {
+                      chunkRawText += partText;
+                      emitStreamingUpdates(chunkRawText);
+                    }
+                  } catch (_) {}
+                }
+              }
+            } else {
+              const data = await response.json().catch(() => null);
+              if (Array.isArray(data)) {
+                chunkRawText = data.map(c => c?.candidates?.[0]?.content?.parts?.[0]?.text || '').join('');
+              } else {
+                chunkRawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+              }
+              emitStreamingUpdates(chunkRawText);
+            }
           }
-          emitStreamingUpdates(chunkRawText);
+
+          activeModel = targetModel;
+          lastChunkErr = null;
+          break;
+        } catch (err) {
+          lastChunkErr = err;
+          const status = err && (err.status || err.statusCode);
+          const isOverloaded = this._isRateLimitOrOverloadError(status, err && err.message);
+          const canFallback = isOverloaded && !isChunkComplete() && !hasChunkAnyCompleted() && mIdx < candidates.length - 1;
+          if (canFallback) {
+            const nextModel = candidates[mIdx + 1];
+            this._log('WARN', `[AIClient] Batch chunk quá tải (${status || err.message}) trên ${targetModel}, chuyển sang model dự phòng ${nextModel}...`);
+            continue;
+          }
+          if (hasChunkAnyCompleted()) {
+            this._log('WARN', `[AIClient] Batch chunk gián đoạn sau khi đã stream một phần (${err.message}); giữ nguyên các học viên đã xong và bù phần thiếu.`);
+            lastChunkErr = null;
+            break;
+          }
+          throw err;
         }
       }
+
+      if (lastChunkErr) throw lastChunkErr;
 
       // Parse NDJSON lines first
       const ndjsonExtracted = this._extractNdjsonAndJsonItems(chunkRawText, idToBatchMap);
@@ -1251,7 +1187,7 @@ ${JSON.stringify(compactStudents)}`);
           if (Array.isArray(parsed)) {
             parsed.forEach((item) => {
               if (!item || typeof item.comment !== 'string' || !item.comment.trim()) return;
-              const rawKey = item.studentId !== undefined ? String(item.studentId) : (item.id !== undefined ? String(item.id) : null);
+              const rawKey = item.id !== undefined ? String(item.id) : (item.studentId !== undefined ? String(item.studentId) : null);
               if (rawKey !== null) {
                 const bId = idToBatchMap.has(rawKey) ? idToBatchMap.get(rawKey) : (Number.isFinite(Number(rawKey)) ? Number(rawKey) : null);
                 if (bId !== null && !byBatchId.has(bId)) {
@@ -1287,7 +1223,7 @@ ${JSON.stringify(compactStudents)}`);
           { ...task.st, studentIndex: task.studentIndex },
           lessonData,
           cleanKey,
-          resolvedModel,
+          activeModel,
           style,
           cfg.id
         );
@@ -1311,14 +1247,6 @@ ${JSON.stringify(compactStudents)}`);
 
     this._lastUsedFallback = false;
     return results;
-  }
-
-  _fallbackSummary(lessonData) {
-    const { title = 'Nội dung bài học', sessionNumber = 1, hardwareAndCommands = '', summary = '' } = lessonData || {};
-    return `Buổi ${sessionNumber}: ${title}.
-- Nội dung trọng tâm: ${summary || 'Nắm vững kiến thức và hoàn thiện sản phẩm thực hành theo tiến trình buổi học.'}
-- Kiến thức & Câu lệnh / Linh kiện: ${hardwareAndCommands || 'Linh kiện và câu lệnh lập trình theo bài học.'}
-- Đánh giá chung: Cả lớp tham gia học tập tích cực, trao đổi sôi nổi và đạt mục tiêu bài giảng đề ra.`;
   }
 
   _buildCustomCriterionSentence(criterion, { rating, strengths, improvements, topicText, courseType, v }) {

@@ -254,6 +254,81 @@
           guideline
           __typename
         }
+        finalSession {
+          id
+          finalEvaluations {
+            id
+            title
+            alwaysShow
+            commentAreas {
+              id
+              name
+              fieldName
+              type
+              slots
+              rates {
+                value
+                commentSamples
+                __typename
+              }
+              demo {
+                id
+                title
+                maxScore
+                contents {
+                  id
+                  content
+                  maxScore
+                  __typename
+                }
+                __typename
+              }
+              sortOrder
+              isActive
+              isPublic
+              isRequired
+              guideline
+              __typename
+            }
+            __typename
+          }
+          demoScore {
+            id
+            alwaysShow
+            commentAreas {
+              id
+              name
+              fieldName
+              type
+              slots
+              rates {
+                value
+                commentSamples
+                __typename
+              }
+              demo {
+                id
+                title
+                maxScore
+                contents {
+                  id
+                  content
+                  maxScore
+                  __typename
+                }
+                __typename
+              }
+              sortOrder
+              isActive
+              isPublic
+              isRequired
+              guideline
+              __typename
+            }
+            __typename
+          }
+          __typename
+        }
         configEvaluationRank {
           evaluationRanks {
             id
@@ -465,6 +540,9 @@
           content
           commentAreaId
           type
+          courseProcessFinalEvaluationId
+          courseProcessFinalEvaluationTitle
+          courseProcessDemoId
           checkpoint {
             practiceScore
             checkpointScore
@@ -473,6 +551,21 @@
               title
               result
               score
+              __typename
+            }
+            __typename
+          }
+          demoQuestions {
+            courseProcessDemoDetailId
+            title
+            result
+            score
+            maxScore
+            contents {
+              courseProcessDemoContentId
+              content
+              score
+              maxScore
               __typename
             }
             __typename
@@ -545,6 +638,81 @@
         isPublic
         isRequired
         guideline
+        __typename
+      }
+      finalSession {
+        id
+        finalEvaluations {
+          id
+          title
+          alwaysShow
+          commentAreas {
+            id
+            name
+            fieldName
+            type
+            slots
+            rates {
+              value
+              commentSamples
+              __typename
+            }
+            demo {
+              id
+              title
+              maxScore
+              contents {
+                id
+                content
+                maxScore
+                __typename
+              }
+              __typename
+            }
+            sortOrder
+            isActive
+            isPublic
+            isRequired
+            guideline
+            __typename
+          }
+          __typename
+        }
+        demoScore {
+          id
+          alwaysShow
+          commentAreas {
+            id
+            name
+            fieldName
+            type
+            slots
+            rates {
+              value
+              commentSamples
+              __typename
+            }
+            demo {
+              id
+              title
+              maxScore
+              contents {
+                id
+                content
+                maxScore
+                __typename
+              }
+              __typename
+            }
+            sortOrder
+            isActive
+            isPublic
+            isRequired
+            guideline
+            __typename
+          }
+          __typename
+        }
         __typename
       }
       configEvaluationRank {
@@ -828,6 +996,194 @@
         summary
         homework
         index
+        __typename
+      }
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    FIND_ALL_STUDENT_WORKS_QUERY: `query findAllStudentWorks($studentId: String, $classSessionId: String, $classId: String, $classIds: [String]) {
+  findAllStudentWorks(payload: {studentId_equals: $studentId, classSessionId_equals: $classSessionId, classId_equals: $classId, classId_in: $classIds}) {
+    data {
+      id
+      status
+      studentId
+      classSessionId
+      classId
+      version
+      displayOrder
+      latestData {
+        title
+        thumbnail
+        videoUrls
+        imageUrl
+        attachmentUrls
+        comment
+        rejectReason
+        relatedUrls {
+          name
+          url
+          __typename
+        }
+        __typename
+      }
+      createdBy {
+        displayName
+        __typename
+      }
+      createdAt
+      lastModifiedBy {
+        displayName
+        __typename
+      }
+      lastModifiedAt
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    CREATE_STUDENT_WORK_MUTATION: `mutation CreateStudentWork($payload: CreateStudentWorkCommand!) {
+  studentWorks {
+    create(payload: $payload) {
+      id
+      status
+      studentId
+      classSessionId
+      classId
+      version
+      displayOrder
+      latestData {
+        title
+        thumbnail
+        videoUrls
+        imageUrl
+        attachmentUrls
+        comment
+        rejectReason
+        relatedUrls {
+          name
+          url
+          __typename
+        }
+        __typename
+      }
+      createdBy {
+        displayName
+        __typename
+      }
+      createdAt
+      lastModifiedBy {
+        displayName
+        __typename
+      }
+      lastModifiedAt
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    UPDATE_STUDENT_WORK_MUTATION: `mutation UpdateStudentWork($payload: UpdateStudentWorkCommand!) {
+  studentWorks {
+    update(payload: $payload) {
+      id
+      status
+      studentId
+      classSessionId
+      classId
+      version
+      displayOrder
+      latestData {
+        title
+        thumbnail
+        videoUrls
+        imageUrl
+        attachmentUrls
+        comment
+        rejectReason
+        relatedUrls {
+          name
+          url
+          __typename
+        }
+        __typename
+      }
+      createdBy {
+        displayName
+        __typename
+      }
+      createdAt
+      lastModifiedBy {
+        displayName
+        __typename
+      }
+      lastModifiedAt
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    FIND_ONE_STUDENT_LETTER_QUERY: `query FindOneByCriteria($payload: FindOneByConditionPayload) {
+  findOneByCriteria(payload: $payload) {
+    id
+    studentId
+    sourceContent
+    content
+    classId
+    emailTemplateId
+    status
+    approvedContent
+    macros {
+      key
+      value
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    GET_EMAIL_TEMPLATES_QUERY: `query GetEmailTemplates($payload: EmailTemplateQuery!) {
+  emailTemplates(payload: $payload) {
+    data {
+      id
+      name
+      subject
+      content
+      systemCode
+      isActive
+      createdBy
+      createdAt
+      lastModifiedAt
+      lastModifiedBy
+      __typename
+    }
+    pagination {
+      type
+      total
+      __typename
+    }
+    __typename
+  }
+}`,
+
+    UPDATE_STUDENT_LETTERS_MUTATION: `mutation StudentLetters($payload: UpdateStudentLettersCommand!) {
+  studentLetters {
+    update(payload: $payload) {
+      id
+      studentId
+      sourceContent
+      content
+      classId
+      emailTemplateId
+      status
+      approvedContent
+      macros {
+        key
+        value
         __typename
       }
       __typename

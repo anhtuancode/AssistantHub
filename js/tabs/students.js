@@ -1,6 +1,6 @@
 /**
  * Page 3: Học viên & Ghi chú (Students Tab Controller)
- * Quản lý thông tin lớp, tạo Summary bằng AI, danh sách học viên và sinh nhận xét.
+ * Quản lý thông tin lớp, chỉnh sửa Summary buổi học, danh sách học viên và sinh nhận xét.
  */
 
 import { switchTab } from '../main.js';
@@ -28,6 +28,9 @@ let currentStudents = [];
 let currentSummary = '';
 let currentCheckpointAreas = [];
 let currentCheckpointGradingConfig = null;
+let currentFinalBundle = null;
+let currentFinalGradingConfig = null;
+let currentStudentLetterTemplate = null;
 let isRestoredDraft = false;
 let currentDraftStatus = null; // 'draft' | 'saved' | null
 let currentSavedAt = null;
@@ -75,6 +78,166 @@ function getCurrentClassCode() {
 
 function isCurrentSessionCheckpoint() {
   return isCheckpointSession(getCurrentClassCode(), currentSession ? currentSession.sessionNumber : null);
+}
+
+function isCurrentSession14() {
+  return Number(currentSession ? currentSession.sessionNumber : null) === 14;
+}
+
+function round2UI(num) {
+  return Math.round((Number(num) || 0) * 100) / 100;
+}
+
+export function distributeDemoScoreUI(targetDemoScore, demoQuestions = []) {
+  if (!Array.isArray(demoQuestions) || demoQuestions.length === 0) return [];
+  const totalMax = round2UI(demoQuestions.reduce((acc, q) => acc + (Number(q.maxScore) || 0), 0));
+  if (totalMax <= 0) return demoQuestions.map(q => ({ ...q, score: 0, result: false }));
+
+  const target = Math.max(0, Math.min(totalMax, round2UI(Number(targetDemoScore) || 0)));
+  const items = demoQuestions.map((q) => {
+    const maxS = round2UI(Number(q.maxScore) || 0);
+    const exact = (maxS / totalMax) * target;
+    const floored = Math.min(maxS, Math.floor(exact * 4) / 4);
+    return {
+      courseProcessDemoDetailId: q.courseProcessDemoDetailId || q.id || '',
+      title: String(q.title || ''),
+      result: false,
+      maxScore: maxS,
+      score: round2UI(floored),
+      _frac: exact - floored
+    };
+  });
+
+  let currentSum = round2UI(items.reduce((acc, it) => acc + it.score, 0));
+  let rem = round2UI(target - currentSum);
+
+  let guard = 0;
+  while (rem >= 0.25 && guard < 200) {
+    guard++;
+    const candidates = items
+      .filter(it => round2UI(it.maxScore - it.score) >= 0.25)
+      .sort((a, b) => (b._frac - a._frac) || (b.maxScore - a.maxScore));
+    if (candidates.length === 0) break;
+    candidates[0].score = round2UI(candidates[0].score + 0.25);
+    candidates[0]._frac -= 0.25;
+    rem = round2UI(rem - 0.25);
+  }
+
+  if (rem > 0) {
+    for (const it of items) {
+      const room = round2UI(it.maxScore - it.score);
+      if (room > 0) {
+        const add = Math.min(room, rem);
+        it.score = round2UI(it.score + add);
+        rem = round2UI(rem - add);
+        if (rem <= 0) break;
+      }
+    }
+  }
+
+  return items.map(({ _frac, ...rest }) => rest);
+}
+
+function resolveFinalRankUI(totalScore, gradingCfg = currentFinalGradingConfig) {
+  const s = Number(totalScore) || 0;
+  const evalRanks = Array.isArray(gradingCfg?.evaluationRanks) && gradingCfg.evaluationRanks.length > 0
+    ? gradingCfg.evaluationRanks
+    : null;
+  if (evalRanks) {
+    const sorted = [...evalRanks].sort((a, b) => Number(b.minScore) - Number(a.minScore));
+    for (const r of sorted) {
+      const minS = Number(r.minScore);
+      const maxS = (r.maxScore !== null && r.maxScore !== undefined) ? Number(r.maxScore) : Infinity;
+      if (s >= minS && s <= maxS) return r.rank;
+    }
+    if (s >= Number(sorted[0].minScore)) return sorted[0].rank;
+    return sorted[sorted.length - 1].rank;
+  }
+  if (s >= 4.75) return 'S';
+  if (s >= 4.5) return 'A';
+  if (s >= 4.0) return 'B';
+  if (s >= 3.0) return 'C';
+  return 'D';
+}
+
+function recalculateFinalData(fd = {}, finalBundle = currentFinalBundle, gradingCfg = currentFinalGradingConfig) {
+  const tplQs = finalBundle?.demoConfig?.demoQuestions || [];
+  let demoQuestions = [];
+  if (Array.isArray(fd.demoQuestions) && fd.demoQuestions.length > 0) {
+    demoQuestions = fd.demoQuestions.map(q => ({
+      courseProcessDemoDetailId: q.courseProcessDemoDetailId || q.id || '',
+      title: String(q.title || ''),
+      result: false,
+      maxScore: round2UI(Number(q.maxScore) || 1),
+      score: Math.max(0, Math.min(round2UI(Number(q.maxScore) || 1), round2UI(Number(q.score) || 0)))
+    }));
+  } else if (tplQs.length > 0) {
+    const target = Number.isFinite(Number(fd.demoScore)) ? Number(fd.demoScore) : 4.5;
+    demoQuestions = distributeDemoScoreUI(target, tplQs);
+  }
+
+  const demoScore = demoQuestions.length > 0
+    ? round2UI(demoQuestions.reduce((acc, q) => acc + (Number(q.score) || 0), 0))
+    : round2UI(Number(fd.demoScore) || 0);
+
+  const rateGrades = { ...(fd.rateGrades || {}) };
+  const rateAreas = finalBundle?.allFinalRateAreas || [];
+  let vals = [];
+  if (rateAreas.length > 0) {
+    vals = rateAreas.map(a => Number(rateGrades[a.id])).filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+  } else {
+    vals = Object.values(rateGrades).map(v => Number(v)).filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+  }
+  const competencyScore = vals.length > 0
+    ? round2UI(vals.reduce((a, b) => a + b, 0) / vals.length)
+    : round2UI(Number(fd.competencyScore) || 4);
+
+  const dw = Number.isFinite(Number(gradingCfg?.demoWeight)) ? Number(gradingCfg.demoWeight) : 0.6;
+  const cw = Number.isFinite(Number(gradingCfg?.competencyWeight)) ? Number(gradingCfg.competencyWeight) : 0.4;
+  const totalScore = round2UI(demoScore * dw + competencyScore * cw);
+  const rank = resolveFinalRankUI(totalScore, gradingCfg);
+
+  return {
+    rateGrades,
+    demoQuestions,
+    demoScore,
+    competencyScore,
+    totalScore,
+    rank
+  };
+}
+
+function buildAutoMappedFinalData(rating = 'Khá', finalBundle = currentFinalBundle, existingFd = null, gradingCfg = currentFinalGradingConfig) {
+  const demoMap = {
+    'Giỏi': 4.75,
+    'Khá': 4.25,
+    'Trung bình khá': 3.75,
+    'Trung bình': 3.25,
+    'Yếu': 2.5
+  };
+  const gradeMap = {
+    'Giỏi': 5,
+    'Khá': 4,
+    'Trung bình khá': 4,
+    'Trung bình': 3,
+    'Yếu': 2
+  };
+  const targetDemo = Number.isFinite(Number(existingFd?.demoScore)) ? Number(existingFd.demoScore) : (demoMap[rating] ?? 4.25);
+  const baseGrade = gradeMap[rating] ?? 4;
+  const rateAreas = finalBundle?.allFinalRateAreas || [];
+  const rateGrades = {};
+  if (rateAreas.length > 0) {
+    const pool = buildDistributedGradePool(rating, rateAreas.length);
+    rateAreas.forEach((a, i) => {
+      rateGrades[a.id] = pool[i] ?? baseGrade;
+    });
+  } else {
+    rateGrades._default = baseGrade;
+  }
+
+  const tplQs = finalBundle?.demoConfig?.demoQuestions || [];
+  const demoQuestions = tplQs.length > 0 ? distributeDemoScoreUI(targetDemo, tplQs) : [];
+  return recalculateFinalData({ demoScore: targetDemo, demoQuestions, rateGrades }, finalBundle, gradingCfg);
 }
 
 function hasScale1to5Rates(area = {}) {
@@ -687,6 +850,15 @@ async function loadSessionDataFromLms() {
       if (selData.checkpointGradingConfig) {
         currentCheckpointGradingConfig = selData.checkpointGradingConfig;
       }
+      if (selData.finalBundle !== undefined) {
+        currentFinalBundle = selData.finalBundle || null;
+      }
+      if (selData.finalGradingConfig !== undefined) {
+        currentFinalGradingConfig = selData.finalGradingConfig || null;
+      }
+      if (selData.studentLetterTemplate !== undefined) {
+        currentStudentLetterTemplate = selData.studentLetterTemplate || null;
+      }
     }
 
     // 2. LOAD_SUMMARY từ LMS
@@ -891,7 +1063,17 @@ async function loadStudentsForSession() {
       if (res.checkpointGradingConfig) {
         currentCheckpointGradingConfig = res.checkpointGradingConfig;
       }
+      if (res.finalBundle !== undefined) {
+        currentFinalBundle = res.finalBundle || null;
+      }
+      if (res.finalGradingConfig !== undefined) {
+        currentFinalGradingConfig = res.finalGradingConfig || null;
+      }
+      if (res.studentLetterTemplate !== undefined) {
+        currentStudentLetterTemplate = res.studentLetterTemplate || null;
+      }
       const isCp = isCurrentSessionCheckpoint();
+      const isS14 = isCurrentSession14();
       const usedInitScores = new Set();
       currentStudents = studentsList.map((s, idx) => {
         const rawAtt = (s.attendanceStatus || s.attendance || 'ATTENDED').toUpperCase();
@@ -904,7 +1086,10 @@ async function loadStudentsForSession() {
           canComment: s.canComment !== false && normalizedAtt !== 'ABSENT',
           rating: 'Khá',
           note: '',
-          comment: ''
+          comment: '',
+          ...(s.studentWork ? { studentWork: s.studentWork } : {}),
+          ...(Array.isArray(s.studentWorks) ? { studentWorks: s.studentWorks } : {}),
+          ...(s.studentLetter ? { studentLetter: s.studentLetter } : {})
         };
         if (isCp) {
           if (s.checkpointData) {
@@ -912,6 +1097,22 @@ async function loadStudentsForSession() {
           } else {
             stObj.checkpointData = buildAutoMappedCheckpointData('Khá', currentCheckpointAreas, null, usedInitScores);
             if (normalizedAtt !== 'ABSENT') usedInitScores.add(stObj.checkpointData.competencyScore);
+          }
+        } else if (isS14) {
+          if (s.finalData) {
+            stObj.finalData = recalculateFinalData(s.finalData, currentFinalBundle, currentFinalGradingConfig);
+          } else {
+            stObj.finalData = buildAutoMappedFinalData('Khá', currentFinalBundle, null, currentFinalGradingConfig);
+          }
+          if (!stObj.studentLetter && currentStudentLetterTemplate) {
+            stObj.studentLetter = {
+              id: null,
+              emailTemplateId: currentStudentLetterTemplate.id || '',
+              sourceContent: currentStudentLetterTemplate.content || '',
+              learnedFromMindx: '',
+              suggestionsFromMindx: '',
+              futureDirection: ''
+            };
           }
         }
         return stObj;
@@ -986,6 +1187,20 @@ const CHECKPOINT_C4K_EXTRA_TAGS = [
   { label: 'Cần rèn thêm cách xử lý lỗi (debug)', type: 'improve' }
 ];
 
+const SESSION14_PRESENTATION_TAGS = [
+  { label: 'Sản phẩm hoàn thiện tốt, sáng tạo', type: 'strength' },
+  { label: 'Sản phẩm chạy mượt, đúng chủ đề', type: 'strength' },
+  { label: 'Slide thuyết trình đẹp, rõ ràng', type: 'strength' },
+  { label: 'Thuyết trình tự tin, mạch lạc', type: 'strength' },
+  { label: 'Trả lời câu hỏi BGK rất tốt', type: 'strength' },
+  { label: 'Làm chủ tốt nội dung sản phẩm', type: 'strength' },
+  { label: 'Sản phẩm cần hoàn thiện thêm tính năng', type: 'improve' },
+  { label: 'Slide cần gọn gàng, trực quan hơn', type: 'improve' },
+  { label: 'Thuyết trình còn hơi nhỏ / rụt rè', type: 'improve' },
+  { label: 'Cần tự tin hơn khi trả lời câu hỏi BGK', type: 'improve' },
+  { label: 'Cần chuẩn bị kỹ hơn phần demo sản phẩm', type: 'improve' }
+];
+
 function mergeTagsStrengthFirst(...tagLists) {
   const all = tagLists.flat();
   const strengths = all.filter(t => t.type !== 'improve');
@@ -993,8 +1208,11 @@ function mergeTagsStrengthFirst(...tagLists) {
   return [...strengths, ...improves];
 }
 
-/** Trả về danh sách tag ghi chú nhanh phù hợp với nhóm lớp và loại buổi (thường / Checkpoint). */
+/** Trả về danh sách tag ghi chú nhanh phù hợp với nhóm lớp và loại buổi (thường / Checkpoint / Buổi 14). */
 export function getQuickNoteTagsForSession(classCode = '', sessionNumber = null) {
+  if (Number(sessionNumber) === 14) {
+    return SESSION14_PRESENTATION_TAGS;
+  }
   const group = classifyCourseGroup(classCode);
   const isCp = isCheckpointSession(classCode, sessionNumber);
   if (isCp) {
@@ -1184,8 +1402,9 @@ function renderStudentsTable() {
   if (countBadge) countBadge.textContent = currentStudents.length;
 
   const isCp = isCurrentSessionCheckpoint();
+  const isSession14 = isCurrentSession14();
   if (tableEl) {
-    tableEl.classList.toggle('is-checkpoint-mode', isCp);
+    tableEl.classList.toggle('is-checkpoint-mode', isCp || isSession14);
   }
 
   if (currentStudents.length === 0) {
@@ -1247,7 +1466,44 @@ function renderStudentsTable() {
           </td>
         `;
       }
+    } else if (isSession14) {
+      if (isPresent) {
+        if (!st.finalData) {
+          st.finalData = buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
+        }
+        const fd = st.finalData;
+        const rankInfo = getRankBadgeInfo(fd.rank);
+        const maxDemo = currentFinalBundle?.demoConfig?.maxTotalScore || 5;
+        cpCellHtml = `
+          <td class="col-cp-scores">
+            <div class="cp-scores-cell-inner">
+              <input type="number" class="form-control cp-score-input st-final-demo" data-idx="${idx}" min="0" max="${maxDemo}" step="0.25" value="${fd.demoScore ?? 4.25}" title="Điểm Demo (0–${maxDemo}, tự động phân bổ các tiêu chí)">
+              <span class="cp-total-badge st-final-total-badge" data-idx="${idx}" title="Tổng Final: ${fd.totalScore} (Demo: ${fd.demoScore} • ĐNL: ${fd.competencyScore})">${fd.totalScore}</span>
+              <button type="button" class="btn-cp-detail-link btn-final-criteria-detail" data-idx="${idx}">Chi tiết</button>
+            </div>
+          </td>
+          <td class="col-cp-rank">
+            <span class="cp-rank-box ${rankInfo.cls} st-final-rank-badge" data-idx="${idx}" title="${escapeHtml(rankInfo.tooltip)}">${escapeHtml(rankInfo.text)}</span>
+          </td>
+        `;
+      } else {
+        cpCellHtml = `
+          <td class="col-cp-scores">
+            <div class="cp-scores-cell-inner" style="opacity: 0.55;">
+              <input type="number" class="form-control cp-score-input" value="0" disabled aria-label="Điểm Demo">
+              <span class="cp-total-badge">—</span>
+            </div>
+          </td>
+          <td class="col-cp-rank">
+            <span class="cp-rank-box rank-empty" title="Chưa có Rank">-</span>
+          </td>
+        `;
+      }
     }
+
+    const notePlaceholder = isAbsent
+      ? 'Học viên vắng mặt'
+      : (isSession14 ? 'Ghi chú thuyết trình, slide, sản phẩm, hỏi đáp BGK...' : 'Điểm mạnh / điểm cần sửa...');
 
     return `
       <tr data-student-idx="${idx}" class="${isAbsent ? 'student-row-absent' : ''}">
@@ -1273,7 +1529,7 @@ function renderStudentsTable() {
         ${cpCellHtml}
         <td>
           <div class="note-cell-inner">
-            <input type="text" class="form-control st-note-input compact-note-input" data-idx="${idx}" value="${escapeHtml(st.note || '')}" ${disabledAttr} placeholder="${isAbsent ? 'Học viên vắng mặt' : 'Điểm mạnh / điểm cần sửa...'}" style="${disabledStyle}">
+            <input type="text" class="form-control st-note-input compact-note-input" data-idx="${idx}" value="${escapeHtml(st.note || '')}" ${disabledAttr} placeholder="${notePlaceholder}" style="${disabledStyle}">
             <button type="button" class="btn-note-tag-trigger" data-idx="${idx}" ${disabledAttr}>+ Tag</button>
           </div>
         </td>
@@ -1306,9 +1562,69 @@ function renderStudentsTable() {
         renderStudentsTable();
         return;
       }
+      if (isSession14) {
+        currentStudents[idx].finalData = buildAutoMappedFinalData(
+          sel.value,
+          currentFinalBundle,
+          null,
+          currentFinalGradingConfig
+        );
+        saveCurrentDraft();
+        renderStudentsTable();
+        return;
+      }
       saveCurrentDraft();
     };
   });
+
+  if (isSession14) {
+    const syncFinalRowBadges = (idx) => {
+      const fd = currentStudents[idx]?.finalData;
+      if (!fd) return;
+      const badge = tbody.querySelector(`.st-final-total-badge[data-idx="${idx}"]`);
+      if (badge) {
+        badge.textContent = String(fd.totalScore);
+        badge.title = `Tổng Final: ${fd.totalScore} (Demo: ${fd.demoScore} • ĐNL: ${fd.competencyScore})`;
+      }
+      const rankBadge = tbody.querySelector(`.st-final-rank-badge[data-idx="${idx}"]`);
+      if (rankBadge) {
+        const rankInfo = getRankBadgeInfo(fd.rank);
+        rankBadge.className = `cp-rank-box ${rankInfo.cls} st-final-rank-badge`;
+        rankBadge.textContent = rankInfo.text;
+        rankBadge.title = rankInfo.tooltip;
+      }
+    };
+
+    tbody.querySelectorAll('.st-final-demo').forEach(inp => {
+      inp.oninput = () => {
+        const idx = parseInt(inp.getAttribute('data-idx'), 10);
+        const st = currentStudents[idx];
+        if (!st) return;
+        const targetDemo = parseFloat(inp.value);
+        const safeDemo = Number.isFinite(targetDemo) ? targetDemo : 0;
+        const tplQs = currentFinalBundle?.demoConfig?.demoQuestions || (st.finalData?.demoQuestions || []);
+        const distributedQs = tplQs.length > 0 ? distributeDemoScoreUI(safeDemo, tplQs) : [];
+        st.finalData = recalculateFinalData(
+          {
+            ...(st.finalData || buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig)),
+            demoScore: safeDemo,
+            demoQuestions: distributedQs
+          },
+          currentFinalBundle,
+          currentFinalGradingConfig
+        );
+        syncFinalRowBadges(idx);
+        saveCurrentDraft();
+      };
+    });
+
+    tbody.querySelectorAll('.btn-final-criteria-detail').forEach(btn => {
+      btn.onclick = () => {
+        const idx = parseInt(btn.getAttribute('data-idx'), 10);
+        openFinalCriteriaModal(idx);
+      };
+    });
+  }
 
   if (isCp) {
     const syncInlineCpBadge = (idx) => {
@@ -1487,46 +1803,6 @@ function bindStudentsEvents() {
     btnReselect.onclick = () => switchTab('tab-classes');
   }
 
-  // Nút Tạo Summary bằng AI
-  const btnGenSummary = document.getElementById('btn-ai-generate-summary');
-  const summaryBox = document.getElementById('students-summary-editor');
-  if (btnGenSummary && summaryBox) {
-    btnGenSummary.onclick = async () => {
-      btnGenSummary.disabled = true;
-      btnGenSummary.innerHTML = '⏳ AI đang soạn tóm tắt...';
-
-      const geminiConfig = getGeminiConfig();
-      try {
-        const data = await apiRequest('/api/gemini/summary', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            lessonData: {
-              title: currentSession ? currentSession.title : 'Bài học',
-              sessionNumber: currentSession ? currentSession.sessionNumber : 1,
-              summary: summaryBox.value
-            },
-            provider: geminiConfig.provider,
-            apiKey: geminiConfig.key,
-            model: geminiConfig.model
-          })
-        });
-        if (data.success && data.summary) {
-          summaryBox.value = data.summary;
-          currentSummary = data.summary;
-          updateSummaryPreview(data.summary);
-          saveCurrentDraft();
-          toast.success('Đã tạo nội dung tóm tắt buổi học bằng AI.');
-        }
-      } catch (err) {
-        toast.error(`Lỗi tạo Summary: ${err.message}`);
-      } finally {
-        btnGenSummary.disabled = false;
-        btnGenSummary.innerHTML = `${ICONS.sparkles(14)} Tạo nội dung bằng AI`;
-      }
-    };
-  }
-
   // Quick rating pills (Đặt nhanh: Giỏi | Khá | Trung bình khá | Trung bình | Yếu)
   document.querySelectorAll('.btn-quick-rate').forEach(btn => {
     btn.onclick = () => {
@@ -1551,7 +1827,7 @@ function bindStudentsEvents() {
   const btnProceedReview = document.getElementById('btn-proceed-to-review');
   if (btnProceedReview) {
     btnProceedReview.onclick = async () => {
-      const summaryText = summaryBox ? summaryBox.value : currentSummary;
+      const summaryText = summaryEditorEl ? summaryEditorEl.value : currentSummary;
       const presentStudents = currentStudents.filter(st => st.attendance !== 'ABSENT');
       if (presentStudents.length === 0) {
         setReviewData(currentClass, currentSession, summaryText, currentStudents);
@@ -1830,6 +2106,123 @@ function openCheckpointCriteriaModal(studentIdx) {
       renderStudentsTable();
       close();
       toast.success(`Đã cập nhật tiêu chí Checkpoint cho ${student.name}.`);
+    };
+  }
+
+  modal.style.display = 'flex';
+}
+
+function openFinalCriteriaModal(studentIdx) {
+  const modal = document.getElementById('cp-criteria-modal');
+  const titleEl = document.getElementById('cp-modal-title');
+  const subEl = document.getElementById('cp-modal-subtitle');
+  const bodyEl = document.getElementById('cp-modal-body');
+  const btnSave = document.getElementById('btn-cp-modal-save');
+  const btnCancel = document.getElementById('btn-cp-modal-cancel');
+  const btnClose = document.getElementById('btn-cp-modal-close');
+  const student = currentStudents[studentIdx];
+  if (!modal || !bodyEl || !student) return;
+
+  const fd = recalculateFinalData(
+    student.finalData || buildAutoMappedFinalData(student.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig),
+    currentFinalBundle,
+    currentFinalGradingConfig
+  );
+  const groups = currentFinalBundle?.finalEvaluationGroups || [];
+  const demoQs = fd.demoQuestions || [];
+
+  if (titleEl) titleEl.textContent = `Chi tiết điểm Buổi 14 (Final) — ${student.name}`;
+  if (subEl) {
+    subEl.textContent = `Demo: ${fd.demoScore}/5 | Năng lực (ĐNL): ${fd.competencyScore}/5 | Tổng: ${fd.totalScore} (Rank ${fd.rank})`;
+  }
+
+  let demoSectionHtml = '';
+  if (demoQs.length > 0) {
+    demoSectionHtml = demoQs.map((q, qIdx) => `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px;">
+        <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(q.title)} <span style="color: #64748B; font-weight: 400;">(tối đa ${q.maxScore}đ)</span></span>
+        <input type="number" class="form-control final-modal-demo-input" data-q-idx="${qIdx}" min="0" max="${q.maxScore}" step="0.25" value="${q.score}" style="width: 88px; font-size: 12.5px; padding: 4px 8px;">
+      </div>
+    `).join('');
+  } else {
+    demoSectionHtml = `<div style="font-size: 12.5px; color: #64748B;">Chưa có danh sách tiêu chí Demo từ LMS (hiện đang dùng tổng điểm Demo: ${fd.demoScore}).</div>`;
+  }
+
+  let rateSectionHtml = '';
+  if (groups.length > 0) {
+    rateSectionHtml = groups.map(grp => {
+      const header = `<div style="font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 6px; padding-left: 2px;">${escapeHtml(grp.title)}</div>`;
+      const rows = (grp.areas || []).map(area => {
+        const val = Number(fd.rateGrades?.[area.id] ?? 4);
+        return `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
+            <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Tiêu chí năng lực')}</span>
+            <select class="form-control final-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
+              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+            </select>
+          </div>
+        `;
+      }).join('');
+      return header + rows;
+    }).join('');
+  } else {
+    rateSectionHtml = `<div style="font-size: 12.5px; color: #64748B;">Chưa có danh sách tiêu chí ĐNL từ LMS.</div>`;
+  }
+
+  bodyEl.innerHTML = `
+    <div>
+      <div style="font-size: 13px; font-weight: 700; color: #92400E; margin-bottom: 8px;">Chi tiết Điểm Demo (${escapeHtml(currentFinalBundle?.demoConfig?.areaName || 'Demo')})</div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">${demoSectionHtml}</div>
+    </div>
+    <div>
+      <div style="font-size: 13px; font-weight: 700; color: #334155; margin-bottom: 8px;">Đánh giá năng lực (ĐNL 1–5)</div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">${rateSectionHtml}</div>
+    </div>
+  `;
+
+  const collectModalFinalState = () => {
+    const nextRateGrades = { ...(fd.rateGrades || {}) };
+    bodyEl.querySelectorAll('.final-modal-rate-select').forEach(sel => {
+      const areaId = sel.getAttribute('data-area-id');
+      if (areaId) nextRateGrades[areaId] = Number(sel.value) || 4;
+    });
+    const nextDemoQs = demoQs.map(q => ({ ...q }));
+    bodyEl.querySelectorAll('.final-modal-demo-input').forEach(inp => {
+      const qIdx = parseInt(inp.getAttribute('data-q-idx'), 10);
+      if (nextDemoQs[qIdx]) {
+        const val = parseFloat(inp.value);
+        const maxS = Number(nextDemoQs[qIdx].maxScore) || 1;
+        nextDemoQs[qIdx].score = Number.isFinite(val) ? Math.max(0, Math.min(maxS, round2UI(val))) : 0;
+      }
+    });
+    return recalculateFinalData(
+      { ...fd, demoQuestions: nextDemoQs, rateGrades: nextRateGrades },
+      currentFinalBundle,
+      currentFinalGradingConfig
+    );
+  };
+
+  const updateSubPreview = () => {
+    if (!subEl) return;
+    const p = collectModalFinalState();
+    subEl.textContent = `Demo: ${p.demoScore}/5 | Năng lực (ĐNL): ${p.competencyScore}/5 | Tổng: ${p.totalScore} (Rank ${p.rank})`;
+  };
+
+  bodyEl.querySelectorAll('.final-modal-demo-input').forEach(inp => { inp.oninput = updateSubPreview; });
+  bodyEl.querySelectorAll('.final-modal-rate-select').forEach(sel => { sel.onchange = updateSubPreview; });
+
+  const close = () => { modal.style.display = 'none'; };
+  if (btnClose) btnClose.onclick = close;
+  if (btnCancel) btnCancel.onclick = close;
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+
+  if (btnSave) {
+    btnSave.onclick = () => {
+      student.finalData = collectModalFinalState();
+      saveCurrentDraft();
+      renderStudentsTable();
+      close();
+      toast.success(`Đã cập nhật điểm Final cho ${student.name}.`);
     };
   }
 

@@ -16,12 +16,8 @@ export const AI_PROVIDER_LIST = [
       'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.6-flash',
-      'gemini-3.5-flash',
       'gemini-3.1-flash-lite',
-      'gemini-2.5-flash-lite',
-      'gemini-2.5-flash',
-      'gemini-2.0-flash-lite',
-      'gemini-2.0-flash'
+      'gemini-2.5-flash-lite'
     ]
   },
   {
@@ -36,8 +32,7 @@ export const AI_PROVIDER_LIST = [
     priorityModels: [
       'gpt-4.1-mini',
       'gpt-4o-mini',
-      'gpt-4.1-nano',
-      'gpt-3.5-turbo'
+      'gpt-4.1-nano'
     ]
   },
   {
@@ -48,11 +43,12 @@ export const AI_PROVIDER_LIST = [
     baseUrl: 'https://api.groq.com/openai/v1',
     modelsEndpoint: 'https://api.groq.com/openai/v1/models',
     placeholder: 'gsk_••••••••••••••••••••••••••••••••',
-    defaultModel: 'llama-3.3-70b-versatile',
+    defaultModel: 'llama-3.1-8b-instant',
     priorityModels: [
-      'llama-3.3-70b-versatile',
       'llama-3.1-8b-instant',
-      'qwen-qwq-32b'
+      'openai/gpt-oss-20b',
+      'qwen/qwen3-32b',
+      'openai/gpt-oss-120b'
     ]
   },
   {
@@ -76,14 +72,13 @@ export const AI_PROVIDER_LIST = [
     baseUrl: 'https://openrouter.ai/api/v1',
     modelsEndpoint: 'https://openrouter.ai/api/v1/models',
     placeholder: 'sk-or-v1-••••••••••••••••••••••••••••',
-    defaultModel: 'google/gemini-2.5-flash-lite:free',
+    defaultModel: 'openrouter/free',
     priorityModels: [
-      'google/gemini-2.5-flash-lite:free',
-      'google/gemini-2.0-flash-exp:free',
+      'openrouter/free',
       'meta-llama/llama-3.3-70b-instruct:free',
       'qwen/qwen-2.5-72b-instruct:free',
       'deepseek/deepseek-chat-v3-0324:free',
-      'google/gemini-2.5-flash-lite',
+      'google/gemini-3.5-flash-lite',
       'openai/gpt-4o-mini'
     ]
   }
@@ -112,11 +107,11 @@ export function detectProviderFromKey(apiKey = '') {
   return null;
 }
 
-const EXCLUDED_NON_TEXT_RE = /(image|audio|tts|whisper|dall-e|embedding|moderation|realtime|transcribe|robotics|aqa|omni|speech|sora|veo|imagen|thinking-exp|computer-use)/i;
-const EXCLUDED_EXPENSIVE_REASONING_RE = /(^|[-_/.:])(pro|o1|o3|o4|reasoner|r1|opus)($|[-_/.:])/i;
+const EXCLUDED_NON_TEXT_RE = /(image|audio|tts|whisper|dall-e|embedding|moderation|realtime|transcribe|robotics|aqa|omni|speech|sora|veo|imagen|thinking-exp|computer-use|live|native-audio|nano-banana|lyria|deep-research|decision|guard|orpheus|compound|search-preview|codex|babbage|davinci|curie|ada|customtools)/i;
+const EXCLUDED_EXPENSIVE_REASONING_RE = /(^|[-_/.:])(pro|o1|o3|o4|reasoner|r1|opus|qwq)($|[-_/.:])/i;
 
 /**
- * Kiểm tra model có bị loại bỏ (tạo ảnh/audio, đắt tiền, hoặc reasoning đốt nhiều token) hay không.
+ * Kiểm tra model có bị loại bỏ (không hỗ trợ chat text, đã ngừng hoạt động/deprecated, hoặc reasoning đốt nhiều token) hay không.
  */
 export function isExcludedModel(providerId, modelId = '') {
   const id = String(modelId || '').trim();
@@ -125,9 +120,47 @@ export function isExcludedModel(providerId, modelId = '') {
   if (EXCLUDED_EXPENSIVE_REASONING_RE.test(id)) return true;
 
   const lower = id.toLowerCase();
+  if (providerId === 'gemini') {
+    if (
+      /^gemini-2\.0/.test(lower) ||
+      /^gemini-2\.5-flash(?!-lite)/.test(lower) ||
+      /^gemini-2\.5-pro/.test(lower) ||
+      /^gemini-3\.5-flash$/.test(lower) ||
+      /^gemini-3-pro/.test(lower) ||
+      /^gemini-3\.1-flash-lite-preview/.test(lower) ||
+      /^gemma-/.test(lower) ||
+      /^learnlm-/.test(lower) ||
+      /-preview-0[1-9]-202[56]$/.test(lower)
+    ) {
+      return true;
+    }
+  }
+  if (providerId === 'groq') {
+    if (lower === 'llama-3.3-70b-versatile' || lower === 'qwen-qwq-32b') {
+      return true;
+    }
+  }
   if (providerId === 'deepseek' && lower.includes('reasoner')) return true;
-  if (providerId === 'openai' && (/^gpt-4(?!\.1-mini|\.1-nano|o-mini)/.test(lower) || /^gpt-5(?!-mini|-nano)/.test(lower))) {
-    return true;
+  if (providerId === 'openai') {
+    if (/^gpt-3\.5/.test(lower) || /-instruct$/.test(lower) || lower === 'chatgpt-4o-latest') {
+      return true;
+    }
+    if (/^gpt-4(?!\.1-mini|\.1-nano|o-mini)/.test(lower) || /^gpt-5(?!-mini|-nano)/.test(lower)) {
+      return true;
+    }
+  }
+  if (providerId === 'openrouter') {
+    if (
+      /^google\/gemini-2\.0-/.test(lower) ||
+      /^google\/gemini-2\.5-flash(?!-lite)/.test(lower) ||
+      /^google\/gemini-2\.5-pro/.test(lower) ||
+      lower === 'google/gemini-2.5-flash-lite' ||
+      lower === 'google/gemini-2.5-flash-lite:free' ||
+      lower === 'openrouter/auto' ||
+      lower.endsWith(':online')
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -158,7 +191,7 @@ export function pickBestEconomicalModel(providerId = 'gemini', availableModels =
 
   if (providerId === 'openrouter') {
     for (const target of cfg.priorityModels) {
-      if (target.endsWith(':free')) {
+      if (target === 'openrouter/free' || target.endsWith(':free')) {
         const match = findMatch(target);
         if (match) return match.id;
       }

@@ -17,10 +17,7 @@
         "Vận dụng các câu lệnh cơ bản của Python để giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": "",
-      "studentBookPages": "4-5",
-      "studentBookPageFrom": 3,
-      "studentBookPageTo": 8
+      "reviewDocUrl": ""
     },
     "2": {
       "sessionNumber": 2,
@@ -34,8 +31,8 @@
       ],
       "slideUrl": "",
       "reviewDocUrl": "",
-      "studentBookPageFrom": 9,
-      "studentBookPageTo": 14
+      "studentBookPageFrom": 3,
+      "studentBookPageTo": 6
     },
     "3": {
       "sessionNumber": 3,
@@ -49,8 +46,8 @@
       ],
       "slideUrl": "",
       "reviewDocUrl": "",
-      "studentBookPageFrom": 9,
-      "studentBookPageTo": 14
+      "studentBookPageFrom": 3,
+      "studentBookPageTo": 6
     },
     "4": {
       "sessionNumber": 4,
@@ -94,8 +91,8 @@
       ],
       "slideUrl": "",
       "reviewDocUrl": "",
-      "studentBookPageFrom": 19,
-      "studentBookPageTo": 22
+      "studentBookPageFrom": 7,
+      "studentBookPageTo": 12
     },
     "7": {
       "sessionNumber": 7,
@@ -109,8 +106,8 @@
       ],
       "slideUrl": "",
       "reviewDocUrl": "",
-      "studentBookPageFrom": 19,
-      "studentBookPageTo": 22
+      "studentBookPageFrom": 12,
+      "studentBookPageTo": 17
     },
     "8": {
       "sessionNumber": 8,
@@ -123,7 +120,9 @@
         "Đề xuất và đánh giá được giải pháp tối ưu để giải quyết vấn đề."
       ],
       "slideUrl": "",
-      "reviewDocUrl": ""
+      "reviewDocUrl": "",
+      "studentBookPageFrom": 17,
+      "studentBookPageTo": 22
     },
     "9": {
       "sessionNumber": 9,

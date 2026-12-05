@@ -95,20 +95,27 @@ export function normalizeStyleConfig(input) {
   };
 }
 
-export function buildStylePrompt(styleConfig) {
+export function buildStylePrompt(styleConfig, options = {}) {
   const cfg = normalizeStyleConfig(styleConfig);
+  const rawCourseType = typeof options === 'string'
+    ? options
+    : (options && (options.courseType || options.group));
+  const isRobotics = String(rawCourseType || '').toUpperCase() === 'ROB';
+
+  const specificConstraint = isRobotics
+    ? 'BẮT BUỘC nhắc đích danh tên chủ đề/mô hình, tên linh kiện hoặc khối lệnh điều khiển cụ thể của buổi học vào nhận xét; TUYỆT ĐỐI TRÁNH câu chung chung, sáo rỗng.'
+    : 'BẮT BUỘC nhắc đích danh tên chủ đề/dự án, tên khối lệnh hoặc kiến thức lập trình cụ thể của buổi học vào nhận xét; TUYỆT ĐỐI TRÁNH câu chung chung, sáo rỗng.';
+
   const commonConstraints = [
     'TUYỆT ĐỐI KHÔNG tự bịa hoặc chèn họ tên riêng của học viên vào nội dung nhận xét.',
     'TUYỆT ĐỐI KHÔNG dùng ký tự Markdown (không dùng **, ##, *, `).',
     'Chỉ dùng đại từ xưng hô là "con" (viết hoa "Con" ở đầu câu), văn phong tiếng Việt sư phạm, chân thành, sạch đẹp để hiển thị trực tiếp trên MindX LMS.',
-    'BẮT BUỘC nhắc đích danh tên chủ đề/mô hình, tên linh kiện cụ thể (VD: động cơ, cảm biến mắt, Led-Bumper...) hoặc tên khối lệnh/kiến thức lập trình cụ thể của buổi học vào nhận xét; TUYỆT ĐỐI TRÁNH câu chung chung, sáo rỗng kiểu "phối hợp các linh kiện để giải quyết đề bài" hay "nắm bắt các bước ôn tập kiến thức".'
+    specificConstraint
   ].join('\n- ');
 
-  const fewShotExample = `Ví dụ văn phong & độ chi tiết chuẩn (áp dụng linh hoạt theo chủ đề, linh kiện/khối lệnh thực tế của buổi học và ghi chú từng học viên):
-- Thái độ học tập: Trong buổi học [Tên chủ đề], con có thái độ hợp tác tốt, biết lắng nghe hướng dẫn và chủ động phối hợp với các bạn trong quá trình thực hiện thử thách.
-- Kỹ năng lắp ráp / Thực hành: Con đã nắm được cách kết nối các bộ phận cơ bản, biết sử dụng động cơ và bố trí các linh kiện như cảm biến mắt, Led-Bumper theo đúng yêu cầu mô hình. Tuy nhiên, khi lắp các cụm chi tiết phức tạp, con vẫn cần thêm thời gian để xác định vị trí lắp ráp hợp lý.
-- Kỹ năng lập trình / Tư duy logic: Con hiểu được các chức năng điều khiển cơ bản và có thể hoàn thành chương trình khi có gợi ý từ giáo viên.
-- Điều cần cải thiện: Con cần chủ động ôn lại cách sử dụng các khối lệnh, đặc biệt là cách kết hợp động cơ và cảm biến để robot vận hành chính xác theo mục tiêu đề bài.`;
+  const fewShotExample = isRobotics
+    ? 'Ví dụ văn phong chuẩn (Robotics): Trong buổi học [Tên chủ đề], con hợp tác nhóm tốt, lắp ráp chắc chắn các bộ phận chính và lập trình điều khiển robot hoàn thành thử thách theo hướng dẫn. Con cần chú ý căn chỉnh linh kiện chính xác hơn và ôn lại cách kết hợp khối lệnh để mô hình vận hành ổn định.'
+    : 'Ví dụ văn phong chuẩn (Lập trình): Trong buổi học [Tên chủ đề], con tập trung tiếp thu kiến thức, vận dụng tốt các khối lệnh và cấu trúc lập trình trọng tâm để hoàn thiện sản phẩm. Con cần chủ động kiểm tra lại luồng logic và rèn kỹ năng tự sửa lỗi (debug) cẩn thận hơn ở các thử thách nâng cao.';
 
   if (cfg.mode === 'custom') {
     const criteriaList = parseCustomCriteria(cfg.customCriteria);

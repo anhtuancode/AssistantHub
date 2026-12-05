@@ -23,11 +23,11 @@ import {
 import {
   getProviderConfig,
   detectProviderFromKey,
-  pickBestEconomicalModel
+  pickBestEconomicalModel,
+  filterEconomicalModels,
+  isExcludedModel
 } from '../config/aiProviders.js';
 
-const STORAGE_KEY_LMS = 'mindx_lms_config';
-const STORAGE_KEY_GEMINI = 'mindx_gemini_config';
 const STORAGE_KEY_GEMINI_MODELS = 'mindx_gemini_models_cache';
 const STORAGE_KEY_AI_MODELS_BY_PROVIDER = 'mindx_ai_models_by_provider';
 
@@ -157,6 +157,13 @@ async function loadSavedConfigs() {
       if (emailInp && lms.email) emailInp.value = lms.email;
       if (nameInp && lms.name) nameInp.value = lms.name;
       if (passInp && lms.pass) passInp.value = lms.pass;
+      if (lms.name && typeof lms.name === 'string' && lms.name.trim()) {
+        try {
+          if (!localStorage.getItem('mindx_teacher_name')) {
+            localStorage.setItem('mindx_teacher_name', lms.name.trim());
+          }
+        } catch (_) {}
+      }
     }
 
     const chromeModels = await readChromeStorage(STORAGE_KEY_AI_MODELS_BY_PROVIDER);
@@ -197,8 +204,12 @@ async function loadSavedConfigs() {
     const keyInp = document.getElementById('cfg-gemini-key');
     if (keyInp) keyInp.value = aiState.apiKeys[activeProvider] || '';
 
-    const cachedList = modelsByProvider[activeProvider] || [];
-    populateGeminiModelOptions(cachedList, aiState.models[activeProvider] || 'auto');
+    const cachedList = filterEconomicalModels(activeProvider, modelsByProvider[activeProvider] || []);
+    modelsByProvider[activeProvider] = cachedList;
+    const savedModel = aiState.models[activeProvider] || 'auto';
+    const resolvedSavedModel = (savedModel !== 'auto' && isExcludedModel(activeProvider, savedModel)) ? 'auto' : savedModel;
+    aiState.models[activeProvider] = resolvedSavedModel;
+    populateGeminiModelOptions(cachedList, resolvedSavedModel);
   } catch (err) {
     console.warn('[Config] Lỗi đọc cấu hình:', err);
   }
@@ -224,23 +235,8 @@ export function getGeminiConfig() {
   const modelSel = document.getElementById('cfg-gemini-model');
 
   const provider = (providerSel ? providerSel.value : aiState.provider) || 'gemini';
-  let key = keyInp ? keyInp.value.trim() : (aiState.apiKeys[provider] || '');
-  let model = modelSel ? modelSel.value : (aiState.models[provider] || 'auto');
-
-  if (!key) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_GEMINI) || '{}');
-      const savedKey = (saved.apiKeys && saved.apiKeys[provider]) || (saved.provider === provider ? saved.key : '') || '';
-      if (typeof savedKey === 'string' && savedKey.trim()) {
-        key = savedKey.trim();
-        if (keyInp) keyInp.value = key;
-      }
-      const savedModel = (saved.models && saved.models[provider]) || saved.model;
-      if ((!model || model === 'auto') && savedModel) {
-        model = savedModel;
-      }
-    } catch (_) {}
-  }
+  const key = keyInp ? keyInp.value.trim() : (aiState.apiKeys[provider] || '');
+  const model = modelSel ? modelSel.value : (aiState.models[provider] || 'auto');
 
   return {
     provider,
@@ -368,8 +364,12 @@ function bindConfigEvents() {
       const savedKey = aiState.apiKeys[nextProvider] || '';
       if (geminiKeyInp) geminiKeyInp.value = savedKey;
 
-      const cachedList = modelsByProvider[nextProvider] || [];
-      populateGeminiModelOptions(cachedList, aiState.models[nextProvider] || 'auto');
+      const cachedList = filterEconomicalModels(nextProvider, modelsByProvider[nextProvider] || []);
+      modelsByProvider[nextProvider] = cachedList;
+      const savedModel = aiState.models[nextProvider] || 'auto';
+      const resolvedSavedModel = (savedModel !== 'auto' && isExcludedModel(nextProvider, savedModel)) ? 'auto' : savedModel;
+      aiState.models[nextProvider] = resolvedSavedModel;
+      populateGeminiModelOptions(cachedList, resolvedSavedModel);
       setAutoModelNote('');
       persistAiConfig();
 

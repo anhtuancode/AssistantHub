@@ -348,16 +348,12 @@
               </div>
             </div>
 
-            <!-- Vùng mở rộng Textarea Summary + Nút tạo bằng AI -->
+            <!-- Vùng mở rộng Textarea Summary -->
             <div id="students-summary-collapse" class="students-summary-collapse" style="display: none;">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
                 <span class="text-muted" style="font-size: 12px;">Nội dung chung của buổi học để lưu vào tab Comments trên LMS</span>
-                <button type="button" id="btn-ai-generate-summary" class="btn btn-secondary btn-xs" style="color: #DC2626; font-weight: 600;">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                  Tạo nội dung bằng AI
-                </button>
               </div>
-              <textarea id="students-summary-editor" class="form-control" rows="3" placeholder="Nhập tóm tắt buổi học hoặc nhấp 'Tạo nội dung bằng AI'..."></textarea>
+              <textarea id="students-summary-editor" class="form-control" rows="3" placeholder="Nhập tóm tắt buổi học..."></textarea>
             </div>
           </div>
 
@@ -463,8 +459,30 @@
                 </div>
 
                 <div class="form-group" style="margin-bottom: 16px;">
-                  <label for="review-current-student-comment" style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">Nội dung nhận xét (chỉnh sửa trực tiếp):</label>
+                  <label id="review-comment-label" for="review-current-student-comment" style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">Nội dung nhận xét (chỉnh sửa trực tiếp):</label>
                   <textarea id="review-current-student-comment" class="form-control" rows="5" style="font-size: 13.5px; line-height: 1.6;"></textarea>
+                </div>
+
+                <!-- Khối Thư từ MindX (Chỉ hiện ở Buổi 14 Final) -->
+                <div id="review-final-letter-section" style="display: none; margin-bottom: 16px; padding: 14px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+                    <div>
+                      <div style="font-weight: 700; font-size: 13.5px; color: #92400E;">✉️ Thư từ MindX (Buổi 14 — Tự động điền từ giáo trình, có thể chỉnh sửa)</div>
+                      <div id="review-final-score-summary" style="font-size: 12px; color: #78350F; margin-top: 2px;"></div>
+                    </div>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 10px;">
+                    <label for="review-letter-learned" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Con đã học được gì từ MindX?</label>
+                    <textarea id="review-letter-learned" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Nội dung đã học trong khóa..."></textarea>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 10px;">
+                    <label for="review-letter-suggestions" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Những điều MindX muốn đề xuất tới bố mẹ:</label>
+                    <textarea id="review-letter-suggestions" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Đề xuất rèn luyện theo xếp loại &amp; ghi chú học viên..."></textarea>
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="review-letter-future" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Định hướng tương lai cho học viên:</label>
+                    <textarea id="review-letter-future" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Liên hệ lộ trình khóa học tiếp theo..."></textarea>
+                  </div>
                 </div>
 
                 <div id="review-progress-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px;">
@@ -558,26 +576,6 @@
             </div>
           </div>
 
-          <!-- Modal Gắn Link lắp ráp -->
-          <div id="modal-build-url" class="curriculum-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="build-modal-title">
-            <div class="curriculum-modal-card">
-              <div class="curriculum-modal-header">
-                <h3 id="build-modal-title">Gắn Link lắp ráp</h3>
-                <button type="button" id="btn-close-build-modal" class="curriculum-modal-close" aria-label="Đóng">&times;</button>
-              </div>
-              <div class="curriculum-modal-body">
-                <p id="build-modal-subtitle" class="text-muted" style="font-size: 12.5px; margin-top: 0;">Dán đường dẫn hướng dẫn lắp ráp cho buổi học:</p>
-                <div class="form-group" style="margin-bottom: 12px;">
-                  <input type="text" id="input-build-url" class="form-control" placeholder="https://drive.google.com/... hoặc link hướng dẫn lắp ráp">
-                </div>
-              </div>
-              <div class="curriculum-modal-footer">
-                <button type="button" id="btn-cancel-build-modal" class="btn btn-secondary btn-sm">Đóng</button>
-                <button type="button" id="btn-save-build-url" class="btn btn-primary btn-sm">Lưu Link lắp ráp</button>
-              </div>
-            </div>
-          </div>
-
           <!-- Modal Mã QR -->
           <div id="modal-qr" class="curriculum-modal-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
             <div class="curriculum-modal-card curriculum-qr-modal-card">
@@ -666,10 +664,6 @@
 
                 <div class="zalo-class-note-row">
                   <input type="text" id="input-zalo-class-note" class="form-control" placeholder="Ghi chú thêm tình huống thực tế của lớp (VD: nhóm bàn cuối nói chuyện nhiều)...">
-                  <button type="button" id="btn-zalo-ai-class-comment" class="btn btn-secondary btn-sm zalo-ai-class-btn">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                    <span>Tạo nhận xét lớp bằng AI</span>
-                  </button>
                 </div>
               </div>
 

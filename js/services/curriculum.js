@@ -1,6 +1,6 @@
 /**
  * CurriculumService (Web ES Module)
- * Quản lý tra cứu dữ liệu 24 khóa học MindX và lưu trữ tùy chỉnh qua localStorage.
+ * Quản lý tra cứu dữ liệu 25 khóa học MindX và lưu trữ tùy chỉnh qua localStorage.
  */
 
 const STORAGE_KEY_STUDENTBOOK = 'mindx_studentbook_overrides';
@@ -148,7 +148,7 @@ export class CurriculumService {
   }
 
   /**
-   * Tải toàn bộ 24 khóa học và trả về cấu trúc sẵn sàng cho giao diện
+   * Tải toàn bộ 25 khóa học và trả về cấu trúc sẵn sàng cho giao diện
    */
   async getAllCourses() {
     const indexData = await this.getIndexData();
@@ -157,7 +157,7 @@ export class CurriculumService {
     const aliases = indexData.courseAliases || {};
     const codes = Object.keys(aliases);
 
-    // Tải song song tất cả 24 file giáo trình
+    // Tải song song tất cả 25 file giáo trình
     await Promise.all(
       codes.map(async (code) => {
         if (!this.coursesCache[code]) {
@@ -424,6 +424,149 @@ export class CurriculumService {
       sessionNumber,
       session: normalizedSession,
       formattedSummary
+    };
+  }
+
+  /**
+   * Trả về mã khóa học tiếp theo theo lộ trình chuẩn MindX (C4K & Robotics).
+   */
+  getNextCourseCode(courseCode = '') {
+    const code = String(courseCode || '').trim().toUpperCase();
+    const NEXT_COURSE_MAP = {
+      // Coding (C4K)
+      SB: 'SA',
+      SA: 'SI',
+      SI: 'GB',
+      GB: 'GA',
+      GA: 'GI',
+      GI: 'PTB',
+      PTB: 'PTA',
+      PTA: 'PTI',
+      PTI: 'JSB',
+      JSB: 'JSA',
+      JSA: 'JSI',
+      JSI: 'CSB',
+      CSB: 'CSA',
+      CSA: 'CSI',
+      CSI: '18+',
+      // Robotics (ROB)
+      PREB: 'PREA',
+      PREA: 'PREI',
+      PREI: 'ARMB',
+      ARMB: 'ARMA',
+      ARMA: 'ARMI',
+      ARMI: 'SEMIB',
+      SEMIB: 'SEMIA',
+      SEMIA: 'SEMII',
+      SEMII: 'ROBOTICS_ADVANCED'
+    };
+    return NEXT_COURSE_MAP[code] || '';
+  }
+
+  /**
+   * Tổng hợp nội dung đã học của khóa hiện tại + thông tin khóa kế tiếp (phục vụ Thư từ MindX Buổi 14).
+   */
+  async getCourseProgressionContext(classCodeOrCourseCode = '') {
+    const resolved = this.extractCourseCode(classCodeOrCourseCode);
+    const courseCode = resolved || String(classCodeOrCourseCode || '').trim().toUpperCase();
+    const currentData = courseCode ? await this.getMergedCourseData(courseCode).catch(() => null) : null;
+
+    const getTopicTitles = (data) => {
+      if (!data) return [];
+      const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      return sessions
+        .filter(s => s && Number(s.sessionNumber) <= 13 && s.title && !/checkpoint|bảo vệ|thuyết trình|sản phẩm cuối khóa/i.test(s.title))
+        .map(s => String(s.title).trim())
+        .filter(Boolean);
+    };
+
+    const nextCode = this.getNextCourseCode(courseCode);
+    let nextCourse = null;
+    if (nextCode === '18+') {
+      nextCourse = {
+        code: '18+',
+        name: 'Khóa học lập trình chuyên sâu 18+ tại MindX',
+        topics: [],
+        overview: 'Phát triển tư duy kỹ thuật phần mềm chuyên sâu, xây dựng sản phẩm thực tế quy mô lớn và định hướng nghề nghiệp công nghệ.'
+      };
+    } else if (nextCode === 'ROBOTICS_ADVANCED') {
+      nextCourse = {
+        code: 'ROBOTICS_ADVANCED',
+        name: 'Lộ trình Robotics nâng cao / Thi đấu chuyên sâu',
+        topics: [],
+        overview: 'Tiếp tục phát triển kỹ năng thiết kế cơ khí, lập trình điều khiển robot nâng cao và tư duy giải quyết vấn đề thực tế.'
+      };
+    } else if (nextCode) {
+      const nextData = await this.getMergedCourseData(nextCode).catch(() => null);
+      const nextTopics = getTopicTitles(nextData);
+      nextCourse = {
+        code: nextCode,
+        name: nextData?.courseName || nextCode,
+        platform: nextData?.platform || '',
+        topics: nextTopics,
+        overview: nextTopics.slice(0, 8).join(', ')
+      };
+    }
+
+    const curTopics = getTopicTitles(currentData);
+    return {
+      currentCourse: {
+        code: courseCode,
+        name: currentData?.courseName || courseCode || 'khóa học tại MindX',
+        platform: currentData?.platform || '',
+        category: currentData?.category || '',
+        topics: curTopics,
+        overview: curTopics.slice(0, 10).join(', ')
+      },
+      nextCourse
+    };
+  }
+
+  /**
+   * Tạo sẵn 3 đoạn nội dung Thư từ MindX hoàn toàn từ dữ liệu giáo trình + lộ trình khóa sau (không dùng AI).
+   */
+  async buildDefaultStudentLetter({ classCode = '', rating = 'Khá', note = '' } = {}) {
+    const { currentCourse, nextCourse } = await this.getCourseProgressionContext(classCode);
+    const curName = currentCourse.name || classCode || 'khóa học tại MindX';
+    const platformHint = currentCourse.platform ? ` trên nền tảng ${currentCourse.platform}` : '';
+
+    // 1. Con đã học được gì từ MindX?
+    const topics = currentCourse.topics || [];
+    const learnedFromMindx = topics.length > 0
+      ? `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị và thực hành các kiến thức trọng tâm gồm: ${topics.slice(0, 8).join(', ')}. Bên cạnh kiến thức nền tảng, học viên còn vận dụng tổng hợp những gì đã học để tự tay thiết kế, hoàn thiện và thuyết trình sản phẩm cuối khóa của riêng mình.`
+      : `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị kiến thức nền tảng vững chắc, rèn luyện tư duy logic và vận dụng thực hành để tự tay xây dựng, hoàn thiện sản phẩm cuối khóa.`;
+
+    // 2. Những điều MindX muốn đề xuất tới bố mẹ
+    const ratingAdviceMap = {
+      'Giỏi': `Học viên có nền tảng và khả năng tiếp thu rất tốt trong suốt khóa ${curName}. Gia đình có thể khuyến khích con tiếp tục mở rộng, sáng tạo thêm tính năng mới cho sản phẩm và thử sức với các bài toán nâng cao hơn.`,
+      'Khá': `Học viên đã hoàn thành tốt các yêu cầu của khóa ${curName}. Gia đình nên khuyến khích con chủ động ôn tập lại kiến thức trọng tâm, thực hành đều đặn và rèn thêm sự tự tin khi trình bày ý tưởng sản phẩm.`,
+      'Trung bình khá': `Học viên có tinh thần cố gắng và đã hoàn thành khóa ${curName}. Gia đình nên đồng hành nhắc con ôn tập kỹ lại các khái niệm cốt lõi, hoàn thành đầy đủ bài tập thực hành để thao tác vững vàng và nhanh nhẹn hơn.`,
+      'Trung bình': `Học viên đã nỗ lực hoàn thành khóa ${curName}. Gia đình nên dành thêm thời gian hỗ trợ con xem lại các bài học nền tảng và luyện tập từng bước nhỏ ở nhà để củng cố kiến thức chắc chắn hơn.`,
+      'Yếu': `Học viên cần thêm thời gian để làm quen và củng cố kiến thức nền tảng của khóa ${curName}. Gia đình nên đồng hành sát sao, khích lệ con ôn lại các ví dụ cơ bản và thực hành thường xuyên để tiến bộ vững chắc hơn.`
+    };
+    const baseSuggestion = ratingAdviceMap[rating] || ratingAdviceMap['Khá'];
+    const cleanNote = String(note || '').trim();
+    const suggestionsFromMindx = cleanNote
+      ? `${baseSuggestion} Ghi chú thêm từ giáo viên trong buổi tổng kết: ${cleanNote}.`
+      : baseSuggestion;
+
+    // 3. Định hướng tương lai cho học viên (liên hệ khóa tiếp theo)
+    let futureDirection = '';
+    if (nextCourse && nextCourse.code === '18+') {
+      futureDirection = `Sau khi hoàn thành khóa ${curName}, học viên đã sẵn sàng tiến tới ${nextCourse.name}. Ở chặng tiếp theo, học viên sẽ tiếp tục đào sâu kỹ thuật phần mềm chuyên nghiệp, rèn luyện tư duy thiết kế hệ thống và xây dựng các sản phẩm công nghệ thực tế có chiều sâu hơn.`;
+    } else if (nextCourse && nextCourse.topics && nextCourse.topics.length > 0) {
+      const nextPlatform = nextCourse.platform ? ` (${nextCourse.platform})` : '';
+      futureDirection = `Ở chặng học tiếp theo với khóa ${nextCourse.name}${nextPlatform}, học viên sẽ tiếp tục kế thừa nền tảng từ khóa ${curName} để khám phá các chủ đề nâng cao hơn như: ${nextCourse.topics.slice(0, 6).join(', ')}. Từ đó, học viên từng bước nâng cao tư duy giải quyết vấn đề và khả năng tự xây dựng các dự án công nghệ hoàn chỉnh.`;
+    } else if (nextCourse) {
+      futureDirection = `Ở chặng học tiếp theo với ${nextCourse.name}, học viên sẽ tiếp tục phát huy nền tảng đã đạt được từ khóa ${curName}: ${nextCourse.overview}`;
+    } else {
+      futureDirection = `Trong các chặng học tiếp theo tại MindX, học viên sẽ tiếp tục mở rộng kiến thức chuyên sâu, phát triển tư duy công nghệ và rèn luyện kỹ năng xây dựng sản phẩm thực tế ngày càng hoàn thiện hơn.`;
+    }
+
+    return {
+      learnedFromMindx,
+      suggestionsFromMindx,
+      futureDirection
     };
   }
 }

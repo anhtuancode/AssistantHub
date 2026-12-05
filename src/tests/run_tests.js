@@ -987,39 +987,57 @@ async function main() {
     assert.strictEqual(detectProviderFromKey(''), null);
   });
 
-  // 17. Multi-Provider Test 2 — pickBestEconomicalModel()
-  await runTest('Multi-Provider Test 2: pickBestEconomicalModel() picks cheapest/fastest model and filters pro/o1/o3/reasoner', async () => {
+  // 17. Multi-Provider Test 2 — pickBestEconomicalModel() & dead/unusable model filtering
+  await runTest('Multi-Provider Test 2: pickBestEconomicalModel() picks cheapest/fastest model and filters dead/unusable/reasoning models', async () => {
     const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
     const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
-    const { pickBestEconomicalModel, filterEconomicalModels } = await import(providersUrl);
+    const { pickBestEconomicalModel, filterEconomicalModels, isExcludedModel } = await import(providersUrl);
 
     const geminiModels = [
       { id: 'gemini-2.5-pro' },
       { id: 'gemini-2.0-flash' },
       { id: 'gemini-2.5-flash' },
+      { id: 'gemini-3.8-live' },
+      { id: 'gemini-nano-banana-2.1' },
+      { id: 'gemma-3-27b-it' },
       { id: 'gemini-2.5-flash-lite' },
       { id: 'gemini-2.5-flash-image' }
     ];
     assert.strictEqual(pickBestEconomicalModel('gemini', geminiModels), 'gemini-2.5-flash-lite');
-    assert.strictEqual(filterEconomicalModels('gemini', geminiModels).some(m => m.id.includes('pro') || m.id.includes('image')), false);
+    const filteredGemini = filterEconomicalModels('gemini', geminiModels);
+    assert.strictEqual(filteredGemini.length, 1);
+    assert.strictEqual(filteredGemini[0].id, 'gemini-2.5-flash-lite');
 
     const openaiModels = [
       { id: 'o1-preview' },
       { id: 'o3-mini' },
+      { id: 'gpt-3.5-turbo' },
+      { id: 'babbage-002' },
       { id: 'gpt-4o' },
       { id: 'gpt-4o-mini' },
       { id: 'gpt-4.1-mini' },
       { id: 'tts-1' }
     ];
     assert.strictEqual(pickBestEconomicalModel('openai', openaiModels), 'gpt-4.1-mini');
-    assert.strictEqual(filterEconomicalModels('openai', openaiModels).some(m => m.id.startsWith('o1') || m.id.startsWith('o3') || m.id === 'tts-1'), false);
+    assert.strictEqual(filterEconomicalModels('openai', openaiModels).some(m => (
+      m.id.startsWith('o1') || m.id.startsWith('o3') || m.id === 'tts-1' || m.id === 'gpt-3.5-turbo' || m.id === 'babbage-002'
+    )), false);
 
     const groqModels = [
       { id: 'whisper-large-v3' },
+      { id: 'llama-3.3-70b-versatile' },
+      { id: 'qwen-qwq-32b' },
+      { id: 'meta-llama/llama-guard-4-12b' },
+      { id: 'canopylabs/orpheus-v1-english' },
+      { id: 'groq/compound' },
       { id: 'llama-3.1-8b-instant' },
-      { id: 'llama-3.3-70b-versatile' }
+      { id: 'openai/gpt-oss-20b' }
     ];
-    assert.strictEqual(pickBestEconomicalModel('groq', groqModels), 'llama-3.3-70b-versatile');
+    assert.strictEqual(pickBestEconomicalModel('groq', groqModels), 'llama-3.1-8b-instant');
+    assert.deepStrictEqual(
+      filterEconomicalModels('groq', groqModels).map(m => m.id),
+      ['llama-3.1-8b-instant', 'openai/gpt-oss-20b']
+    );
 
     const deepseekModels = [
       { id: 'deepseek-reasoner' },
@@ -1030,10 +1048,14 @@ async function main() {
 
     const openrouterModels = [
       { id: 'openai/gpt-4o-mini' },
-      { id: 'google/gemini-2.5-flash-lite' },
+      { id: 'google/gemini-2.0-flash-exp:free' },
+      { id: 'google/gemini-2.5-flash-lite:free' },
       { id: 'meta-llama/llama-3.3-70b-instruct:free' }
     ];
     assert.strictEqual(pickBestEconomicalModel('openrouter', openrouterModels), 'meta-llama/llama-3.3-70b-instruct:free');
+    assert.strictEqual(isExcludedModel('openrouter', 'google/gemini-2.0-flash-exp:free'), true);
+    assert.strictEqual(isExcludedModel('openrouter', 'google/gemini-2.5-flash-lite:free'), true);
+    assert.strictEqual(isExcludedModel('openrouter', 'openrouter/free'), false);
   });
 
   // 18. Multi-Provider Test 3 — Payload & commentStyleConfig for both Gemini and OpenAI-compatible
@@ -1076,14 +1098,14 @@ async function main() {
       { name: 'HS A', rating: 'Giỏi', note: 'Chăm chỉ', studentIndex: 0 },
       { classCode: 'C4K-1', title: 'Buổi 2', sessionNumber: 2, summary: 'Biến và vòng lặp' },
       'gsk_TestGroqKey',
-      'llama-3.3-70b-versatile',
+      'llama-3.1-8b-instant',
       styleConfig,
       'groq'
     );
 
     assert.strictEqual(capturedGroqUrl, 'https://api.groq.com/openai/v1/chat/completions');
     assert.strictEqual(capturedGroqAuth, 'Bearer gsk_TestGroqKey');
-    assert.strictEqual(capturedGroqBody.model, 'llama-3.3-70b-versatile');
+    assert.strictEqual(capturedGroqBody.model, 'llama-3.1-8b-instant');
     assert.strictEqual(capturedGroqBody.max_tokens, 1536);
     assert.strictEqual(capturedGroqBody.messages[0].role, 'system');
     assert.ok(capturedGroqBody.messages[0].content.includes('Thái độ học tập'));
@@ -1100,7 +1122,7 @@ async function main() {
         json: async () => ({ choices: [{ message: { content: 'OK' } }] })
       };
     };
-    const testRes = await geminiClient.testConnection('gsk_TestGroqKey', 'llama-3.3-70b-versatile', 'groq');
+    const testRes = await geminiClient.testConnection('gsk_TestGroqKey', 'llama-3.1-8b-instant', 'groq');
     assert.strictEqual(testRes.success, true);
     assert.strictEqual(capturedTestBody.max_tokens, 10);
     assert.strictEqual(capturedTestBody.messages[0].content, 'Trả lời: OK');
@@ -2920,6 +2942,878 @@ async function main() {
     const thMatches = studentsSec.match(/<th[\s>]/g) || [];
     assert.strictEqual(thMatches.length, 6, `Expected 6 table columns in tab-students, got ${thMatches.length}`);
     assert.strictEqual(/on(click|change|input|submit)=/i.test(studentsSec), false, 'No inline event handlers in tab-students');
+  });
+
+  // 39. PTB Homework mapping (sessions 1, 2, 3, 6, 7, 8), Python Checkpoint/SPCK preservation & reactive DOM sync
+  await runTest('Zalo PTB Homework: PTB_HOMEWORK_CONFIG, PTB.json alignment, Session 1 custom note, pages 2/3/6/7/8 & reactive sync', async () => {
+    const store = {};
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    };
+    global.document = {
+      getElementById: () => null,
+      querySelectorAll: () => []
+    };
+
+    const ptbJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/curriculum/PTB.json'), 'utf8'));
+    const ptbSessions = Object.values(ptbJson.sessions);
+    const ptbCourse = {
+      ...ptbJson,
+      code: 'PTB',
+      name: ptbJson.courseName,
+      sessions: ptbSessions
+    };
+
+    // Verify PTB.json itself has exact updated page ranges
+    assert.strictEqual(ptbJson.sessions['1'].studentBookPageFrom, undefined);
+    assert.strictEqual(ptbJson.sessions['1'].studentBookPageTo, undefined);
+    assert.strictEqual(ptbJson.sessions['2'].studentBookPageFrom, 3);
+    assert.strictEqual(ptbJson.sessions['2'].studentBookPageTo, 6);
+    assert.strictEqual(ptbJson.sessions['3'].studentBookPageFrom, 3);
+    assert.strictEqual(ptbJson.sessions['3'].studentBookPageTo, 6);
+    assert.strictEqual(ptbJson.sessions['6'].studentBookPageFrom, 7);
+    assert.strictEqual(ptbJson.sessions['6'].studentBookPageTo, 12);
+    assert.strictEqual(ptbJson.sessions['7'].studentBookPageFrom, 12);
+    assert.strictEqual(ptbJson.sessions['7'].studentBookPageTo, 17);
+    assert.strictEqual(ptbJson.sessions['8'].studentBookPageFrom, 17);
+    assert.strictEqual(ptbJson.sessions['8'].studentBookPageTo, 22);
+
+    const rawCurriculum = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const currUrl = `data:text/javascript;base64,${Buffer.from(rawCurriculum, 'utf8').toString('base64')}`;
+    const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
+    const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
+
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+      .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
+      .replace("from '../services/toast.js'", `from '${toastUrl}'`);
+    const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
+    const {
+      PTB_HOMEWORK_CONFIG,
+      resolveHomeworkDefaults,
+      buildCodingHomeworkContent,
+      initZaloTab,
+      renderZaloReportPreview
+    } = await import(zaloUrl);
+
+    assert.ok(PTB_HOMEWORK_CONFIG[1] && PTB_HOMEWORK_CONFIG[2] && PTB_HOMEWORK_CONFIG[3] && PTB_HOMEWORK_CONFIG[6] && PTB_HOMEWORK_CONFIG[7] && PTB_HOMEWORK_CONFIG[8]);
+
+    // 1. PTB Session 1 custom note & no page range
+    const s1 = buildCodingHomeworkContent({
+      courseCode: 'PTB',
+      sessionNum: 1,
+      classCode: 'QT-C4K-PTB12',
+      course: ptbCourse,
+      sessionData: ptbJson.sessions['1']
+    });
+    assert.ok(s1.plainText.includes('📌 BÀI TẬP VỀ NHÀ BUỔI 1 (QT-C4K-PTB12):'));
+    assert.ok(s1.plainText.includes('- Ôn tập kiến thức: Các con ôn tập lại các kiến thức Python cơ bản đã học trước đó.'));
+    assert.ok(s1.plainText.includes('- Tài liệu StudentBook (PTB): Các con xem trước nội dung Bài số 2 trong StudentBook để chuẩn bị cho buổi học tới.'));
+    assert.ok(s1.plainText.includes(`- Link StudentBook: ${ptbJson.studentBookUrl}`));
+    assert.strictEqual(s1.plainText.includes('từ trang'), false);
+    assert.strictEqual(/class=/i.test(s1.richHtml), false);
+
+    // 2. PTB Sessions 2, 3, 6, 7, 8 page ranges
+    const expectedRanges = [
+      [2, 3, 6],
+      [3, 3, 6],
+      [6, 7, 12],
+      [7, 12, 17],
+      [8, 17, 22]
+    ];
+    for (const [num, from, to] of expectedRanges) {
+      const def = resolveHomeworkDefaults({ courseCode: 'PTB', sessionNum: num, sessionData: ptbJson.sessions[String(num)] });
+      assert.strictEqual(def.fromPage, String(from));
+      assert.strictEqual(def.toPage, String(to));
+      assert.strictEqual(def.disablePageInputs, false);
+
+      const hw = buildCodingHomeworkContent({
+        courseCode: 'PTB',
+        sessionNum: num,
+        classCode: 'QT-C4K-PTB12',
+        course: ptbCourse,
+        sessionData: ptbJson.sessions[String(num)],
+        deniseVal: def.deniseTask,
+        pageFrom: def.fromPage,
+        pageTo: def.toPage
+      });
+      assert.ok(hw.plainText.includes(`Tài liệu StudentBook (PTB): Các con xem lại kiến thức và làm thêm bài tập từ trang ${from} đến trang ${to}.`), `Session ${num} missing expected page range ${from}-${to}`);
+      assert.ok(hw.plainText.includes(ptbJson.studentBookUrl));
+      assert.strictEqual(hw.plainText.includes('(PTA)'), false);
+      if (num === 8) {
+        assert.ok(hw.plainText.includes('ÔN TẬP KIỂM TRA CHECKPOINT 2 (BUỔI 9)'), 'Session 8 must keep Checkpoint 2 review list');
+      }
+    }
+
+    // 3. Preserve Python Track Checkpoint (5, 9) & PTA Final Project (10-14)
+    const ptbCp5 = buildCodingHomeworkContent({ courseCode: 'PTB', sessionNum: 5, classCode: 'QT-C4K-PTB12', course: ptbCourse });
+    assert.ok(ptbCp5.plainText.includes('Ôn tập kiến thức (Checkpoint 1)'));
+    assert.strictEqual(ptbCp5.plainText.includes('trên Denise'), false);
+
+    const ptaSpck10 = buildCodingHomeworkContent({ courseCode: 'PTA', sessionNum: 10, classCode: 'QT-C4K-PTA01', course: { studentBookUrl: 'https://example.com/pta' } });
+    assert.ok(ptaSpck10.plainText.includes('Sản phẩm cuối khóa'));
+    assert.strictEqual(ptaSpck10.plainText.includes('hoàn thành đầy đủ bài tập'), false);
+
+    // 4. Reactive DOM sync across sessions & manual page editing
+    const listeners = {};
+    const makeEl = (initial = {}) => ({
+      value: '',
+      innerHTML: '',
+      innerText: '',
+      textContent: '',
+      disabled: false,
+      placeholder: '',
+      options: [],
+      dataset: {},
+      style: { display: 'none' },
+      classList: { toggle: () => {}, remove: () => {}, add: () => {} },
+      appendChild(child) {
+        if (child.tagName === 'OPTGROUP' && Array.isArray(child._children)) {
+          this.options.push(...child._children);
+        } else if (child.tagName === 'OPTION') {
+          this.options.push(child);
+        }
+      },
+      addEventListener(evt, fn) {
+        listeners[this.id] = listeners[this.id] || {};
+        listeners[this.id][evt] = fn;
+      },
+      ...initial
+    });
+
+    const mockEls = {
+      'select-zalo-course': makeEl({ id: 'select-zalo-course' }),
+      'select-zalo-session': makeEl({ id: 'select-zalo-session' }),
+      'input-zalo-class-code': makeEl({ id: 'input-zalo-class-code' }),
+      'input-zalo-teacher-name': makeEl({ id: 'input-zalo-teacher-name' }),
+      'zalo-message-editor': makeEl({ id: 'zalo-message-editor' }),
+      'textarea-zalo-message': makeEl({ id: 'textarea-zalo-message' }),
+      'zalo-homework-card': makeEl({ id: 'zalo-homework-card' }),
+      'input-zalo-homework-denise': makeEl({ id: 'input-zalo-homework-denise' }),
+      'input-zalo-homework-page-from': makeEl({ id: 'input-zalo-homework-page-from' }),
+      'input-zalo-homework-page-to': makeEl({ id: 'input-zalo-homework-page-to' }),
+      'zalo-homework-editor': makeEl({ id: 'zalo-homework-editor' }),
+      'textarea-zalo-homework': makeEl({ id: 'textarea-zalo-homework' })
+    };
+
+    global.document = {
+      getElementById: (id) => mockEls[id] || null,
+      querySelectorAll: () => [],
+      createElement: (tag) => ({
+        tagName: tag.toUpperCase(),
+        _children: [],
+        value: '',
+        textContent: '',
+        label: '',
+        appendChild(c) { this._children.push(c); }
+      })
+    };
+
+    // Mock fetch for curriculumService.getAllCourses() inside initZaloTab
+    global.fetch = async (url) => {
+      if (url.endsWith('index.json')) {
+        return {
+          ok: true,
+          json: async () => ({
+            categories: {},
+            courseAliases: { PTB: { name: ptbJson.courseName, category: 'CODING', cluster: 'PYTHON' } }
+          })
+        };
+      }
+      if (url.endsWith('PTB.json')) {
+        return { ok: true, json: async () => ptbJson };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    await initZaloTab('PTB', 1, 'QT-C4K-PTB12');
+    assert.strictEqual(mockEls['zalo-homework-card'].style.display, 'block');
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].disabled, true);
+    assert.strictEqual(mockEls['input-zalo-homework-page-to'].disabled, true);
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].value, '');
+    assert.strictEqual(mockEls['input-zalo-homework-page-to'].value, '');
+    assert.ok(mockEls['textarea-zalo-homework'].value.includes('xem trước nội dung Bài số 2'));
+
+    // Switch to Session 2 -> Denise + pages 3..6 update immediately & page inputs re-enabled
+    mockEls['select-zalo-session'].value = '2';
+    mockEls['select-zalo-session'].onchange();
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].disabled, false);
+    assert.strictEqual(mockEls['input-zalo-homework-page-to'].disabled, false);
+    assert.strictEqual(mockEls['input-zalo-homework-denise'].value, 'Buổi 2');
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].value, '3');
+    assert.strictEqual(mockEls['input-zalo-homework-page-to'].value, '6');
+    assert.ok(mockEls['textarea-zalo-homework'].value.includes('từ trang 3 đến trang 6.'));
+
+    // Switch to Session 6 -> pages 7..12
+    mockEls['select-zalo-session'].value = '6';
+    mockEls['select-zalo-session'].onchange();
+    assert.strictEqual(mockEls['input-zalo-homework-denise'].value, 'Buổi 6');
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].value, '7');
+    assert.strictEqual(mockEls['input-zalo-homework-page-to'].value, '12');
+    assert.ok(mockEls['textarea-zalo-homework'].value.includes('từ trang 7 đến trang 12.'));
+
+    // Manual edit in Từ trang / Đến trang updates preview immediately
+    mockEls['input-zalo-homework-page-from'].value = '9';
+    mockEls['input-zalo-homework-page-to'].value = '14';
+    listeners['input-zalo-homework-page-from'].input();
+    assert.ok(mockEls['textarea-zalo-homework'].value.includes('từ trang 9 đến trang 14.'));
+
+    // Switch back to Session 1 -> clears & disables page inputs again
+    mockEls['select-zalo-session'].value = '1';
+    mockEls['select-zalo-session'].onchange();
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].disabled, true);
+    assert.strictEqual(mockEls['input-zalo-homework-page-from'].value, '');
+    assert.ok(mockEls['textarea-zalo-homework'].value.includes('xem trước nội dung Bài số 2'));
+    void renderZaloReportPreview;
+  });
+
+  // 40. Session 14 Student Works (findAllStudentWorks + UpdateStudentWork + CreateStudentWork)
+  await runTest('Session 14 StudentWork: reads findAllStudentWorks, updates existing preserving media/links, creates for missing, skips ABSENT', async () => {
+    const store = {};
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const swCalls = [];
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      swCalls.push({ operationName: body.operationName, variables: body.variables });
+
+      if (body.operationName === 'GetClasses') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classes: {
+                data: [
+                  {
+                    id: 'cls-14',
+                    name: 'QT-C4K-CSB14',
+                    numberOfSessions: 14,
+                    course: { id: 'course-1', name: 'Coding CSB', shortName: 'CSB' },
+                    slots: []
+                  }
+                ],
+                pagination: { total: 1 }
+              }
+            }
+          })
+        };
+      }
+
+      if (body.operationName === 'GetClassById') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classesById: {
+                id: 'cls-14',
+                name: 'QT-C4K-CSB14',
+                numberOfSessions: 14,
+                classSites: [{ _id: 'site-1' }],
+                course: {
+                  id: 'course-1',
+                  name: 'Coding CSB',
+                  shortName: 'CSB',
+                  defaultCommentAreas: [{ id: 'area-1', name: 'Comment', type: 'CONTENT', fieldName: 'content' }]
+                },
+                slots: [
+                  {
+                    _id: 'slot-14',
+                    index: 14,
+                    date: '2026-12-05T08:00:00.000Z',
+                    summary: '<p>Bảo vệ SPCK</p>',
+                    studentAttendance: [
+                      {
+                        _id: 'att-kiet',
+                        status: 'ATTENDED',
+                        comment: '',
+                        student: { id: 'st-kiet', fullName: 'PHẠM TUẤN KIỆT' }
+                      },
+                      {
+                        _id: 'att-trung',
+                        status: 'ATTENDED',
+                        comment: '',
+                        student: { id: 'st-trung', fullName: 'Trần Đình Trung' }
+                      },
+                      {
+                        _id: 'att-vang',
+                        status: 'ABSENT',
+                        comment: '',
+                        student: { id: 'st-vang', fullName: 'Học Viên Vắng' }
+                      }
+                    ]
+                  }
+                ],
+                students: []
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'FindAllWithClass') {
+        return { ok: true, status: 200, json: async () => ({ data: { findAllWithClass: [] } }) };
+      }
+      if (body.operationName === 'findAllStudentWorks') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              findAllStudentWorks: {
+                data: [
+                  {
+                    id: 'sw-kiet-1',
+                    status: 'PENDING',
+                    studentId: 'st-kiet',
+                    classSessionId: 'slot-14',
+                    classId: 'cls-14',
+                    displayOrder: 0,
+                    latestData: {
+                      title: 'SPCK của PHẠM TUẤN KIỆT',
+                      thumbnail: 'https://resources.mindx.edu.vn/uploads/images/custom-thumb.jpg',
+                      videoUrls: ['https://youtu.be/demo'],
+                      imageUrl: ['https://resources.mindx.edu.vn/img1.png'],
+                      attachmentUrls: ['https://resources.mindx.edu.vn/doc1.pdf'],
+                      comment: ',',
+                      rejectReason: null,
+                      relatedUrls: [{ name: 'Demo', url: 'https://scratch.mit.edu/projects/123', __typename: 'RelatedUrl' }]
+                    }
+                  }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'UpdateStudentWork') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              studentWorks: {
+                update: {
+                  id: body.variables.payload.id,
+                  status: 'PENDING',
+                  studentId: body.variables.payload.payload.studentId,
+                  displayOrder: 0,
+                  latestData: body.variables.payload.payload.latestData
+                }
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'CreateStudentWork') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              studentWorks: {
+                create: {
+                  id: 'sw-trung-new',
+                  status: 'PENDING',
+                  studentId: body.variables.payload.studentId,
+                  displayOrder: 0,
+                  latestData: body.variables.payload.latestData
+                }
+              }
+            }
+          })
+        };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'user-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    await client.scanClasses({ status: 'running' });
+    await client.selectClassAndScanSessions('cls-14');
+    const read14 = await client.selectSessionAndReadData(14);
+    assert.strictEqual(read14.isStudentWorkSession, true);
+    assert.strictEqual(read14.students[0].studentWork.id, 'sw-kiet-1');
+    assert.strictEqual(read14.students[1].studentWork, null);
+
+    // 1. Update existing student work: preserves thumbnail, media, relatedUrls (without __typename) & updates comment
+    const updRes = await client.saveStudentWork({
+      studentName: 'PHẠM TUẤN KIỆT',
+      studentId: 'st-kiet',
+      commentText: 'Sản phẩm hoàn thiện tốt, slide rõ ràng, trả lời câu hỏi BGK tự tin.'
+    });
+    assert.strictEqual(updRes.success, true);
+    assert.strictEqual(updRes.action, 'updated');
+    const updCall = swCalls.find(c => c.operationName === 'UpdateStudentWork');
+    assert.ok(updCall);
+    assert.strictEqual(updCall.variables.payload.id, 'sw-kiet-1');
+    assert.strictEqual(updCall.variables.payload.payload.latestData.title, 'SPCK của PHẠM TUẤN KIỆT');
+    assert.strictEqual(updCall.variables.payload.payload.latestData.thumbnail, 'https://resources.mindx.edu.vn/uploads/images/custom-thumb.jpg');
+    assert.deepStrictEqual(updCall.variables.payload.payload.latestData.videoUrls, ['https://youtu.be/demo']);
+    assert.deepStrictEqual(updCall.variables.payload.payload.latestData.relatedUrls, [{ name: 'Demo', url: 'https://scratch.mit.edu/projects/123' }]);
+    assert.strictEqual(updCall.variables.payload.payload.latestData.comment, 'Sản phẩm hoàn thiện tốt, slide rõ ràng, trả lời câu hỏi BGK tự tin.');
+
+    // 2. Create new student work for student without existing record
+    const crtRes = await client.saveStudentWork({
+      studentName: 'Trần Đình Trung',
+      studentId: 'st-trung',
+      commentText: 'Thuyết trình mạch lạc, cần bổ sung thêm hiệu ứng âm thanh.'
+    });
+    assert.strictEqual(crtRes.success, true);
+    assert.strictEqual(crtRes.action, 'created');
+    const crtCall = swCalls.find(c => c.operationName === 'CreateStudentWork');
+    assert.ok(crtCall);
+    assert.strictEqual(crtCall.variables.payload.classSessionNumber, 14);
+    assert.strictEqual(crtCall.variables.payload.latestData.title, 'Sản phẩm cuối khóa của Trần Đình Trung');
+    assert.ok(crtCall.variables.payload.latestData.thumbnail.startsWith('https://resources.mindx.edu.vn/'));
+    assert.strictEqual(crtCall.variables.payload.latestData.comment, 'Thuyết trình mạch lạc, cần bổ sung thêm hiệu ứng âm thanh.');
+
+    // 3. Skip absent student
+    const absRes = await client.saveStudentWork({
+      studentName: 'Học Viên Vắng',
+      studentId: 'st-vang',
+      commentText: 'Không có'
+    });
+    assert.strictEqual(absRes.status, 'SKIPPED_ABSENT');
+  });
+
+  // 41. scanClasses includes FINISHED classes within 7 days of endDate / last slot date
+  await runTest('scanClasses includes RUNNING and FINISHED classes within 7-day grace period, excludes >7 days', async () => {
+    const store = {};
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const nowMs = Date.parse('2026-12-05T13:50:00.000Z');
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'GetClasses') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classes: {
+                data: [
+                  { id: 'c-run', name: 'TK-C4K-RUN01', status: 'RUNNING', endDate: '2026-12-20T00:00:00.000Z', slots: [] },
+                  { id: 'c-fin-6d', name: 'TK-C4K-PTA32', status: 'FINISHED', endDate: '2026-11-29T08:00:00.000Z', slots: [] },
+                  { id: 'c-fin-slot', name: 'TK-C4K-SLOT5D', status: 'Finished', endDate: null, slots: [{ date: '2026-11-30T10:00:00.000Z' }] },
+                  { id: 'c-fin-8d', name: 'TK-C4K-OLD8D', status: 'FINISHED', endDate: '2026-11-27T08:00:00.000Z', slots: [] },
+                  { id: 'c-fin-nodate', name: 'TK-C4K-NODATE', status: 'FINISHED', endDate: null, slots: [] },
+                  { id: 'c-rej', name: 'TK-C4K-REJ01', status: 'REJECTED', endDate: '2026-12-04T00:00:00.000Z', slots: [] }
+                ]
+              }
+            }
+          })
+        };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'user-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    const res = await client.scanClasses({ status: 'running', now: nowMs });
+    assert.strictEqual(res.success, true);
+    const ids = res.classes.map(c => c.id);
+    assert.deepStrictEqual(ids, ['c-run', 'c-fin-6d', 'c-fin-slot']);
+  });
+
+  // 42. Session 14 Quick Note Tags (thuyết trình, slide, sản phẩm, hỏi đáp BGK)
+  await runTest('Session 14: dedicated presentation/slide/BGK quick-note tags', async () => {
+    const rawMain = `data:text/javascript;base64,${Buffer.from('export function switchTab() {}', 'utf8').toString('base64')}`;
+    const rawReview = `data:text/javascript;base64,${Buffer.from('export function setReviewData() {} export function runReviewAiStreaming() {}', 'utf8').toString('base64')}`;
+    const rawConfig = `data:text/javascript;base64,${Buffer.from('export function getGeminiConfig() { return {}; }', 'utf8').toString('base64')}`;
+    const rawCur = `data:text/javascript;base64,${Buffer.from('export const curriculumService = {};', 'utf8').toString('base64')}`;
+    const rawToast = `data:text/javascript;base64,${Buffer.from('export const toast = {};', 'utf8').toString('base64')}`;
+    const rawGuard = `data:text/javascript;base64,${Buffer.from('export function handleSessionExpiredIfAny() {}', 'utf8').toString('base64')}`;
+    const rawTp = `data:text/javascript;base64,${Buffer.from('export function setTeacherPointContext() {}', 'utf8').toString('base64')}`;
+    const rawIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = {};', 'utf8').toString('base64')}`;
+    const rawBridge = `data:text/javascript;base64,${Buffer.from('export function apiRequest() {}', 'utf8').toString('base64')}`;
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8')
+      .replace("from '../main.js'", `from '${rawMain}'`)
+      .replace("from './review.js'", `from '${rawReview}'`)
+      .replace("from './config.js'", `from '${rawConfig}'`)
+      .replace("from '../services/curriculum.js'", `from '${rawCur}'`)
+      .replace("from '../services/toast.js'", `from '${rawToast}'`)
+      .replace("from '../services/sessionGuard.js'", `from '${rawGuard}'`)
+      .replace("from './teacherPoint.js'", `from '${rawTp}'`)
+      .replace("from '../services/icons.js'", `from '${rawIcons}'`)
+      .replace("from '../services/apiBridge.js'", `from '${rawBridge}'`)
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`);
+    const studentsUrl = `data:text/javascript;base64,${Buffer.from(rawStudents, 'utf8').toString('base64')}`;
+    const { getQuickNoteTagsForSession } = await import(studentsUrl);
+
+    const tags14 = getQuickNoteTagsForSession('TK-C4K-PTA32', 14).map(t => t.label);
+    assert.ok(tags14.some(l => l.includes('Slide thuyết trình')));
+    assert.ok(tags14.some(l => l.includes('BGK')));
+    assert.ok(tags14.some(l => l.includes('Sản phẩm')));
+    assert.strictEqual(tags14.some(l => l.includes('BTVN')), false);
+
+    const tags13 = getQuickNoteTagsForSession('TK-C4K-PTA32', 13).map(t => t.label);
+    assert.ok(tags13.some(l => l.includes('BTVN')));
+    assert.strictEqual(tags13.some(l => l.includes('BGK')), false);
+  });
+
+  // 43. Session 14 Final Evaluation (Demo + ĐNL + StudentLetters) & Course Progression Map
+  await runTest('Session 14 Final: distributeDemoScore(4.5), 60/40 score (4.49->B), UpdateSlotComment(Final) + StudentLetters + roadmap', async () => {
+    const store = {};
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const calls = [];
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      calls.push({ operationName: body.operationName, variables: body.variables });
+
+      if (body.operationName === 'GetClassById') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classesById: {
+                id: 'cls-final-14',
+                name: 'TK-C4K-PTA32',
+                numberOfSessions: 14,
+                classSites: [{ _id: 'site-14' }],
+                courseProcessId: 'cp-14',
+                course: { id: 'crs-pta', name: 'App Producer Advanced', shortName: 'PTA' },
+                courseProcess: {
+                  id: 'cp-14',
+                  configEvaluationRank: {
+                    isCalculate: true,
+                    evaluationRanks: [
+                      { id: 'r1', rank: 'S', minScore: 4.75, maxScore: 5 },
+                      { id: 'r2', rank: 'A', minScore: 4.5, maxScore: 4.74 },
+                      { id: 'r3', rank: 'B', minScore: 4.0, maxScore: 4.49 },
+                      { id: 'r4', rank: 'C', minScore: 3.0, maxScore: 3.99 },
+                      { id: 'r5', rank: 'D', minScore: 0, maxScore: 2.99 }
+                    ]
+                  },
+                  finalSession: {
+                    id: 'fs-1',
+                    demoScore: {
+                      id: 'demo-proc-1',
+                      commentAreas: [
+                        {
+                          id: 'area-demo-1',
+                          name: 'Demo2024 | PTA',
+                          type: 'DEMO',
+                          isActive: true,
+                          demo: [
+                            { id: 'd1', title: 'Tư duy máy tính, tư duy thuật toán', maxScore: 1.5 },
+                            { id: 'd2', title: 'Tư duy sáng tạo', maxScore: 1 },
+                            { id: 'd3', title: 'Kỹ năng giao tiếp, hợp tác', maxScore: 0.5 },
+                            { id: 'd4', title: 'Giải quyết vấn đề', maxScore: 1 },
+                            { id: 'd5', title: 'Kỹ năng sử dụng máy tính', maxScore: 1 }
+                          ]
+                        }
+                      ]
+                    },
+                    finalEvaluations: [
+                      {
+                        id: 'eval-kt',
+                        title: 'KIẾN THỨC',
+                        commentAreas: [
+                          { id: 'r-kt-1', name: 'Kiến thức lớp', type: 'RATE', isActive: true, rates: [{ value: 4, commentSamples: ['- Hiểu bài tốt'] }] },
+                          { id: 'r-kt-2', name: 'Tự học', type: 'RATE', isActive: true, rates: [{ value: 5, commentSamples: ['- Tự học xuất sắc'] }] }
+                        ]
+                      },
+                      {
+                        id: 'eval-kn',
+                        title: 'KỸ NĂNG',
+                        commentAreas: [
+                          { id: 'r-kn-1', name: 'Giao tiếp', type: 'RATE', isActive: true, rates: [{ value: 4, commentSamples: ['- Tích cực thảo luận'] }] }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                slots: [
+                  {
+                    _id: 'slot-f14',
+                    index: 14,
+                    date: '2026-11-29T08:00:00.000Z',
+                    summary: '<p>DEMO</p>',
+                    studentAttendance: [
+                      {
+                        _id: 'att-kiet-14',
+                        status: 'ATTENDED',
+                        comment: '',
+                        student: { id: 'st-kiet', fullName: 'PHẠM TUẤN KIỆT' }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'FindAllWithClass') {
+        return { ok: true, status: 200, json: async () => ({ data: { findAllWithClass: [] } }) };
+      }
+      if (body.operationName === 'findAllStudentWorks') {
+        return { ok: true, status: 200, json: async () => ({ data: { findAllStudentWorks: { data: [] } } }) };
+      }
+      if (body.operationName === 'GetEmailTemplates') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              emailTemplates: {
+                data: [
+                  {
+                    id: 'tpl-1',
+                    name: 'Default Letter',
+                    content: '<div>Gửi @studentFullName (@studentName) khóa @courseName: @learnedFromMindx | @suggestionsFromMindx | @futureDirection</div>'
+                  }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'FindOneByCriteria') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              findOneByCriteria: {
+                id: 'letter-kiet-1',
+                studentId: 'st-kiet',
+                classId: 'cls-final-14',
+                emailTemplateId: 'tpl-1',
+                sourceContent: '<div>Gửi @studentFullName (@studentName) khóa @courseName: @learnedFromMindx | @suggestionsFromMindx | @futureDirection</div>',
+                macros: []
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'UpdateSlotComment') {
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { updateSlotComment: { id: 'cls-final-14', slots: [] } } } }) };
+      }
+      if (body.operationName === 'StudentLetters') {
+        return { ok: true, status: 200, json: async () => ({ data: { studentLetters: { update: { id: 'letter-kiet-1' } } } }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    // 1. Test distributeDemoScore(4.5) matches exact total 4.5 and respects maxScore
+    const ptaDemoQs = [
+      { courseProcessDemoDetailId: 'd1', title: 'Q1', maxScore: 1.5 },
+      { courseProcessDemoDetailId: 'd2', title: 'Q2', maxScore: 1 },
+      { courseProcessDemoDetailId: 'd3', title: 'Q3', maxScore: 0.5 },
+      { courseProcessDemoDetailId: 'd4', title: 'Q4', maxScore: 1 },
+      { courseProcessDemoDetailId: 'd5', title: 'Q5', maxScore: 1 }
+    ];
+    const dist45 = client.distributeDemoScore(4.5, ptaDemoQs);
+    const sum45 = Math.round(dist45.reduce((acc, q) => acc + q.score, 0) * 100) / 100;
+    assert.strictEqual(sum45, 4.5);
+    dist45.forEach(q => assert.ok(q.score >= 0 && q.score <= q.maxScore));
+
+    // 2. Test 60/40 final score calculation (4.75 & 4.11 -> 4.49 Rank B)
+    const calc = client.computeFinalScores(
+      { demoScore: 4.75, competencyScore: 4.11, rateGrades: {} },
+      null,
+      {
+        demoWeight: 0.6,
+        competencyWeight: 0.4,
+        evaluationRanks: [
+          { rank: 'S', minScore: 4.75, maxScore: 5 },
+          { rank: 'A', minScore: 4.5, maxScore: 4.74 },
+          { rank: 'B', minScore: 4.0, maxScore: 4.49 }
+        ]
+      }
+    );
+    assert.strictEqual(calc.totalScore, 4.49);
+    assert.strictEqual(calc.rank, 'B');
+
+    // 3. E2E read & save Final (UpdateSlotComment slotType='Final' + StudentLetters update)
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'user-1', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    await client.selectClassAndScanSessions('cls-final-14');
+    const read14 = await client.selectSessionAndReadData(14);
+    assert.strictEqual(read14.isFinalSession, true);
+    assert.strictEqual(read14.finalBundle.demoConfig.courseProcessDemoId, 'demo-proc-1');
+    assert.strictEqual(read14.students[0].studentLetter.id, 'letter-kiet-1');
+
+    const saveRes = await client.saveSingleComment({
+      studentName: 'PHẠM TUẤN KIỆT',
+      studentId: 'st-kiet',
+      rating: 'Giỏi',
+      finalData: {
+        demoScore: 4.5,
+        demoQuestions: dist45,
+        rateGrades: { 'r-kt-1': 4, 'r-kt-2': 5, 'r-kn-1': 4 }
+      },
+      studentLetter: {
+        id: 'letter-kiet-1',
+        learnedFromMindx: 'Con đã nắm vững Python OOP và PyQt6.',
+        suggestionsFromMindx: 'Con nên luyện thêm thiết kế giao diện.',
+        futureDirection: 'Khóa PTI tiếp theo con sẽ học phát triển ứng dụng nâng cao.'
+      }
+    });
+    assert.strictEqual(saveRes.success, true);
+    assert.strictEqual(saveRes.letterSaved, true);
+
+    const slotCall = calls.find(c => c.operationName === 'UpdateSlotComment');
+    assert.ok(slotCall);
+    assert.strictEqual(slotCall.variables.payload.slotType, 'Final');
+    assert.strictEqual(slotCall.variables.payload.studentComment.byAreas[0].type, 'DEMO');
+    assert.strictEqual(slotCall.variables.payload.studentComment.byAreas[0].courseProcessDemoId, 'demo-proc-1');
+    assert.strictEqual(slotCall.variables.payload.studentComment.byAreas[1].type, 'RATE');
+    assert.strictEqual(slotCall.variables.payload.studentComment.byAreas[1].courseProcessFinalEvaluationId, 'eval-kt');
+    assert.strictEqual(slotCall.variables.payload.studentComment.byAreas[1].courseProcessFinalEvaluationTitle, 'KIẾN THỨC');
+
+    const letterCall = calls.find(c => c.operationName === 'StudentLetters');
+    assert.ok(letterCall);
+    assert.strictEqual(letterCall.variables.payload.id, 'letter-kiet-1');
+    assert.ok(letterCall.variables.payload.content.includes('PHẠM TUẤN KIỆT'));
+    assert.ok(letterCall.variables.payload.content.includes('Con đã nắm vững Python OOP và PyQt6.'));
+    assert.ok(letterCall.variables.payload.content.includes('Khóa PTI tiếp theo'));
+
+    // 4. Test C4K & Robotics Course Progression Roadmap + buildDefaultStudentLetter (no AI)
+    const { curriculumService } = await import(pathToFileURL(path.join(ROOT, 'js/services/curriculum.js')).href);
+    assert.strictEqual(curriculumService.getNextCourseCode('SI'), 'GB');
+    assert.strictEqual(curriculumService.getNextCourseCode('GI'), 'PTB');
+    assert.strictEqual(curriculumService.getNextCourseCode('PTI'), 'JSB');
+    assert.strictEqual(curriculumService.getNextCourseCode('JSI'), 'CSB');
+    assert.strictEqual(curriculumService.getNextCourseCode('CSI'), '18+');
+    assert.strictEqual(curriculumService.getNextCourseCode('PREI'), 'ARMB');
+    assert.strictEqual(curriculumService.getNextCourseCode('ARMI'), 'SEMIB');
+    assert.strictEqual(curriculumService.getNextCourseCode('SEMII'), 'ROBOTICS_ADVANCED');
+
+    // Mock fetch for curriculum JSON files inside buildDefaultStudentLetter
+    const prevFetch = global.fetch;
+    global.fetch = async (url) => {
+      const name = String(url).split('/').pop();
+      const filePath = path.join(ROOT, 'data/curriculum', name);
+      if (fs.existsSync(filePath)) {
+        return { ok: true, json: async () => JSON.parse(fs.readFileSync(filePath, 'utf8')) };
+      }
+      return { ok: false, status: 404 };
+    };
+    const defaultLetter = await curriculumService.buildDefaultStudentLetter({
+      classCode: 'TK-C4K-PTA32',
+      rating: 'Khá',
+      note: 'Thuyết trình tự tin'
+    });
+    global.fetch = prevFetch;
+    assert.ok(defaultLetter.learnedFromMindx.includes('App Producer'));
+    assert.ok(defaultLetter.suggestionsFromMindx.includes('Thuyết trình tự tin'));
+    assert.ok(defaultLetter.futureDirection.includes('Intensive') || defaultLetter.futureDirection.includes('PTI'));
+
+    // 5. Verify saveStudentWork prioritizes new commentText over old placeholder "," in studentWorkData
+    let swUpdatePayload = null;
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'findAllStudentWorks') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              findAllStudentWorks: {
+                data: [
+                  {
+                    id: 'sw-quan-1',
+                    studentId: 'st-kiet',
+                    displayOrder: 0,
+                    latestData: { title: 'SPCK', thumbnail: 'https://resources.mindx.edu.vn/t.jpg', comment: ',', videoUrls: [], imageUrl: [], attachmentUrls: [], relatedUrls: [] }
+                  }
+                ]
+              }
+            }
+          })
+        };
+      }
+      if (body.operationName === 'UpdateStudentWork') {
+        swUpdatePayload = body.variables.payload;
+        return { ok: true, status: 200, json: async () => ({ data: { studentWorks: { update: { id: 'sw-quan-1', latestData: swUpdatePayload.payload.latestData } } } }) };
+      }
+      throw new Error(`Unexpected op in SW test: ${body.operationName}`);
+    };
+    const swRes = await client.saveStudentWork({
+      studentName: 'PHẠM TUẤN KIỆT',
+      studentId: 'st-kiet',
+      studentWorkData: { id: 'sw-quan-1', latestData: { title: 'SPCK', comment: ',' } },
+      commentText: 'Nhận xét thuyết trình mới cực kỳ chi tiết'
+    });
+    assert.strictEqual(swRes.success, true);
+    assert.strictEqual(swRes.action, 'updated');
+    assert.strictEqual(swUpdatePayload.payload.latestData.comment, 'Nhận xét thuyết trình mới cực kỳ chi tiết');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

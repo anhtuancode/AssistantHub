@@ -109,7 +109,6 @@ async function resolveShortUrl(longUrl) {
   });
 }
 
-let activeBuildModalSession = null;
 let activeQrState = {
   sessionNumber: null,
   title: '',
@@ -211,24 +210,6 @@ function bindModalsEvents() {
   if (saveSbBtn) {
     saveSbBtn.addEventListener('click', handleSaveStudentBook);
   }
-
-  // Build URL Modal
-  const buildModal = document.getElementById('modal-build-url');
-  const closeBuildBtn = document.getElementById('btn-close-build-modal');
-  const cancelBuildBtn = document.getElementById('btn-cancel-build-modal');
-  const saveBuildBtn = document.getElementById('btn-save-build-url');
-  const closeBuildModal = () => {
-    if (buildModal) buildModal.style.display = 'none';
-    activeBuildModalSession = null;
-  };
-  if (closeBuildBtn) closeBuildBtn.addEventListener('click', closeBuildModal);
-  if (cancelBuildBtn) cancelBuildBtn.addEventListener('click', closeBuildModal);
-  if (buildModal) {
-    buildModal.addEventListener('click', (e) => {
-      if (e.target === buildModal) closeBuildModal();
-    });
-  }
-  if (saveBuildBtn) saveBuildBtn.addEventListener('click', handleSaveBuildUrl);
 
   // QR Modal
   const qrModal = document.getElementById('modal-qr');
@@ -612,47 +593,6 @@ async function handleSaveStudentBook() {
     toast.success('Đã lưu link StudentBook thành công.');
   } else {
     toast.error('Lưu link StudentBook thất bại.');
-  }
-}
-
-function openBuildUrlModal(courseCode, sessionObj) {
-  activeBuildModalSession = { courseCode, sessionNumber: sessionObj.sessionNumber };
-  const modal = document.getElementById('modal-build-url');
-  const subtitle = document.getElementById('build-modal-subtitle');
-  const inp = document.getElementById('input-build-url');
-
-  if (subtitle) {
-    subtitle.textContent = `Buổi ${sessionObj.sessionNumber} — ${sessionObj.title || ''}`;
-  }
-  if (inp) {
-    inp.value = (sessionObj.buildUrl || '').trim();
-  }
-  if (modal) {
-    modal.style.display = 'flex';
-    if (inp) inp.focus();
-  }
-}
-
-async function handleSaveBuildUrl() {
-  if (!activeBuildModalSession) return;
-  const { courseCode, sessionNumber } = activeBuildModalSession;
-  const inp = document.getElementById('input-build-url');
-  const buildUrl = inp ? inp.value.trim() : '';
-
-  const res = await curriculumService.saveSessionChanges(courseCode, sessionNumber, { buildUrl });
-  if (res && res.success) {
-    const course = allCurriculaData && allCurriculaData.courses ? allCurriculaData.courses[courseCode] : null;
-    if (course && course.sessions) {
-      const target = course.sessions.find(x => x.sessionNumber === sessionNumber);
-      if (target) target.buildUrl = buildUrl;
-    }
-    const modal = document.getElementById('modal-build-url');
-    if (modal) modal.style.display = 'none';
-    activeBuildModalSession = null;
-    renderCourseSessions(courseCode);
-    toast.success(`Đã lưu Link lắp ráp Buổi ${sessionNumber}.`);
-  } else {
-    toast.error('Không thể lưu Link lắp ráp.');
   }
 }
 

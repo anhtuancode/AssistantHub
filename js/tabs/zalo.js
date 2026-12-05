@@ -8,7 +8,7 @@ import { toast } from '../services/toast.js';
 
 let allCurriculaData = null;
 let saveHwTimer = null;
-let aiClassCommentLines = []; // Mảng 2 dòng khi tạo bằng AI
+let cachedConfigTeacherName = '';
 
 function getSelectedClassChips() {
   const praise = [];
@@ -26,7 +26,6 @@ function getSelectedClassChips() {
 }
 
 function resetClassCommentInputs() {
-  aiClassCommentLines = [];
   document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn.active').forEach(btn => {
     btn.classList.remove('active');
   });
@@ -79,9 +78,6 @@ const PARENT_NOTE_PROGRESS_ONLY = [
 ];
 
 function buildActiveClassCommentLines(classCode = '', sessionNum = 1) {
-  if (Array.isArray(aiClassCommentLines) && aiClassCommentLines.length > 0) {
-    return aiClassCommentLines;
-  }
   const { praise, discipline, progress } = getSelectedClassChips();
   const noteInp = document.getElementById('input-zalo-class-note');
   const customNote = noteInp ? noteInp.value.trim() : '';
@@ -152,36 +148,6 @@ function buildActiveClassCommentLines(classCode = '', sessionNum = 1) {
   return lines;
 }
 
-function getAnonymousStudentTendency(classCode, sessionNum) {
-  try {
-    if (typeof localStorage === 'undefined' || !classCode || !sessionNum) return '';
-    const key = `mindx_session_draft_${classCode}_${sessionNum}`;
-    const raw = localStorage.getItem(key);
-    if (!raw) return '';
-    const draft = JSON.parse(raw);
-    if (!draft || !Array.isArray(draft.students) || draft.students.length === 0) return '';
-
-    const present = draft.students.filter(s => (s.attendance || '').toUpperCase() !== 'ABSENT');
-    if (present.length === 0) return '';
-
-    const ratingCounts = {};
-    const notes = [];
-    present.forEach(s => {
-      const r = s.rating || 'Khá';
-      ratingCounts[r] = (ratingCounts[r] || 0) + 1;
-      if (s.note && String(s.note).trim()) {
-        notes.push(String(s.note).trim());
-      }
-    });
-
-    const summaryStr = Object.entries(ratingCounts).map(([r, c]) => `${c} ${r}`).join(', ');
-    const noteStr = notes.slice(0, 6).join('; ');
-    return `Tổng ${present.length} bạn có mặt (${summaryStr})${noteStr ? `. Ghi chú chung (ẩn danh): ${noteStr}` : ''}`;
-  } catch (_) {
-    return '';
-  }
-}
-
 function escapeHtml(str) {
   if (!str) return '';
   return String(str)
@@ -193,16 +159,19 @@ function escapeHtml(str) {
 }
 
 function getTeacherNameFromConfig() {
-  try {
-    const lmsCfg = JSON.parse(localStorage.getItem('mindx_lms_config') || '{}');
-    if (lmsCfg && typeof lmsCfg.name === 'string' && lmsCfg.name.trim()) {
-      return lmsCfg.name.trim();
-    }
-  } catch (_) {}
   const cfgNameInp = document.getElementById('cfg-lms-name');
   if (cfgNameInp && cfgNameInp.value && cfgNameInp.value.trim()) {
     return cfgNameInp.value.trim();
   }
+  if (cachedConfigTeacherName) return cachedConfigTeacherName;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const lmsCfg = JSON.parse(localStorage.getItem('mindx_lms_config') || '{}');
+      if (lmsCfg && typeof lmsCfg.name === 'string' && lmsCfg.name.trim()) {
+        return lmsCfg.name.trim();
+      }
+    }
+  } catch (_) {}
   return '';
 }
 
@@ -239,10 +208,21 @@ export async function initZaloTab(defaultCourse = null, defaultSession = null, d
   const resolvedCourse = defaultCourse
     || (resolvedClassCode ? curriculumService.extractCourseCode(resolvedClassCode) : null);
 
-  // Khôi phục tên GV & mã lớp đã lưu trong localStorage (ưu tiên tên GV từ tab Cấu hình)
+  // Khôi phục tên GV & mã lớp đã lưu (ưu tiên đồng bộ từ chrome.storage.local qua storageService)
   const teacherInp = document.getElementById('input-zalo-teacher-name');
   if (teacherInp) {
-    const savedTeacher = localStorage.getItem('mindx_teacher_name') || getTeacherNameFromConfig() || 'Giáo viên';
+    let configTeacherName = getTeacherNameFromConfig();
+    if (!configTeacherName) {
+      try {
+        const { loadLmsConfig } = await import('../services/storageService.js');
+        const lms = await loadLmsConfig();
+        if (lms && typeof lms.name === 'string' && lms.name.trim()) {
+          cachedConfigTeacherName = lms.name.trim();
+          configTeacherName = cachedConfigTeacherName;
+        }
+      } catch (_) {}
+    }
+    const savedTeacher = localStorage.getItem('mindx_teacher_name') || configTeacherName || 'Giáo viên';
     teacherInp.value = savedTeacher;
     if (!teacherInp.dataset.bound) {
       teacherInp.dataset.bound = '1';
@@ -310,6 +290,8 @@ function setupZaloActionButtons() {
   if (refreshBtn) {
     refreshBtn.onclick = () => {
       resetClassCommentInputs();
+      const hwCard = document.getElementById('zalo-homework-card');
+      if (hwCard && hwCard.dataset) delete hwCard.dataset.contextKey;
       renderZaloReportPreview();
     };
   }
@@ -318,7 +300,6 @@ function setupZaloActionButtons() {
   document.querySelectorAll('#zalo-class-comment-box .zalo-chip-btn').forEach(btn => {
     btn.onclick = () => {
       btn.classList.toggle('active');
-      aiClassCommentLines = [];
       renderZaloReportPreview();
     };
   });
@@ -327,80 +308,8 @@ function setupZaloActionButtons() {
   if (classNoteInp && !classNoteInp.dataset.bound) {
     classNoteInp.dataset.bound = '1';
     classNoteInp.addEventListener('input', () => {
-      aiClassCommentLines = [];
       renderZaloReportPreview();
     });
-  }
-
-  const aiClassBtn = document.getElementById('btn-zalo-ai-class-comment');
-  if (aiClassBtn) {
-    aiClassBtn.onclick = async () => {
-      const courseSel = document.getElementById('select-zalo-course');
-      const sessionSel = document.getElementById('select-zalo-session');
-      const classCodeInp = document.getElementById('input-zalo-class-code');
-      const courseCode = courseSel ? (courseSel.value || 'ARMA') : 'ARMA';
-      const sessionNum = sessionSel ? (parseInt(sessionSel.value, 10) || 1) : 1;
-      const classCode = classCodeInp ? (classCodeInp.value.trim() || courseCode) : courseCode;
-
-      const course = allCurriculaData && allCurriculaData.courses ? allCurriculaData.courses[courseCode] : null;
-      const sessionData = (course && course.sessions)
-        ? course.sessions.find(s => s.sessionNumber === sessionNum)
-        : null;
-      const isCoding = isCodingCourse(courseCode, course);
-
-      const origHtml = aiClassBtn.innerHTML;
-      aiClassBtn.disabled = true;
-      aiClassBtn.innerHTML = '<span>⏳ Đang tạo nhận xét lớp...</span>';
-
-      try {
-        const [{ geminiClient }, { getGeminiConfig }] = await Promise.all([
-          import('../services/geminiClient.js'),
-          import('./config.js')
-        ]);
-
-        const { apiKey, model, provider } = await getGeminiConfig();
-        if (!apiKey) {
-          toast.warning('Vui lòng nhập API Key AI ở tab Cấu hình trước.');
-          return;
-        }
-
-        const { praise, discipline, progress } = getSelectedClassChips();
-        const customNote = classNoteInp ? classNoteInp.value.trim() : '';
-        const studentTendency = getAnonymousStudentTendency(classCode, sessionNum);
-
-        const resultText = await geminiClient.generateClassSummaryComment({
-          courseCode,
-          isRobotics: !isCoding,
-          lessonTitle: sessionData ? sessionData.title : `Buổi ${sessionNum}`,
-          lessonSummary: sessionData ? sessionData.summary : '',
-          hardwareAndCommands: sessionData ? sessionData.hardwareAndCommands : '',
-          praiseChips: praise,
-          disciplineChips: discipline,
-          progressChips: progress,
-          customNote,
-          studentTendency
-        }, apiKey, model, provider);
-
-        const parsedLines = String(resultText || '')
-          .split('\n')
-          .map(l => l.trim())
-          .filter(l => l.startsWith('-'))
-          .slice(0, 3);
-
-        if (parsedLines.length > 0) {
-          aiClassCommentLines = parsedLines;
-          renderZaloReportPreview();
-          toast.success('Đã tạo nhận xét lớp học bằng AI.');
-        } else {
-          toast.warning('AI trả về định dạng chưa chuẩn, vui lòng thử lại.');
-        }
-      } catch (err) {
-        toast.error(`Lỗi tạo nhận xét AI: ${err.message}`);
-      } finally {
-        aiClassBtn.disabled = false;
-        aiClassBtn.innerHTML = origHtml;
-      }
-    };
   }
 
   const copyReportBtn = document.getElementById('btn-copy-zalo-bottom');
@@ -712,16 +621,238 @@ export function renderZaloReportPreview() {
       const deniseInp = document.getElementById('input-zalo-homework-denise');
       const pageFromInp = document.getElementById('input-zalo-homework-page-from');
       const pageToInp = document.getElementById('input-zalo-homework-page-to');
+      const nextContextKey = `${String(courseCode || '').toUpperCase()}:${sessionNum}`;
+      const prevContextKey = hwCard.dataset ? hwCard.dataset.contextKey : '';
 
-      if (deniseInp && !deniseInp.value) deniseInp.value = `Buổi ${sessionNum}`;
-      if (pageFromInp) pageFromInp.value = (sessionData && sessionData.studentBookPageFrom) ? sessionData.studentBookPageFrom : '';
-      if (pageToInp) pageToInp.value = (sessionData && sessionData.studentBookPageTo) ? sessionData.studentBookPageTo : '';
+      if (!hwCard.dataset || prevContextKey !== nextContextKey) {
+        const defaults = resolveHomeworkDefaults({
+          courseCode,
+          sessionNum,
+          sessionData,
+          overrides: curriculumService.getSessionOverrides()
+        });
+
+        if (deniseInp) deniseInp.value = defaults.deniseTask;
+        if (pageFromInp) {
+          pageFromInp.value = defaults.fromPage;
+          pageFromInp.disabled = Boolean(defaults.disablePageInputs);
+          pageFromInp.placeholder = defaults.disablePageInputs ? 'Không dùng' : 'Ví dụ: 40';
+        }
+        if (pageToInp) {
+          pageToInp.value = defaults.toPage;
+          pageToInp.disabled = Boolean(defaults.disablePageInputs);
+          pageToInp.placeholder = defaults.disablePageInputs ? 'Không dùng' : 'Ví dụ: 46';
+        }
+        if (hwCard.dataset) hwCard.dataset.contextKey = nextContextKey;
+      }
 
       renderZaloHomeworkPreview();
     } else {
       hwCard.style.display = 'none';
+      if (hwCard.dataset) delete hwCard.dataset.contextKey;
     }
   }
+}
+
+export const PTB_HOMEWORK_CONFIG = {
+  1: {
+    deniseTask: 'Ôn tập kiến thức Python cơ bản',
+    fromPage: '',
+    toPage: '',
+    disablePageInputs: true,
+    customNote: 'Các con ôn tập lại các kiến thức Python cơ bản đã học trước đó.',
+    studentBookCustomNote: 'Các con xem trước nội dung Bài số 2 trong StudentBook để chuẩn bị cho buổi học tới.'
+  },
+  2: {
+    deniseTask: 'Buổi 2',
+    fromPage: 3,
+    toPage: 6
+  },
+  3: {
+    deniseTask: 'Buổi 3',
+    fromPage: 3,
+    toPage: 6
+  },
+  6: {
+    deniseTask: 'Buổi 6',
+    fromPage: 7,
+    toPage: 12
+  },
+  7: {
+    deniseTask: 'Buổi 7',
+    fromPage: 12,
+    toPage: 17
+  },
+  8: {
+    deniseTask: 'Buổi 8',
+    fromPage: 17,
+    toPage: 22
+  }
+};
+
+export function resolveHomeworkDefaults({
+  courseCode = 'PTB',
+  sessionNum = 1,
+  sessionData = null,
+  overrides = null
+} = {}) {
+  const upperCode = String(courseCode || '').trim().toUpperCase();
+  const sNum = Number(sessionNum) || 1;
+  const ptbCfg = upperCode === 'PTB' ? PTB_HOMEWORK_CONFIG[sNum] || null : null;
+
+  if (ptbCfg && ptbCfg.disablePageInputs) {
+    return {
+      deniseTask: ptbCfg.deniseTask || `Buổi ${sNum}`,
+      fromPage: '',
+      toPage: '',
+      disablePageInputs: true,
+      customNote: ptbCfg.customNote || '',
+      studentBookCustomNote: ptbCfg.studentBookCustomNote || ''
+    };
+  }
+
+  if (ptbCfg) {
+    const courseOv = overrides && overrides[upperCode] ? overrides[upperCode][String(sNum)] : null;
+    const hasOvFrom = courseOv && courseOv.studentBookPageFrom !== undefined && courseOv.studentBookPageFrom !== '';
+    const hasOvTo = courseOv && courseOv.studentBookPageTo !== undefined && courseOv.studentBookPageTo !== '';
+    return {
+      deniseTask: ptbCfg.deniseTask || `Buổi ${sNum}`,
+      fromPage: hasOvFrom ? String(courseOv.studentBookPageFrom) : (ptbCfg.fromPage !== undefined ? String(ptbCfg.fromPage) : ''),
+      toPage: hasOvTo ? String(courseOv.studentBookPageTo) : (ptbCfg.toPage !== undefined ? String(ptbCfg.toPage) : ''),
+      disablePageInputs: false,
+      customNote: ptbCfg.customNote || '',
+      studentBookCustomNote: ptbCfg.studentBookCustomNote || ''
+    };
+  }
+
+  const fromVal = (sessionData && sessionData.studentBookPageFrom !== undefined && sessionData.studentBookPageFrom !== null)
+    ? String(sessionData.studentBookPageFrom)
+    : '';
+  const toVal = (sessionData && sessionData.studentBookPageTo !== undefined && sessionData.studentBookPageTo !== null)
+    ? String(sessionData.studentBookPageTo)
+    : '';
+
+  return {
+    deniseTask: `Buổi ${sNum}`,
+    fromPage: fromVal,
+    toPage: toVal,
+    disablePageInputs: false,
+    customNote: '',
+    studentBookCustomNote: ''
+  };
+}
+
+export function buildCodingHomeworkContent({
+  courseCode = 'PTB',
+  sessionNum = 1,
+  classCode = '',
+  course = null,
+  sessionData = null,
+  deniseVal = '',
+  pageFrom = '',
+  pageTo = ''
+} = {}) {
+  const sNum = Number(sessionNum) || 1;
+  const upperCode = String(courseCode || '').trim().toUpperCase();
+  const resolvedClassCode = (classCode && String(classCode).trim()) ? String(classCode).trim() : (upperCode || 'PTB');
+  const studentBookUrl = (course && course.studentBookUrl) ? course.studentBookUrl.trim() : '';
+
+  const ptbCfg = upperCode === 'PTB' ? PTB_HOMEWORK_CONFIG[sNum] || null : null;
+  const defaults = resolveHomeworkDefaults({ courseCode: upperCode, sessionNum: sNum, sessionData });
+
+  const resolvedDenise = (deniseVal && String(deniseVal).trim()) ? String(deniseVal).trim() : defaults.deniseTask;
+  const resolvedFrom = (pageFrom !== undefined && pageFrom !== null && String(pageFrom).trim() !== '')
+    ? String(pageFrom).trim()
+    : '';
+  const resolvedTo = (pageTo !== undefined && pageTo !== null && String(pageTo).trim() !== '')
+    ? String(pageTo).trim()
+    : '';
+
+  let pagesText = '';
+  if (ptbCfg && ptbCfg.studentBookCustomNote) {
+    pagesText = ptbCfg.studentBookCustomNote;
+  } else if (resolvedFrom && resolvedTo) {
+    pagesText = `Các con xem lại kiến thức và làm thêm bài tập từ trang ${resolvedFrom} đến trang ${resolvedTo}.`;
+  } else if (resolvedFrom) {
+    pagesText = `Các con xem lại kiến thức và làm thêm bài tập từ trang ${resolvedFrom}.`;
+  } else {
+    pagesText = `Các con xem lại nội dung bài học Buổi ${sNum} trong StudentBook.`;
+  }
+
+  const ZALO_P = 'margin: 0px; line-height: 1.4;';
+  const ZALO_RED = 'color: rgb(219, 52, 46); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_GREEN = 'color: rgb(21, 168, 95); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_TEXT = 'color: rgb(8, 28, 54); font-weight: 400; font-size: 12pt; background-color: rgb(255, 255, 255);';
+
+  const isPythonTrack = ['PTB', 'PTA', 'PTI'].includes(upperCode);
+  const isCheckpointSession = isPythonTrack && (sNum === 5 || sNum === 9);
+  const isFinalProjectSession = ['PTA', 'PTI'].includes(upperCode) && sNum >= 10 && sNum <= 14;
+
+  let homeworkMainRich = '';
+  let homeworkMainPlain = '';
+  if (isCheckpointSession) {
+    const cpNum = sNum === 5 ? 1 : 2;
+    const cpMsg = `Các con học bài và ôn lại toàn bộ kiến thức các buổi trước để chuẩn bị thật tốt cho bài kiểm tra Checkpoint ${cpNum}.`;
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Ôn tập kiến thức (Checkpoint ${cpNum}):</span> <span style="${ZALO_TEXT}">${escapeHtml(cpMsg)}</span></p>`;
+    homeworkMainPlain = `- Ôn tập kiến thức (Checkpoint ${cpNum}): ${cpMsg}`;
+  } else if (isFinalProjectSession) {
+    const spckMsg = 'Các con tập trung nghiên cứu và hoàn thiện sản phẩm cuối khóa theo tiến độ trên lớp (không cần làm bài tập trên hệ thống Denise).';
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Sản phẩm cuối khóa:</span> <span style="${ZALO_TEXT}">${escapeHtml(spckMsg)}</span></p>`;
+    homeworkMainPlain = `- Sản phẩm cuối khóa: ${spckMsg}`;
+  } else if (ptbCfg && ptbCfg.customNote) {
+    const reviewMsg = (resolvedDenise && resolvedDenise !== ptbCfg.deniseTask) ? resolvedDenise : ptbCfg.customNote;
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Ôn tập kiến thức:</span> <span style="${ZALO_TEXT}">${escapeHtml(reviewMsg)}</span></p>`;
+    homeworkMainPlain = `- Ôn tập kiến thức: ${reviewMsg}`;
+  } else {
+    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Bài tập trên hệ thống Denise:</span> <span style="${ZALO_TEXT}">Các con hoàn thành đầy đủ bài tập của ${escapeHtml(resolvedDenise)} trên Denise trước buổi học tới.</span></p>`;
+    homeworkMainPlain = `- Bài tập trên hệ thống Denise: Các con hoàn thành đầy đủ bài tập của ${resolvedDenise} trên Denise trước buổi học tới.`;
+  }
+
+  const checkpointReviewItems = [];
+  if (sNum === 4 || sNum === 8) {
+    const targetNums = sNum === 4 ? [1, 2, 3, 4] : [1, 2, 3, 4, 6, 7, 8];
+    const sessionsArr = (course && Array.isArray(course.sessions)) ? course.sessions : [];
+    targetNums.forEach(num => {
+      const sObj = sessionsArr.find(x => Number(x.sessionNumber) === num);
+      const sTitle = (sObj && sObj.title && sObj.title.trim()) ? sObj.title.trim() : `Buổi ${num}`;
+      checkpointReviewItems.push(`Buổi ${num}: ${sTitle}`);
+    });
+  }
+  const cpReviewNum = sNum === 4 ? 1 : 2;
+
+  const hwRichLines = [
+    `<p style="${ZALO_P}"><span style="${ZALO_RED}">📌 BÀI TẬP VỀ NHÀ BUỔI ${sNum} (${escapeHtml(resolvedClassCode)}):</span></p>`,
+    homeworkMainRich,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Tài liệu StudentBook (${escapeHtml(courseCode)}):</span> <span style="${ZALO_TEXT}">${escapeHtml(pagesText)}</span></p>`,
+    ...(studentBookUrl ? [
+      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Link StudentBook:</span> <a href="${escapeHtml(studentBookUrl)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(studentBookUrl)}</span></a></p>`
+    ] : []),
+    ...(checkpointReviewItems.length > 0 ? [
+      `<p style="${ZALO_P}"><br></p>`,
+      `<p style="${ZALO_P}"><span style="${ZALO_RED}">📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sNum + 1}):</span></p>`,
+      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:</span></p>`,
+      ...checkpointReviewItems.map(item => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">  • ${escapeHtml(item)}</span></p>`)
+    ] : [])
+  ];
+  const richHtml = hwRichLines.join('');
+
+  const hwPlainLines = [
+    `📌 BÀI TẬP VỀ NHÀ BUỔI ${sNum} (${resolvedClassCode}):`,
+    homeworkMainPlain,
+    `- Tài liệu StudentBook (${courseCode}): ${pagesText}`
+  ];
+  if (studentBookUrl) {
+    hwPlainLines.push(`- Link StudentBook: ${studentBookUrl}`);
+  }
+  if (checkpointReviewItems.length > 0) {
+    hwPlainLines.push('');
+    hwPlainLines.push(`📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sNum + 1}):`);
+    hwPlainLines.push('Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:');
+    checkpointReviewItems.forEach(item => hwPlainLines.push(`  • ${item}`));
+  }
+  const plainText = hwPlainLines.join('\n').replace(/\n{3,}/g, '\n\n');
+
+  return { richHtml, plainText };
 }
 
 function renderZaloHomeworkPreview() {
@@ -737,97 +868,25 @@ function renderZaloHomeworkPreview() {
   const classCode = classCodeInp ? (classCodeInp.value.trim() || courseCode) : courseCode;
 
   const course = allCurriculaData && allCurriculaData.courses ? allCurriculaData.courses[courseCode] : null;
-  const studentBookUrl = (course && course.studentBookUrl) ? course.studentBookUrl.trim() : '';
+  const sessionData = (course && course.sessions) ? course.sessions.find(s => Number(s.sessionNumber) === sessionNum) : null;
 
   const deniseInp = document.getElementById('input-zalo-homework-denise');
   const pageFromInp = document.getElementById('input-zalo-homework-page-from');
   const pageToInp = document.getElementById('input-zalo-homework-page-to');
 
-  const deniseVal = (deniseInp && deniseInp.value.trim()) ? deniseInp.value.trim() : `Buổi ${sessionNum}`;
-  const pageFrom = pageFromInp ? pageFromInp.value.trim() : '';
-  const pageTo = pageToInp ? pageToInp.value.trim() : '';
+  const { richHtml, plainText } = buildCodingHomeworkContent({
+    courseCode,
+    sessionNum,
+    classCode,
+    course,
+    sessionData,
+    deniseVal: deniseInp ? deniseInp.value : '',
+    pageFrom: pageFromInp ? pageFromInp.value : '',
+    pageTo: pageToInp ? pageToInp.value : ''
+  });
 
-  let pagesText = '';
-  if (pageFrom && pageTo) {
-    pagesText = `Các con xem lại kiến thức và làm thêm bài tập từ trang ${pageFrom} đến trang ${pageTo}.`;
-  } else if (pageFrom) {
-    pagesText = `Các con xem lại kiến thức và làm thêm bài tập từ trang ${pageFrom}.`;
-  } else {
-    pagesText = `Các con xem lại nội dung bài học Buổi ${sessionNum} trong StudentBook.`;
-  }
-
-  const ZALO_P = 'margin: 0px; line-height: 1.4;';
-  const ZALO_RED = 'color: rgb(219, 52, 46); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
-  const ZALO_GREEN = 'color: rgb(21, 168, 95); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
-  const ZALO_TEXT = 'color: rgb(8, 28, 54); font-weight: 400; font-size: 12pt; background-color: rgb(255, 255, 255);';
-
-  const upperCode = (courseCode || '').toUpperCase();
-  const isPythonTrack = ['PTB', 'PTA', 'PTI'].includes(upperCode);
-  const isCheckpointSession = isPythonTrack && (sessionNum === 5 || sessionNum === 9);
-  const isFinalProjectSession = ['PTA', 'PTI'].includes(upperCode) && sessionNum >= 10 && sessionNum <= 14;
-
-  let homeworkMainRich = '';
-  let homeworkMainPlain = '';
-  if (isCheckpointSession) {
-    const cpNum = sessionNum === 5 ? 1 : 2;
-    const cpMsg = `Các con học bài và ôn lại toàn bộ kiến thức các buổi trước để chuẩn bị thật tốt cho bài kiểm tra Checkpoint ${cpNum}.`;
-    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Ôn tập kiến thức (Checkpoint ${cpNum}):</span> <span style="${ZALO_TEXT}">${escapeHtml(cpMsg)}</span></p>`;
-    homeworkMainPlain = `- Ôn tập kiến thức (Checkpoint ${cpNum}): ${cpMsg}`;
-  } else if (isFinalProjectSession) {
-    const spckMsg = 'Các con tập trung nghiên cứu và hoàn thiện sản phẩm cuối khóa theo tiến độ trên lớp (không cần làm bài tập trên hệ thống Denise).';
-    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Sản phẩm cuối khóa:</span> <span style="${ZALO_TEXT}">${escapeHtml(spckMsg)}</span></p>`;
-    homeworkMainPlain = `- Sản phẩm cuối khóa: ${spckMsg}`;
-  } else {
-    homeworkMainRich = `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Bài tập trên hệ thống Denise:</span> <span style="${ZALO_TEXT}">Các con hoàn thành đầy đủ bài tập của ${escapeHtml(deniseVal)} trên Denise trước buổi học tới.</span></p>`;
-    homeworkMainPlain = `- Bài tập trên hệ thống Denise: Các con hoàn thành đầy đủ bài tập của ${deniseVal} trên Denise trước buổi học tới.`;
-  }
-
-  const checkpointReviewItems = [];
-  if (sessionNum === 4 || sessionNum === 8) {
-    const targetNums = sessionNum === 4 ? [1, 2, 3, 4] : [1, 2, 3, 4, 6, 7, 8];
-    const sessionsArr = (course && Array.isArray(course.sessions)) ? course.sessions : [];
-    targetNums.forEach(num => {
-      const sObj = sessionsArr.find(x => Number(x.sessionNumber) === num);
-      const sTitle = (sObj && sObj.title && sObj.title.trim()) ? sObj.title.trim() : `Buổi ${num}`;
-      checkpointReviewItems.push(`Buổi ${num}: ${sTitle}`);
-    });
-  }
-  const cpReviewNum = sessionNum === 4 ? 1 : 2;
-
-  const hwRichLines = [
-    `<p style="${ZALO_P}"><span style="${ZALO_RED}">📌 BÀI TẬP VỀ NHÀ BUỔI ${sessionNum} (${escapeHtml(classCode)}):</span></p>`,
-    homeworkMainRich,
-    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Tài liệu StudentBook (${escapeHtml(courseCode)}):</span> <span style="${ZALO_TEXT}">${escapeHtml(pagesText)}</span></p>`,
-    ...(studentBookUrl ? [
-      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- </span><span style="${ZALO_GREEN}">Link StudentBook:</span> <a href="${escapeHtml(studentBookUrl)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(studentBookUrl)}</span></a></p>`
-    ] : []),
-    ...(checkpointReviewItems.length > 0 ? [
-      `<p style="${ZALO_P}"><br></p>`,
-      `<p style="${ZALO_P}"><span style="${ZALO_RED}">📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sessionNum + 1}):</span></p>`,
-      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:</span></p>`,
-      ...checkpointReviewItems.map(item => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">  • ${escapeHtml(item)}</span></p>`)
-    ] : [])
-  ];
-  const hwRichHtml = hwRichLines.join('');
-
-  const hwPlainLines = [
-    `📌 BÀI TẬP VỀ NHÀ BUỔI ${sessionNum} (${classCode}):`,
-    homeworkMainPlain,
-    `- Tài liệu StudentBook (${courseCode}): ${pagesText}`
-  ];
-  if (studentBookUrl) {
-    hwPlainLines.push(`- Link StudentBook: ${studentBookUrl}`);
-  }
-  if (checkpointReviewItems.length > 0) {
-    hwPlainLines.push('');
-    hwPlainLines.push(`📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sessionNum + 1}):`);
-    hwPlainLines.push('Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:');
-    checkpointReviewItems.forEach(item => hwPlainLines.push(`  • ${item}`));
-  }
-  const hwPlainText = hwPlainLines.join('\n').replace(/\n{3,}/g, '\n\n');
-
-  if (hwEditor) hwEditor.innerHTML = hwRichHtml;
-  if (hwTextarea) hwTextarea.value = hwPlainText;
+  if (hwEditor) hwEditor.innerHTML = richHtml;
+  if (hwTextarea) hwTextarea.value = plainText;
 }
 
 function handleHomeworkPagesInput() {
@@ -840,6 +899,9 @@ function handleHomeworkPagesInput() {
   const sessionNum = parseInt(sessionSel.value, 10);
   const pageFromInp = document.getElementById('input-zalo-homework-page-from');
   const pageToInp = document.getElementById('input-zalo-homework-page-to');
+  if (pageFromInp && pageFromInp.disabled && pageToInp && pageToInp.disabled) {
+    return;
+  }
   const pageFrom = pageFromInp ? pageFromInp.value.trim() : '';
   const pageTo = pageToInp ? pageToInp.value.trim() : '';
 

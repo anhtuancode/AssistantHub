@@ -561,8 +561,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             commentText: payload.commentText,
             rating: payload.rating || null,
             checkpointData: payload.checkpointData || null,
+            finalData: payload.finalData || null,
+            studentLetter: payload.studentLetter || null,
             forceOverwrite: payload.forceOverwrite !== false
           });
+          const activeMeta = typeof api.getActiveSessionMeta === 'function' ? api.getActiveSessionMeta() : null;
+          const isSwSession = Number(payload.sessionNumber || activeMeta?.sessionNumber) === 14 || Boolean(payload.studentWork);
+          if (
+            isSwSession &&
+            typeof api.saveStudentWork === 'function' &&
+            res &&
+            (res.status === 'VERIFIED' || res.status === 'SAVED_UNVERIFIED')
+          ) {
+            try {
+              const swRes = await api.saveStudentWork({
+                studentName: payload.studentName,
+                studentId: payload.studentId,
+                studentWorkData: payload.studentWork || null,
+                commentText: payload.commentText
+              });
+              res.studentWorkResult = swRes;
+            } catch (swErr) {
+              const swCode = swErr?.errorCode || swErr?.code || 'GRAPHQL_ERROR';
+              if (swCode === 'SESSION_EXPIRED' || swCode === 'TOKEN_EXPIRED') throw swErr;
+              await appendLog('WARN', `[GraphQL] Lỗi lưu sản phẩm học viên (${payload.studentName}): ${swErr.message}`);
+              res.studentWorkError = swErr.message;
+              res.message = `${res.message || 'Đã lưu điểm Final'} (Lưu ý: Sản phẩm học viên bị lỗi: ${swErr.message})`;
+            }
+          }
           await setState({ state: 'IDLE', currentTask: null });
           sendResponse(res);
           return;
@@ -1048,6 +1074,8 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
               commentText: item.comment,
               rating: item.rating || null,
               checkpointData: item.checkpointData || null,
+              finalData: item.finalData || null,
+              studentLetter: item.studentLetter || null,
               forceOverwrite
             });
 
@@ -1055,6 +1083,31 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
               report.endTime = new Date().toISOString();
               safePost({ type: 'CANCELLED', current: i, total: students.length, report });
               return;
+            }
+
+            const activeMeta = typeof api.getActiveSessionMeta === 'function' ? api.getActiveSessionMeta() : null;
+            const isSwSession = Number(payload.sessionNumber || activeMeta?.sessionNumber) === 14 || Boolean(item.studentWork);
+            if (
+              isSwSession &&
+              typeof api.saveStudentWork === 'function' &&
+              res &&
+              (res.status === 'VERIFIED' || res.status === 'SAVED_UNVERIFIED')
+            ) {
+              try {
+                const swRes = await api.saveStudentWork({
+                  studentName,
+                  studentId: item.studentId || item.id,
+                  studentWorkData: item.studentWork || null,
+                  commentText: item.comment || ''
+                });
+                res.studentWorkResult = swRes;
+              } catch (swErr) {
+                const swCode = swErr?.errorCode || swErr?.code || 'GRAPHQL_ERROR';
+                if (swCode === 'SESSION_EXPIRED' || swCode === 'TOKEN_EXPIRED') throw swErr;
+                await appendLog('WARN', `[GraphQL] Lỗi lưu sản phẩm học viên (${studentName}): ${swErr.message}`);
+                res.studentWorkError = swErr.message;
+                res.message = `${res.message || 'Đã lưu điểm Final'} (Lưu ý: Sản phẩm học viên bị lỗi: ${swErr.message})`;
+              }
             }
 
             if (res && (res.status === 'VERIFIED' || res.status === 'SAVED_UNVERIFIED')) {

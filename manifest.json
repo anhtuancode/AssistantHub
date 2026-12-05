@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tứng Mèo Hub — MindX Teacher Assistant",
   "version": "1.0.0",
-  "description": "Trợ lý Giáo viên MindX: Tự động hóa nhận xét LMS, tạo nội dung AI Gemini, tra cứu 24 giáo trình, báo bài Zalo & Teacher Point.",
+  "description": "Trợ lý Giáo viên MindX: Tự động hóa nhận xét LMS, tạo nội dung AI đa nhà cung cấp, tra cứu 25 giáo trình, báo bài Zalo & Teacher Point.",
   "action": {
     "default_title": "Mở Tứng Mèo Hub — MindX Teacher Assistant"
   },

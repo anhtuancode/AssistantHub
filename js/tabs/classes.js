@@ -151,11 +151,16 @@ function renderClassesList() {
     const currentId = getClassUniqueId(cls);
     const isSelected = Boolean(selectedId) && selectedId === currentId;
     const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${idx + 1}`));
+    const stLower = String(cls.statusText || '').toLowerCase();
+    const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
+    const finishedBadge = isFinished
+      ? ' <span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;">Đã kết thúc</span>'
+      : '';
 
     return `
       <div class="class-card-item ${isSelected ? 'selected' : ''}" data-class-idx="${idx}">
         <div style="min-width: 0; flex: 1;">
-          <div class="class-card-title">${escapeHtml(cls.title)}</div>
+          <div class="class-card-title">${escapeHtml(cls.title)}${finishedBadge}</div>
           <div class="class-card-sub">Mã: ${escapeHtml(code)} ${cls.cells && cls.cells[2] ? `| ${escapeHtml(cls.cells[2])}` : ''}</div>
         </div>
         <div>
