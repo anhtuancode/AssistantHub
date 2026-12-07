@@ -19,7 +19,8 @@ import {
   loadCommentStyleConfig,
   saveCommentStyleConfig,
   formatStyleSummaryLabel,
-  getStyleSignature
+  getStyleSignature,
+  resolveStyleConfigForCourse
 } from '../config/commentStyles.js';
 
 let currentClass = null;
@@ -40,7 +41,7 @@ let isStudentsEventsBound = false;
 let activeNotePopoverIdx = null;
 let activeNotePopoverTrigger = null;
 
-const ROB_CLASS_REGEX = /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/;
+const ROB_CLASS_REGEX = /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/;
 const C4K_CLASS_REGEX = /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/;
 
 export function classifyCourseGroup(classCode = '') {
@@ -737,6 +738,9 @@ function tryRestoreDraftIfExists() {
     currentSavedAt = draft.savedAt || null;
     updateDraftBannerUI(true);
     renderStudentsTable();
+    if (!currentSummary || !currentSummary.trim()) {
+      loadDefaultSummaryForSession();
+    }
     return true;
   } catch (_) {
     return false;
@@ -765,6 +769,21 @@ export function resetStudentsWorkspace() {
   renderStudentsTable();
 }
 
+async function syncStyleConfigForActiveClass() {
+  const activeCode = getCurrentClassCode();
+  if (!activeCode) return;
+  try {
+    const loaded = await loadCommentStyleConfig();
+    const resolved = resolveStyleConfigForCourse(loaded, classifyCourseGroup(activeCode));
+    if (getStyleSignature(resolved) !== getStyleSignature(loaded)) {
+      currentStyleConfig = await saveCommentStyleConfig(resolved);
+    } else {
+      currentStyleConfig = loaded;
+    }
+    renderStudentsQuickStyleUI();
+  } catch (_) {}
+}
+
 export function setSelectedClassAndSession(cls, session) {
   currentClass = cls;
   currentSession = session;
@@ -775,6 +794,7 @@ export function setSelectedClassAndSession(cls, session) {
   updateSummaryPreview('');
   setTeacherPointContext(cls, session, []);
   updateHeaderInfo();
+  syncStyleConfigForActiveClass();
   loadSessionDataFromLms();
 }
 
@@ -888,8 +908,6 @@ async function loadSessionDataFromLms() {
 export async function initStudentsTab() {
   bindStudentsEvents();
   currentStyleConfig = await loadCommentStyleConfig();
-  renderStudentsQuickStyleUI();
-  bindStudentsQuickStyleEvents();
   if (!currentClass || !currentSession) {
     try {
       const lastRaw = localStorage.getItem('mindx_last_active_workspace');
@@ -903,6 +921,15 @@ export async function initStudentsTab() {
       }
     } catch (_) {}
   }
+  const activeCode = getCurrentClassCode();
+  if (activeCode) {
+    const resolvedStyle = resolveStyleConfigForCourse(currentStyleConfig, classifyCourseGroup(activeCode));
+    if (getStyleSignature(resolvedStyle) !== getStyleSignature(currentStyleConfig)) {
+      currentStyleConfig = await saveCommentStyleConfig(resolvedStyle);
+    }
+  }
+  renderStudentsQuickStyleUI();
+  bindStudentsQuickStyleEvents();
   updateHeaderInfo();
   updateSummaryPreview();
 }
@@ -961,6 +988,7 @@ async function loadDefaultSummaryForSession() {
       summaryBox.value = result.data.formattedSummary;
       currentSummary = result.data.formattedSummary;
       updateSummaryPreview(result.data.formattedSummary);
+      if (isRestoredDraft) saveCurrentDraft();
     }
   } catch (err) {
     console.warn('[Students] Lỗi tải tóm tắt giáo trình từ API:', err.message);
@@ -1201,6 +1229,24 @@ const SESSION14_PRESENTATION_TAGS = [
   { label: 'Cần chuẩn bị kỹ hơn phần demo sản phẩm', type: 'improve' }
 ];
 
+const SESSION14_PTB_HACKERRANK_TAGS = [
+  { label: 'Tập trung cao độ, làm bài thi nghiêm túc', type: 'strength' },
+  { label: 'Bình tĩnh, chủ động xử lý đề thi HackerRank', type: 'strength' },
+  { label: 'Kỹ năng lập trình Python vững, code sạch rõ ràng', type: 'strength' },
+  { label: 'Tự debug tốt, vượt qua nhiều test case', type: 'strength' },
+  { label: 'Ghi nhớ tốt cú pháp, vòng lặp, hàm và kiểu dữ liệu', type: 'strength' },
+  { label: 'Tư duy logic tốt, phân tích bài toán mạch lạc', type: 'strength' },
+  { label: 'Cần tập trung hơn, tránh vội vàng khi gặp bài khó', type: 'improve' },
+  { label: 'Cần rèn thêm tốc độ viết code và kiểm tra lỗi cú pháp', type: 'improve' },
+  { label: 'Cần luyện thêm kỹ năng debug và xử lý test case biên', type: 'improve' },
+  { label: 'Cần ôn lại cú pháp Python để ghi nhớ chắc chắn hơn', type: 'improve' },
+  { label: 'Cần đọc kỹ đề và phân tích tư duy logic trước khi code', type: 'improve' }
+];
+
+function isPtbClassCode(classCode = '') {
+  return /(?:^|[-_])PTB(?:\d|[-_]|$)/i.test(String(classCode || '').trim());
+}
+
 function mergeTagsStrengthFirst(...tagLists) {
   const all = tagLists.flat();
   const strengths = all.filter(t => t.type !== 'improve');
@@ -1211,7 +1257,7 @@ function mergeTagsStrengthFirst(...tagLists) {
 /** Trả về danh sách tag ghi chú nhanh phù hợp với nhóm lớp và loại buổi (thường / Checkpoint / Buổi 14). */
 export function getQuickNoteTagsForSession(classCode = '', sessionNumber = null) {
   if (Number(sessionNumber) === 14) {
-    return SESSION14_PRESENTATION_TAGS;
+    return isPtbClassCode(classCode) ? SESSION14_PTB_HACKERRANK_TAGS : SESSION14_PRESENTATION_TAGS;
   }
   const group = classifyCourseGroup(classCode);
   const isCp = isCheckpointSession(classCode, sessionNumber);
@@ -1501,9 +1547,12 @@ function renderStudentsTable() {
       }
     }
 
+    const isPtbS14 = isSession14 && isPtbClassCode(getCurrentClassCode());
     const notePlaceholder = isAbsent
       ? 'Học viên vắng mặt'
-      : (isSession14 ? 'Ghi chú thuyết trình, slide, sản phẩm, hỏi đáp BGK...' : 'Điểm mạnh / điểm cần sửa...');
+      : (isPtbS14
+        ? 'Ghi chú thái độ tập trung, kỹ năng lập trình, khả năng ghi nhớ, tư duy logic...'
+        : (isSession14 ? 'Ghi chú thuyết trình, slide, sản phẩm, hỏi đáp BGK...' : 'Điểm mạnh / điểm cần sửa...'));
 
     return `
       <tr data-student-idx="${idx}" class="${isAbsent ? 'student-row-absent' : ''}">

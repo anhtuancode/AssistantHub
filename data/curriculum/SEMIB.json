@@ -40,7 +40,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1DLLsL4IzFxeQoT-vVjzXdQoigiE4C29Z/edit#slide=id.p13",
       "builds": [
-        { "label": "Chuyển động Robotics", "url": "https://drive.google.com/file/d/1U6csQJ3wwTWAly7onYpeKfFbWkT-9gqh/view?usp=drivesdk" }
+        {
+          "label": "Chuyển động Robotics",
+          "url": "https://drive.google.com/file/d/1U6csQJ3wwTWAly7onYpeKfFbWkT-9gqh/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://www.canva.com/design/DAGwS1UkUNg/oDOFIBFNe9igOF5gLFsapQ/edit?utm_content=DAGwS1UkUNg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
     },
@@ -55,8 +58,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1mFzSkuvLgTVJWBHA6lD2I1o1uANgoV9_/edit#slide=id.p1",
       "builds": [
-        { "label": "Tốc độ và sức mạnh", "url": "https://drive.google.com/file/d/1mOdSdi3xxfqdYsW8MuS9w2oULgqQHZVk/view?usp=drivesdk" },
-        { "label": "MAD Box", "url": "https://drive.google.com/file/d/1z3IW18VPu_W2yurPUKqB4B_qEXI3pCqE/view?usp=drivesdk" }
+        {
+          "label": "Tốc độ và sức mạnh",
+          "url": "https://drive.google.com/file/d/1mOdSdi3xxfqdYsW8MuS9w2oULgqQHZVk/view?usp=drivesdk"
+        },
+        {
+          "label": "MAD Box",
+          "url": "https://drive.google.com/file/d/1z3IW18VPu_W2yurPUKqB4B_qEXI3pCqE/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://docs.google.com/document/d/1lka1YRv7g3ECiu-Tws_Hm9k3-7vtFhLd/edit?tab=t.0#heading=h.30j0zll"
     },
@@ -71,7 +80,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/16GnFOhq8PbXlFm78cMO3IN0nlJVihtGZ/edit#slide=id.p1",
       "builds": [
-        { "label": "Công xưởng sáng tạo", "url": "https://drive.google.com/file/d/176VkN0WJp0AadkJ7v4jonjmTLH7kJSta/view?usp=drivesdk" }
+        {
+          "label": "Công xưởng sáng tạo",
+          "url": "https://drive.google.com/file/d/176VkN0WJp0AadkJ7v4jonjmTLH7kJSta/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://docs.google.com/document/d/1ocb_KlcKeZXQ1aWOHmaZX-bFfkJ9g1e1/edit?tab=t.0#heading=h.30j0zll"
     },
@@ -86,7 +98,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1A2xjrebd6Ualx3A7EzbIzqKbpV9OwJr4/edit#slide=id.p1",
       "builds": [
-        { "label": "Chạm và di chuyển", "url": "https://drive.google.com/file/d/1GFq-bAUoXADMkFx6M7eSqmLKx0kn8C1k/view?usp=drivesdk" }
+        {
+          "label": "Chạm và di chuyển",
+          "url": "https://drive.google.com/file/d/1GFq-bAUoXADMkFx6M7eSqmLKx0kn8C1k/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://docs.google.com/document/d/1BgQ-3yJJoHtu5Qopegm82rp2zJ7jojUF/edit?tab=t.0#heading=h.30j0zll"
     },
@@ -101,7 +116,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1LHSxvy578tA6sjuFP8Grh5qNEMYE5cPg/edit?usp=sharing&ouid=111038164751870348560&rtpof=true&sd=true",
       "builds": [
-        { "label": "Khoảng cách bao xa", "url": "https://drive.google.com/file/d/17C2TM9OoXH9oeoRkqikO2RQTsbVs6i54/view?usp=drivesdk" }
+        {
+          "label": "Khoảng cách bao xa",
+          "url": "https://drive.google.com/file/d/17C2TM9OoXH9oeoRkqikO2RQTsbVs6i54/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -116,8 +134,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1Hp4F2rY941kUpF-zPY05QrSx4J_aoI53/edit?usp=sharing&ouid=111038164751870348560&rtpof=true&sd=true",
       "builds": [
-        { "label": "Mô hình Speedbot", "url": "https://drive.google.com/file/d/1Oo3KgnFC3IovrfxzN6awBwk5UmaPRs68/view?usp=drivesdk" },
-        { "label": "Mô hình cải tiến", "url": "https://drive.google.com/file/d/15AbuqJo6t4EyP2vEa6m7uUp7GKv-exiR/view?usp=drivesdk" }
+        {
+          "label": "Mô hình Speedbot",
+          "url": "https://drive.google.com/file/d/1Oo3KgnFC3IovrfxzN6awBwk5UmaPRs68/view?usp=drivesdk"
+        },
+        {
+          "label": "Mô hình cải tiến",
+          "url": "https://drive.google.com/file/d/15AbuqJo6t4EyP2vEa6m7uUp7GKv-exiR/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -132,7 +156,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1O-z7s2QqkZf7P7jvV5ET2BiFI3gqutj1/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Công xưởng sáng tạo", "url": "https://drive.google.com/file/d/1fG6TCDBLSKStudav0DN5lxkIaa6AMWDt/view?usp=drivesdk" }
+        {
+          "label": "Công xưởng sáng tạo",
+          "url": "https://drive.google.com/file/d/1fG6TCDBLSKStudav0DN5lxkIaa6AMWDt/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -147,7 +174,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1D_rDM6ZpPMMibR4axXg1zN11o7IsqN1E/edit?usp=sharing&ouid=111038164751870348560&rtpof=true&sd=true",
       "builds": [
-        { "label": "Hành trình tự động", "url": "https://drive.google.com/file/d/1QvF_DtroV849eMJUdxrTcy3IDOKMxIr8/view?usp=drivesdk" }
+        {
+          "label": "Hành trình tự động",
+          "url": "https://drive.google.com/file/d/1QvF_DtroV849eMJUdxrTcy3IDOKMxIr8/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -162,7 +192,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1uCqyKdhqBBbk6PIFLeDPjL7Zd9qvmv3v/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Tín hiệu thông minh", "url": "https://drive.google.com/file/d/1YGJAe2nfGnFwrnhvpYA0yu9IBG_5XC6l/view?usp=drivesdk" }
+        {
+          "label": "Tín hiệu thông minh",
+          "url": "https://drive.google.com/file/d/1YGJAe2nfGnFwrnhvpYA0yu9IBG_5XC6l/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -177,7 +210,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1T3ZZd6lvDCtkZxy16uoJlPFsywFCbQmb/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Sáng tạo mô hình", "url": "https://drive.google.com/file/d/1z7AfL-YmyYdfgDvwOAz-8UMsQtxIK779/view?usp=drivesdk" }
+        {
+          "label": "Sáng tạo mô hình",
+          "url": "https://drive.google.com/file/d/1z7AfL-YmyYdfgDvwOAz-8UMsQtxIK779/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://www.canva.com/design/DAGkzDd1nIU/DGo7whySGvMTjFCqu-lcKw/edit?utm_content=DAGkzDd1nIU&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
     },
@@ -192,7 +228,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1Oh8FfFVzij06KiQgF_Kt1XaF50N-4XIo/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Công xưởng sáng tạo", "url": "https://drive.google.com/file/d/1_MyesoQYAIX6T_OUM2Xc-ppGwULHv1g6/view?usp=drivesdk" }
+        {
+          "label": "Công xưởng sáng tạo",
+          "url": "https://drive.google.com/file/d/1_MyesoQYAIX6T_OUM2Xc-ppGwULHv1g6/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://www.canva.com/design/DAG8qqycsjs/UcENguKm9feby8UJZ1Oasg/edit?utm_content=DAG8qqycsjs&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
     },
@@ -207,6 +246,19 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1Qs4Is_Fawxw8IlTbHt8cZvE-5uJ37TgG/edit?slide=id.p4#slide=id.p4",
       "reviewDocUrl": "https://canva.link/mj4htkfhsork51m"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Thuyết trình & Bảo vệ Sản phẩm cuối khóa (Final Demo)",
+      "summary": "Học viên trình diễn vận hành mô hình robot VEX IQ, thuyết trình slide giới thiệu sản phẩm cuối khóa và trả lời câu hỏi phản biện từ Ban Giám Khảo.",
+      "hardwareAndCommands": "VEX IQ, VEXcode IQ; thuyết trình sản phẩm, demo vận hành robot và phản biện.",
+      "objectives": [
+        "Vận hành hoàn chỉnh mô hình robot cuối khóa trước lớp và Ban Giám Khảo.",
+        "Trình bày tự tin, mạch lạc về ý tưởng, cơ cấu lắp ráp và thuật toán điều khiển.",
+        "Trả lời câu hỏi phản biện và tổng kết kinh nghiệm sau khóa học."
+      ],
+      "slideUrl": "",
+      "reviewDocUrl": ""
     }
   }
 }

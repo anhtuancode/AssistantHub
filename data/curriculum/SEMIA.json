@@ -26,7 +26,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1giyKjTl9xk1V_SyR_AEC4SqvSxLrVJJM/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Vận hành Robot", "url": "https://drive.google.com/file/d/1p64VL7iRJqTNyBSAQ6PFCx-8vz5rksNk/view?usp=drivesdk" }
+        {
+          "label": "Vận hành Robot",
+          "url": "https://drive.google.com/file/d/1p64VL7iRJqTNyBSAQ6PFCx-8vz5rksNk/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -41,7 +44,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1ThOaBgOsnLFOwUUZFxPk_8fGXbJh9bZe/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Thống trị Robot", "url": "https://drive.google.com/file/d/1Pr9rTU-FNvz1Joymgl9588J9XUtTbCd4/view?usp=drivesdk" }
+        {
+          "label": "Thống trị Robot",
+          "url": "https://drive.google.com/file/d/1Pr9rTU-FNvz1Joymgl9588J9XUtTbCd4/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -56,7 +62,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1f-Amc0nHjbVYtGfe8tnm-_0isJMHToMJ/edit?usp=sharing&ouid=111038164751870348560&rtpof=true&sd=true",
       "builds": [
-        { "label": "IQ - Bộ não siêu việt", "url": "https://drive.google.com/file/d/1VtXPhBLKYaX444OR6QnxLkaGlPm292yH/view?usp=drivesdk" }
+        {
+          "label": "IQ - Bộ não siêu việt",
+          "url": "https://drive.google.com/file/d/1VtXPhBLKYaX444OR6QnxLkaGlPm292yH/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -71,9 +80,18 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1cfd9srF0uuC8KPWE8zLBnpTiH_7tWhiG/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Mô hình cơ bản", "url": "https://drive.google.com/file/d/1MEu_BXm2bj3oqIT6WiOpTuByIg2NI2qT/view?usp=drivesdk" },
-        { "label": "Mô hình cải tiến", "url": "https://drive.google.com/file/d/1b2x6UOp3hE7fXuMMNwzJQ9S4m4N5toe0/view?usp=drivesdk" },
-        { "label": "Mô hình Pallets", "url": "https://drive.google.com/file/d/1wvOMvYf6d5gOu-vWi34NkeI4j8n2BS_i/view?usp=drivesdk" }
+        {
+          "label": "Mô hình cơ bản",
+          "url": "https://drive.google.com/file/d/1MEu_BXm2bj3oqIT6WiOpTuByIg2NI2qT/view?usp=drivesdk"
+        },
+        {
+          "label": "Mô hình cải tiến",
+          "url": "https://drive.google.com/file/d/1b2x6UOp3hE7fXuMMNwzJQ9S4m4N5toe0/view?usp=drivesdk"
+        },
+        {
+          "label": "Mô hình Pallets",
+          "url": "https://drive.google.com/file/d/1wvOMvYf6d5gOu-vWi34NkeI4j8n2BS_i/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -88,8 +106,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1A2xjrebd6Ualx3A7EzbIzqKbpV9OwJr4/edit#slide=id.p1",
       "builds": [
-        { "label": "Cánh tay Robot (Build)", "url": "https://drive.google.com/file/d/1mhfwUYmU3EeEkh51mhlA0WxyRwyxgsQ9/view?usp=drivesdk" },
-        { "label": "Cánh tay Robot (LS5)", "url": "https://drive.google.com/file/d/1dnXl_XvmV9VSIW93JkF4nTdof6sqDAaY/view?usp=drivesdk" }
+        {
+          "label": "Cánh tay Robot (Build)",
+          "url": "https://drive.google.com/file/d/1mhfwUYmU3EeEkh51mhlA0WxyRwyxgsQ9/view?usp=drivesdk"
+        },
+        {
+          "label": "Cánh tay Robot (LS5)",
+          "url": "https://drive.google.com/file/d/1dnXl_XvmV9VSIW93JkF4nTdof6sqDAaY/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": "https://docs.google.com/document/d/1BgQ-3yJJoHtu5Qopegm82rp2zJ7jojUF/edit?tab=t.0#heading=h.30j0zll"
     },
@@ -104,8 +128,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1yMsdQJ-IFppGFpxFqzRoBW37ZiwOBwZT/edit?slide=id.p9#slide=id.p9",
       "builds": [
-        { "label": "Mô hình cơ bản", "url": "https://drive.google.com/file/d/1Cx8KEhwu8H8uPY0Mj3yVj13hF4ZSsOnl/view?usp=drivesdk" },
-        { "label": "Mô hình cải tiến", "url": "https://drive.google.com/file/d/1-8PxndGBX_dqgmRwHMin8h2FRWXP2SWB/view?usp=drivesdk" }
+        {
+          "label": "Mô hình cơ bản",
+          "url": "https://drive.google.com/file/d/1Cx8KEhwu8H8uPY0Mj3yVj13hF4ZSsOnl/view?usp=drivesdk"
+        },
+        {
+          "label": "Mô hình cải tiến",
+          "url": "https://drive.google.com/file/d/1-8PxndGBX_dqgmRwHMin8h2FRWXP2SWB/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -132,8 +162,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/16DtcHZgpVQDSchXvtjgh4OEFJq1HFXPl/edit?usp=sharing&ouid=111038164751870348560&rtpof=true&sd=true",
       "builds": [
-        { "label": "Công xưởng sáng tạo", "url": "https://drive.google.com/file/d/1wa6KH1HQz8niiwQVN1DSx7kP1qzAn8if/view?usp=drivesdk" },
-        { "label": "Clawbot", "url": "https://drive.google.com/file/d/1irSdokB6Wjx0l4mpfJZJ4MU5iRQERIhZ/view?usp=drivesdk" }
+        {
+          "label": "Công xưởng sáng tạo",
+          "url": "https://drive.google.com/file/d/1wa6KH1HQz8niiwQVN1DSx7kP1qzAn8if/view?usp=drivesdk"
+        },
+        {
+          "label": "Clawbot",
+          "url": "https://drive.google.com/file/d/1irSdokB6Wjx0l4mpfJZJ4MU5iRQERIhZ/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -148,8 +184,14 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1M6Q2Dr8hKupsgrGLtiKrkpEjoULJE0Xo/edit?rtpof=true",
       "builds": [
-        { "label": "Tối ưu thiết bị điều khiển P1", "url": "https://drive.google.com/file/d/1WyXR-SYI-YmP4Tu9asVmJnnMbvpmOSVF/view?usp=drivesdk" },
-        { "label": "Clawbot", "url": "https://drive.google.com/file/d/10tFZ7G5pCcrHfapsO0amNUAg6QELD8MJ/view?usp=drivesdk" }
+        {
+          "label": "Tối ưu thiết bị điều khiển P1",
+          "url": "https://drive.google.com/file/d/1WyXR-SYI-YmP4Tu9asVmJnnMbvpmOSVF/view?usp=drivesdk"
+        },
+        {
+          "label": "Clawbot",
+          "url": "https://drive.google.com/file/d/10tFZ7G5pCcrHfapsO0amNUAg6QELD8MJ/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -164,7 +206,10 @@
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1HI0hOy0awS6cOXxSbk5Lt5yXFMXzRGpi/edit?slide=id.p1#slide=id.p1",
       "builds": [
-        { "label": "Tối ưu thiết bị điều khiển P2", "url": "https://drive.google.com/file/d/1bmQYf18vpbsHBbKwbl6D8oyF5RDqkcCp/view?usp=drivesdk" }
+        {
+          "label": "Tối ưu thiết bị điều khiển P2",
+          "url": "https://drive.google.com/file/d/1bmQYf18vpbsHBbKwbl6D8oyF5RDqkcCp/view?usp=drivesdk"
+        }
       ],
       "reviewDocUrl": ""
     },
@@ -203,6 +248,19 @@
       ],
       "slideUrl": "https://drive.google.com/file/d/1dM3_4vn80jS6sMiJV9wvDOvO9eBUYVBK/view",
       "reviewDocUrl": "https://docs.google.com/presentation/d/1Qs4Is_Fawxw8IlTbHt8cZvE-5uJ37TgG/edit?slide=id.p4#slide=id.p4"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Thuyết trình & Bảo vệ Sản phẩm cuối khóa (Final Demo)",
+      "summary": "Học viên trình diễn vận hành mô hình robot VEX IQ nâng cao, thuyết trình slide giới thiệu sản phẩm cuối khóa và trả lời câu hỏi phản biện từ Ban Giám Khảo.",
+      "hardwareAndCommands": "VEX IQ, VEXcode IQ; thuyết trình sản phẩm, demo vận hành robot nâng cao và phản biện.",
+      "objectives": [
+        "Vận hành hoàn chỉnh mô hình robot VEX IQ nâng cao trước Ban Giám Khảo.",
+        "Trình bày rõ ràng về thiết kế cơ khí, cảm biến và thuật toán lập trình.",
+        "Tự tin trả lời câu hỏi phản biện từ Ban Giám Khảo."
+      ],
+      "slideUrl": "",
+      "reviewDocUrl": ""
     }
   }
 }

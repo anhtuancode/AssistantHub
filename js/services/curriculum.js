@@ -85,7 +85,8 @@ export class CurriculumService {
    */
   async getMergedCourseData(courseCode) {
     if (!courseCode) return null;
-    const code = courseCode.toUpperCase();
+    const rawCode = String(courseCode).trim().toUpperCase();
+    const code = rawCode === 'ROG' ? 'ROBOGEN' : rawCode;
 
     let baseData = this.coursesCache[code] || null;
     if (!baseData) {
@@ -322,8 +323,10 @@ export class CurriculumService {
   extractCourseCode(text = '') {
     if (!text) return null;
     const combined = String(text).toUpperCase();
-    const match = combined.match(/(?:^|[^A-Z])(ROBOGEN|SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
-    return match ? match[1].toUpperCase() : null;
+    const match = combined.match(/(?:^|[^A-Z])(ROBOGEN|ROG|SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
+    if (!match) return null;
+    const raw = match[1].toUpperCase();
+    return raw === 'ROG' ? 'ROBOGEN' : raw;
   }
 
   /**
@@ -382,8 +385,9 @@ export class CurriculumService {
    * Lấy tóm tắt buổi học chuẩn giáo trình theo classCode / courseCode và session.
    */
   async getSessionSummary({ classCode = '', courseCode = '', session = '' } = {}) {
-    const resolvedCourseCode = (courseCode && String(courseCode).trim())
-      ? String(courseCode).trim().toUpperCase()
+    const rawExplicit = (courseCode && String(courseCode).trim()) ? String(courseCode).trim().toUpperCase() : '';
+    const resolvedCourseCode = rawExplicit
+      ? (rawExplicit === 'ROG' ? 'ROBOGEN' : rawExplicit)
       : this.extractCourseCode(classCode);
 
     if (!resolvedCourseCode) {
@@ -531,15 +535,23 @@ export class CurriculumService {
     const platformHint = currentCourse.platform ? ` trên nền tảng ${currentCourse.platform}` : '';
 
     // 1. Con đã học được gì từ MindX?
+    const isPtb = String(currentCourse.code || '').toUpperCase() === 'PTB';
     const topics = currentCourse.topics || [];
+    const learnedClosing = isPtb
+      ? 'Bên cạnh kiến thức nền tảng, học viên còn vận dụng tổng hợp những gì đã học để rèn luyện tư duy thuật toán và tham gia thi đấu cuối khóa trên nền tảng HackerRank (Coding Showdown).'
+      : 'Bên cạnh kiến thức nền tảng, học viên còn vận dụng tổng hợp những gì đã học để tự tay thiết kế, hoàn thiện và thuyết trình sản phẩm cuối khóa của riêng mình.';
     const learnedFromMindx = topics.length > 0
-      ? `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị và thực hành các kiến thức trọng tâm gồm: ${topics.slice(0, 8).join(', ')}. Bên cạnh kiến thức nền tảng, học viên còn vận dụng tổng hợp những gì đã học để tự tay thiết kế, hoàn thiện và thuyết trình sản phẩm cuối khóa của riêng mình.`
-      : `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị kiến thức nền tảng vững chắc, rèn luyện tư duy logic và vận dụng thực hành để tự tay xây dựng, hoàn thiện sản phẩm cuối khóa.`;
+      ? `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị và thực hành các kiến thức trọng tâm gồm: ${topics.slice(0, 8).join(', ')}. ${learnedClosing}`
+      : `Trong khóa học ${curName}${platformHint}, học viên đã được trang bị kiến thức nền tảng vững chắc, rèn luyện tư duy logic và ${isPtb ? 'vận dụng giải quyết các bài toán lập trình trên HackerRank.' : 'vận dụng thực hành để tự tay xây dựng, hoàn thiện sản phẩm cuối khóa.'}`;
 
     // 2. Những điều MindX muốn đề xuất tới bố mẹ
     const ratingAdviceMap = {
-      'Giỏi': `Học viên có nền tảng và khả năng tiếp thu rất tốt trong suốt khóa ${curName}. Gia đình có thể khuyến khích con tiếp tục mở rộng, sáng tạo thêm tính năng mới cho sản phẩm và thử sức với các bài toán nâng cao hơn.`,
-      'Khá': `Học viên đã hoàn thành tốt các yêu cầu của khóa ${curName}. Gia đình nên khuyến khích con chủ động ôn tập lại kiến thức trọng tâm, thực hành đều đặn và rèn thêm sự tự tin khi trình bày ý tưởng sản phẩm.`,
+      'Giỏi': isPtb
+        ? `Học viên có nền tảng Python, khả năng ghi nhớ cú pháp và tư duy logic rất tốt trong suốt khóa ${curName}. Gia đình có thể khuyến khích con tiếp tục thử sức với các bài toán lập trình nâng cao trên HackerRank để phát huy thế mạnh.`
+        : `Học viên có nền tảng và khả năng tiếp thu rất tốt trong suốt khóa ${curName}. Gia đình có thể khuyến khích con tiếp tục mở rộng, sáng tạo thêm tính năng mới cho sản phẩm và thử sức với các bài toán nâng cao hơn.`,
+      'Khá': isPtb
+        ? `Học viên đã hoàn thành tốt các yêu cầu của khóa ${curName}. Gia đình nên khuyến khích con chủ động ôn tập lại cú pháp Python, luyện giải thêm các bài toán tư duy logic và tự kiểm tra lỗi (debug) đều đặn.`
+        : `Học viên đã hoàn thành tốt các yêu cầu của khóa ${curName}. Gia đình nên khuyến khích con chủ động ôn tập lại kiến thức trọng tâm, thực hành đều đặn và rèn thêm sự tự tin khi trình bày ý tưởng sản phẩm.`,
       'Trung bình khá': `Học viên có tinh thần cố gắng và đã hoàn thành khóa ${curName}. Gia đình nên đồng hành nhắc con ôn tập kỹ lại các khái niệm cốt lõi, hoàn thành đầy đủ bài tập thực hành để thao tác vững vàng và nhanh nhẹn hơn.`,
       'Trung bình': `Học viên đã nỗ lực hoàn thành khóa ${curName}. Gia đình nên dành thêm thời gian hỗ trợ con xem lại các bài học nền tảng và luyện tập từng bước nhỏ ở nhà để củng cố kiến thức chắc chắn hơn.`,
       'Yếu': `Học viên cần thêm thời gian để làm quen và củng cố kiến thức nền tảng của khóa ${curName}. Gia đình nên đồng hành sát sao, khích lệ con ôn lại các ví dụ cơ bản và thực hành thường xuyên để tiến bộ vững chắc hơn.`

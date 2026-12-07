@@ -6,9 +6,9 @@
 import { switchTab } from '../main.js';
 import { toast, showConfirm } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
-import { saveCurrentDraft, markSessionSavedToLms, syncStudentStatusesToDraft, isCheckpointSession } from './students.js';
+import { saveCurrentDraft, markSessionSavedToLms, syncStudentStatusesToDraft, isCheckpointSession, classifyCourseGroup } from './students.js';
 import { getGeminiConfig } from './config.js';
-import { loadCommentStyleConfig, getStyleSignature } from '../config/commentStyles.js';
+import { loadCommentStyleConfig, getStyleSignature, resolveStyleConfigForCourse } from '../config/commentStyles.js';
 import { checkTeacherPointEligibility } from './teacherPoint.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest } from '../services/apiBridge.js';
@@ -782,9 +782,10 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     return false;
   }
 
-  const styleConfig = await loadCommentStyleConfig();
-  const styleSig = getStyleSignature(styleConfig);
   const classCode = getReviewClassCode();
+  const rawStyleConfig = await loadCommentStyleConfig();
+  const styleConfig = resolveStyleConfigForCourse(rawStyleConfig, classifyCourseGroup(classCode));
+  const styleSig = getStyleSignature(styleConfig);
 
   isAiStreaming = true;
   userPickedStudentDuringStream = false;

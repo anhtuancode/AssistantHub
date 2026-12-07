@@ -3498,6 +3498,14 @@ async function main() {
     const tags13 = getQuickNoteTagsForSession('TK-C4K-PTA32', 13).map(t => t.label);
     assert.ok(tags13.some(l => l.includes('BTVN')));
     assert.strictEqual(tags13.some(l => l.includes('BGK')), false);
+
+    // PTB Session 14: HackerRank Coding Showdown (tập trung, kỹ năng lập trình, ghi nhớ, tư duy logic — không thuyết trình/slide/BGK)
+    const tagsPtb14 = getQuickNoteTagsForSession('PVT-C4K-PTB35-HB', 14).map(t => t.label);
+    assert.ok(tagsPtb14.some(l => l.includes('Tập trung')));
+    assert.ok(tagsPtb14.some(l => l.includes('lập trình')));
+    assert.ok(tagsPtb14.some(l => l.includes('Ghi nhớ')));
+    assert.ok(tagsPtb14.some(l => l.includes('Tư duy logic')));
+    assert.strictEqual(tagsPtb14.some(l => l.includes('Slide thuyết trình') || l.includes('BGK')), false);
   });
 
   // 43. Session 14 Final Evaluation (Demo + ĐNL + StudentLetters) & Course Progression Map
@@ -3814,6 +3822,31 @@ async function main() {
     assert.strictEqual(swRes.success, true);
     assert.strictEqual(swRes.action, 'updated');
     assert.strictEqual(swUpdatePayload.payload.latestData.comment, 'Nhận xét thuyết trình mới cực kỳ chi tiết');
+  });
+
+  // 44. Auto-switch custom criteria between Robotics and Coding based on active class group
+  await runTest('CommentStyles Auto-Switch: swaps Robotics <-> Coding custom criteria automatically when class type mismatches', async () => {
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const { resolveStyleConfigForCourse, CUSTOM_CRITERIA_TEMPLATES } = await import(stylesUrl);
+
+    const robTpl = CUSTOM_CRITERIA_TEMPLATES.find(t => t.id === 'robotics').criteria;
+    const codTpl = CUSTOM_CRITERIA_TEMPLATES.find(t => t.id === 'coding').criteria;
+    const threeTpl = CUSTOM_CRITERIA_TEMPLATES.find(t => t.id === 'three_parts').criteria;
+
+    // 1. Robotics criteria on C4K class -> auto-switched to Coding
+    const resC4K = resolveStyleConfigForCourse({ mode: 'custom', customCriteria: robTpl, outputFormat: 'bullets' }, 'C4K');
+    assert.strictEqual(resC4K.customCriteria, codTpl);
+    assert.strictEqual(resC4K.outputFormat, 'bullets');
+
+    // 2. Coding criteria on ROB class -> auto-switched to Robotics
+    const resROB = resolveStyleConfigForCourse({ mode: 'custom', customCriteria: codTpl, outputFormat: 'paragraph' }, 'ROB');
+    assert.strictEqual(resROB.customCriteria, robTpl);
+    assert.strictEqual(resROB.outputFormat, 'paragraph');
+
+    // 3. Neutral 3-part criteria stays untouched
+    const resNeutral = resolveStyleConfigForCourse({ mode: 'custom', customCriteria: threeTpl, outputFormat: 'bullets' }, 'C4K');
+    assert.strictEqual(resNeutral.customCriteria, threeTpl);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

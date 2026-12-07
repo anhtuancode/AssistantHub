@@ -166,8 +166,8 @@
     },
     "9": {
       "sessionNumber": 9,
-      "title": "",
-      "summary": "",
+      "title": "Kiểm tra Checkpoint 2",
+      "summary": "Ôn tập tổng hợp và thực hiện bài kiểm tra Checkpoint 2 đánh giá kiến thức lập trình GameMaker nâng cao (FSM, xử lý va chạm, Camera thông minh lerp và hiệu ứng).",
       "hardwareAndCommands": "",
       "objectives": [],
       "slideUrl": "",

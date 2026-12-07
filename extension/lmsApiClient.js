@@ -687,7 +687,7 @@
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
     if (!Number.isFinite(sNum)) return false;
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) return sNum === 4 || sNum === 8;
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
     if (isC4K) return sNum === 5 || sNum === 9;

@@ -3,7 +3,7 @@
  * Port từ src/services/geminiService.js — gọi trực tiếp Google Gemini API từ Extension (không qua backend).
  */
 
-import { buildStylePrompt, normalizeStyleConfig, parseCustomCriteria } from '../config/commentStyles.js';
+import { buildStylePrompt, normalizeStyleConfig, parseCustomCriteria, resolveStyleConfigForCourse } from '../config/commentStyles.js';
 import {
   getProviderConfig,
   filterEconomicalModels,
@@ -493,7 +493,7 @@ class GeminiClient {
 
   classifyCourseType(classCode = '') {
     const upper = String(classCode || '').toUpperCase();
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) {
       const kit = upper.includes('SEMI') ? 'VEX IQ' : 'VEX GO';
       return { group: 'ROB', kit };
@@ -509,7 +509,7 @@ class GeminiClient {
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
     if (!Number.isFinite(sNum)) return false;
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) return sNum === 4 || sNum === 8;
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
     if (isC4K) return sNum === 5 || sNum === 9;
@@ -659,7 +659,7 @@ class GeminiClient {
     const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
     const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
-    const normalizedStyle = normalizeStyleConfig(style);
+    const normalizedStyle = resolveStyleConfigForCourse(style, courseType.group);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
 
@@ -678,6 +678,7 @@ class GeminiClient {
     const styleVariation = openingStyles[studentIndex % openingStyles.length];
 
     const isFinalPresentation = !isCheckpoint && Number(sessionNumber) === 14;
+    const isPtbFinalHackerRank = isFinalPresentation && /(?:^|[-_])PTB(?:\d|[-_]|$)/i.test(String(classCode || title || '').trim());
 
     let criteriaInstructions = '';
     if (isCheckpoint) {
@@ -699,6 +700,14 @@ Hãy nhận xét Đánh giá chung (CONTENT) về quá trình làm bài hôm nay
         criteriaInstructions = `Đây là BUỔI CHECKPOINT (kiểm tra lại kiến thức bài cũ, KHÔNG phải buổi thuyết trình).
 Hãy viết đánh giá chung về quá trình làm bài hôm nay của con: thái độ làm bài, mức độ nắm vững kiến thức cũ, quá trình thực hành, điểm cần cải thiện và lời khuyên cho chặng tiếp theo (TUYỆT ĐỐI KHÔNG viết con số điểm số, tỷ số câu đúng hay Rank S/A/B/C/D vào lời nhận xét; TUYỆT ĐỐI KHÔNG nhắc làm BTVN trên Denise và KHÔNG nhắc đến kỹ năng thuyết trình).`;
       }
+    } else if (isPtbFinalHackerRank) {
+      criteriaInstructions = `Đây là BUỔI 14 — BUỔI THI CUỐI KHÓA TRÊN NỀN TẢNG HACKERRANK (CODING SHOWDOWN) của lớp Python Basic (${classCode || 'PTB'}), KHÔNG phải buổi thuyết trình hay làm sản phẩm cuối khóa.
+Hãy nhận xét quá trình làm bài thi HackerRank hôm nay của học viên, bám sát đủ 4 tiêu chí sau:
+1. Thái độ tập trung (tinh thần làm bài thi nghiêm túc, sự tập trung, bình tĩnh khi giải quyết đề thi).
+2. Kỹ năng lập trình (khả năng viết code Python, vận dụng câu lệnh, tự sửa lỗi debug và vượt qua test case).
+3. Khả năng ghi nhớ (mức độ ghi nhớ cú pháp, biến, điều kiện, vòng lặp, danh sách và hàm đã học).
+4. Tư duy logic (khả năng đọc hiểu đề bài, phân tích yêu cầu và xây dựng thuật toán giải quyết bài toán).
+TUYỆT ĐỐI KHÔNG nhắc đến thuyết trình, slide thuyết trình, sản phẩm cuối khóa hay ban giám khảo. Lồng ghép tự nhiên các ghi chú riêng của giáo viên và phù hợp với xếp loại "${rating}".`;
     } else if (isFinalPresentation) {
       criteriaInstructions = `Đây là BUỔI 14 — BUỔI THUYẾT TRÌNH & BẢO VỆ SẢN PHẨM CUỐI KHÓA (${classCode || 'N/A'}).
 Hãy nhận xét buổi thuyết trình hôm nay của học viên, bám sát đủ 4 khía cạnh:
@@ -928,7 +937,7 @@ ${formatRule}`);
     const { contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
     const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
-    const normalizedStyle = normalizeStyleConfig(style);
+    const normalizedStyle = resolveStyleConfigForCourse(style, courseType.group);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
     const isCustomBullets = customCriteria.length > 0 && normalizedStyle.outputFormat === 'bullets';
@@ -1303,7 +1312,7 @@ ${JSON.stringify(compactStudents)}`);
     const { strengths, improvements } = this._splitNoteTokens(note);
     const v = Math.abs(Number(studentIndex) || 0) % 8;
 
-    const cfg = normalizeStyleConfig(styleConfig);
+    const cfg = resolveStyleConfigForCourse(styleConfig, this.classifyCourseType(classCode).group);
     if (cfg.mode === 'custom') {
       const criteria = parseCustomCriteria(cfg.customCriteria);
       if (criteria.length > 0) {

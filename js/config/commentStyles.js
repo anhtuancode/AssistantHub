@@ -168,6 +168,41 @@ export function getStyleSignature(styleConfig) {
   return `${cfg.mode}|${cfg.presetId}|${cfg.customCriteria.trim()}|${cfg.outputFormat}`;
 }
 
+/**
+ * Tự động điều chỉnh tiêu chí tùy chỉnh giữa Robotics <-> Coding cho khớp với loại lớp đang nhận xét
+ * (tránh trường hợp GV quên đổi cấu hình khi chuyển qua lại giữa lớp C4K và ROB).
+ */
+export function resolveStyleConfigForCourse(styleConfig, courseGroup = '') {
+  const cfg = normalizeStyleConfig(styleConfig);
+  if (cfg.mode !== 'custom') return cfg;
+
+  const group = String(courseGroup || '').toUpperCase();
+  if (group !== 'C4K' && group !== 'ROB') return cfg;
+
+  const robTpl = CUSTOM_CRITERIA_TEMPLATES.find(t => t.id === 'robotics');
+  const codTpl = CUSTOM_CRITERIA_TEMPLATES.find(t => t.id === 'coding');
+  if (!robTpl || !codTpl) return cfg;
+
+  const normText = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const curNorm = normText(cfg.customCriteria);
+  const isRobCriteria = curNorm === normText(robTpl.criteria) || /kỹ năng lắp ráp/i.test(curNorm);
+  const isCodCriteria = curNorm === normText(codTpl.criteria) || (/tư duy logic\s*&\s*thuật toán/i.test(curNorm) && !/lắp ráp/i.test(curNorm));
+
+  if (group === 'C4K' && isRobCriteria) {
+    return {
+      ...cfg,
+      customCriteria: codTpl.criteria
+    };
+  }
+  if (group === 'ROB' && isCodCriteria) {
+    return {
+      ...cfg,
+      customCriteria: robTpl.criteria
+    };
+  }
+  return cfg;
+}
+
 export async function loadCommentStyleConfig() {
   try {
     if (typeof localStorage !== 'undefined') {
