@@ -1,5 +1,5 @@
 # Báo cáo Phân tích Nghiệp vụ (BA Report)
-## Hệ thống: Tứng Mèo Hub — MindX Teacher Assistant (`AssistantHub`)
+## Hệ thống: Tuấn Mèo Hub — MindX Teacher Assistant (`AssistantHub`)
 
 - **Ngày lập báo cáo:** 05/12/2026
 - **Mô hình kiến trúc:** Chrome Extension Manifest V3 (100% Client-Side, Zero-Backend)
@@ -10,7 +10,7 @@
 
 ## 1. Tổng quan Mô hình & Kiến trúc Hệ thống
 
-**Tứng Mèo Hub** là trợ lý tự động hóa công việc giảng dạy dành cho Giảng viên tại **MindX Technology School**, được xây dựng theo mô hình **Chrome Extension Manifest V3 thuần Client-Side (không dùng Backend Server trung gian)**.
+**Tuấn Mèo Hub** là trợ lý tự động hóa công việc giảng dạy dành cho Giảng viên tại **MindX Technology School**, được xây dựng theo mô hình **Chrome Extension Manifest V3 thuần Client-Side (không dùng Backend Server trung gian)**.
 
 ### Sơ đồ Kiến trúc Giao tiếp
 
@@ -63,7 +63,7 @@ flowchart LR
 
 ### A. Thiết lập lần đầu (chỉ làm 1 lần)
 1. Cài đặt Extension (Load unpacked thư mục `AssistantHub/` trên Chrome/Edge) và đăng nhập sẵn vào trang `https://lms.mindx.edu.vn`.
-2. Mở **Tứng Mèo Hub** → Tab **Cấu hình**:
+2. Mở **Tuấn Mèo Hub** → Tab **Cấu hình**:
    - Kiểm tra trạng thái kết nối MindX LMS (Extension tự trích xuất phiên JWT).
    - Chọn nhà cung cấp AI (khuyên dùng **Gemini** hoặc **Groq**), nhập API Key và bấm **Kiểm tra kết nối AI**.
    - Chọn **Phong cách nhận xét AI** mong muốn (hoặc tùy chỉnh tiêu chí) rồi bấm **Lưu**.

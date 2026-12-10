@@ -63,7 +63,6 @@ export function switchTab(tabId, params = null) {
   const topbarEl = document.querySelector('.topbar');
   const titleEl = document.getElementById('page-title');
   const subEl = document.getElementById('page-subtitle');
-  const logBtn = document.getElementById('btn-open-log-drawer');
   const currSwitcher = document.getElementById('topbar-curriculum-switcher');
   const isCurrTab = tabId === 'tab-curriculum';
   const isStudentsTab = tabId === 'tab-students';
@@ -75,9 +74,6 @@ export function switchTab(tabId, params = null) {
   if (subEl) {
     subEl.textContent = TAB_METADATA[tabId].subtitle;
     subEl.style.display = isCurrTab ? 'none' : 'block';
-  }
-  if (logBtn) {
-    logBtn.style.display = isCurrTab ? 'none' : 'inline-flex';
   }
   if (currSwitcher) {
     currSwitcher.style.display = isCurrTab ? 'inline-flex' : 'none';
@@ -105,51 +101,6 @@ export function switchTab(tabId, params = null) {
   }
 }
 
-// Log Drawer / Modal Helper
-function setupLogDrawer() {
-  const btnOpen = document.getElementById('btn-open-log-drawer');
-  const btnClose = document.getElementById('btn-close-log-drawer');
-  const drawer = document.getElementById('log-drawer-panel');
-  const logBox = document.getElementById('log-drawer-content');
-  const logCounter = document.getElementById('log-counter-number');
-  const studentsLogCounter = document.getElementById('students-log-counter');
-
-  if (btnOpen && drawer) {
-    btnOpen.onclick = () => {
-      drawer.classList.add('open');
-      fetchLogs();
-    };
-  }
-  if (btnClose && drawer) {
-    btnClose.onclick = () => {
-      drawer.classList.remove('open');
-    };
-  }
-
-  async function fetchLogs() {
-    try {
-      const data = await apiRequest('/api/automation/logs?limit=50');
-      if (data.success && data.logs) {
-        if (logCounter) logCounter.textContent = data.logs.length;
-        if (studentsLogCounter) studentsLogCounter.textContent = data.logs.length;
-        if (logBox) {
-          logBox.innerHTML = data.logs.map(log => {
-            let color = '#94A3B8';
-            if (log.level === 'INFO') color = '#38BDF8';
-            if (log.level === 'WARN') color = '#FBBF24';
-            if (log.level === 'ERROR') color = '#F87171';
-            return `<div style="margin-bottom: 4px;"><span style="color: #64748B;">[${log.time}]</span> <strong style="color: ${color};">[${log.level}]</strong> ${log.message}</div>`;
-          }).join('') || '<div style="color: #64748B;">Chưa có nhật ký nào.</div>';
-          logBox.scrollTop = logBox.scrollHeight;
-        }
-      }
-    } catch (_) {}
-  }
-
-  // Poll log counter every 3 seconds
-  setInterval(fetchLogs, 3000);
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   cleanupExpiredSessionDrafts();
 
@@ -162,8 +113,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   });
-
-  setupLogDrawer();
 
   // Khởi chạy mặc định Tab Cấu hình
   switchTab('tab-config');

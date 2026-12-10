@@ -97,9 +97,24 @@ function bindClassesEvents() {
 
 async function handleSyncClasses() {
   const btnSync = document.getElementById('btn-sync-classes');
+  const container = document.getElementById('classes-list-cards');
   if (btnSync) {
     btnSync.disabled = true;
-    btnSync.innerHTML = '⏳ Đang quét danh sách lớp...';
+    btnSync.innerHTML = '<span class="mh-spinner"></span> Đang quét danh sách lớp...';
+  }
+  if (container) {
+    container.innerHTML = `
+      <div class="mh-loading-bar"></div>
+      ${Array.from({ length: 5 }, () => `
+        <div class="mh-skeleton-card">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+            <div class="mh-skeleton mh-skeleton-line" style="width: 68%;"></div>
+            <div class="mh-skeleton mh-skeleton-line" style="width: 38%; height: 10px;"></div>
+          </div>
+          <div class="mh-skeleton mh-skeleton-pill" style="width: 74px;"></div>
+        </div>
+      `).join('')}
+    `;
   }
 
   try {
@@ -306,10 +321,20 @@ function renderSessionsList() {
 
   if (isLoadingSessions) {
     container.innerHTML = `
-      <div style="text-align: center; padding: 40px 20px; color: #64748B;">
-        <div style="color: #DC2626; margin-bottom: 10px; display: flex; justify-content: center;">${ICONS.loader(24)}</div>
-        <div>Đang truy cập lớp học trên LMS và tải danh sách buổi học...</div>
+      <div class="mh-loading-bar"></div>
+      <div style="font-size: 12px; color: #64748B; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+        <span class="mh-spinner" style="color: #E31E24;"></span>
+        <span>Đang tải danh sách buổi học từ MindX LMS...</span>
       </div>
+      ${Array.from({ length: 6 }, () => `
+        <div class="mh-skeleton-card">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+            <div class="mh-skeleton mh-skeleton-line" style="width: 55%;"></div>
+            <div class="mh-skeleton mh-skeleton-line" style="width: 35%; height: 10px;"></div>
+          </div>
+          <div class="mh-skeleton mh-skeleton-pill" style="width: 58px;"></div>
+        </div>
+      `).join('')}
     `;
     return;
   }

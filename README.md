@@ -1,4 +1,4 @@
-# Tứng Mèo Hub — MindX Teacher Assistant (Chrome Extension MV3)
+# Tuấn Mèo Hub — MindX Teacher Assistant (Chrome Extension MV3)
 
 Trợ lý tự động hóa miễn phí dành cho giáo viên MindX, giúp tiết kiệm thời gian sau mỗi buổi dạy:
 - **Đồng bộ MindX LMS Zero-Tab (GraphQL + React Fiber fallback):** Quét danh sách lớp, buổi học, học viên và lưu nhận xét trực tiếp lên LMS.
@@ -20,7 +20,7 @@ Trợ lý tự động hóa miễn phí dành cho giáo viên MindX, giúp tiế
    - Edge: `edge://extensions`
 3. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
 4. Bấm **Load unpacked** (Tải tiện ích đã giải nén) → chọn thư mục **`AssistantHub`** (chứa tệp `manifest.json`).
-5. Ghim biểu tượng **Tứng Mèo Hub** trên thanh công cụ trình duyệt và bấm để mở giao diện làm việc toàn màn hình.
+5. Ghim biểu tượng **Tuấn Mèo Hub** trên thanh công cụ trình duyệt và bấm để mở giao diện làm việc toàn màn hình.
 
 ---
 

@@ -833,10 +833,24 @@ async function loadSessionDataFromLms() {
   if (tbody) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="6" style="text-align: center; padding: 30px; color: #64748B;">
-          <span style="display: inline-flex; align-items: center; gap: 8px;">${ICONS.loader(16)} Đang chọn Buổi ${currentSession ? currentSession.sessionNumber : ''} trên LMS và tải dữ liệu...</span>
+        <td colspan="6" style="padding: 10px 14px 4px 14px; border-bottom: none;">
+          <div class="mh-loading-bar"></div>
+          <div style="font-size: 12px; color: #64748B; display: flex; align-items: center; gap: 6px;">
+            <span class="mh-spinner" style="color: #E31E24;"></span>
+            <span>Đang đồng bộ Buổi ${currentSession ? currentSession.sessionNumber : ''} và danh sách học viên từ MindX LMS...</span>
+          </div>
         </td>
       </tr>
+      ${Array.from({ length: 5 }, () => `
+        <tr>
+          <td><div class="mh-skeleton mh-skeleton-line" style="width: 75%;"></div></td>
+          <td><div class="mh-skeleton mh-skeleton-pill" style="width: 96px;"></div></td>
+          <td><div class="mh-skeleton mh-skeleton-pill" style="width: 112px;"></div></td>
+          <td class="col-cp-scores"><div class="mh-skeleton mh-skeleton-pill" style="width: 120px;"></div></td>
+          <td class="col-cp-rank"><div class="mh-skeleton mh-skeleton-pill" style="width: 32px; margin: 0 auto;"></div></td>
+          <td><div class="mh-skeleton mh-skeleton-pill" style="width: 100%;"></div></td>
+        </tr>
+      `).join('')}
     `;
   }
 
@@ -1771,15 +1785,6 @@ function bindStudentsEvents() {
       updateDraftBannerUI(false);
       await loadSessionDataFromLms();
       toast.info('Đã khôi phục dữ liệu gốc từ MindX LMS.');
-    };
-  }
-
-  // Nút Nhật ký trong header compact của tab Học viên -> mở Log Drawer chung
-  const btnStudentsLog = document.getElementById('btn-students-open-log');
-  if (btnStudentsLog) {
-    btnStudentsLog.onclick = () => {
-      const mainLogBtn = document.getElementById('btn-open-log-drawer');
-      if (mainLogBtn) mainLogBtn.click();
     };
   }
 

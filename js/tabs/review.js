@@ -789,6 +789,8 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
 
   isAiStreaming = true;
   userPickedStudentDuringStream = false;
+  const activeEditor = document.getElementById('review-current-student-comment');
+  if (activeEditor) activeEditor.classList.add('mh-ai-streaming-active');
   reviewStudents.forEach((st) => {
     st.comment = '';
     if (st.saveStatus === 'saved' || st.saveStatus === 'error') {
@@ -897,6 +899,8 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     return false;
   } finally {
     isAiStreaming = false;
+    const activeEditor = document.getElementById('review-current-student-comment');
+    if (activeEditor) activeEditor.classList.remove('mh-ai-streaming-active');
     setStreamingButtonsState(false);
     renderReviewUI();
   }
