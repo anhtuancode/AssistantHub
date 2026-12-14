@@ -1170,6 +1170,28 @@
   }
 }`,
 
+    CREATE_STUDENT_LETTERS_MUTATION: `mutation StudentLetters($payload: CreateStudentLettersCommand!) {
+  studentLetters {
+    create(payload: $payload) {
+      id
+      studentId
+      sourceContent
+      content
+      classId
+      emailTemplateId
+      status
+      approvedContent
+      macros {
+        key
+        value
+        __typename
+      }
+      __typename
+    }
+    __typename
+  }
+}`,
+
     UPDATE_STUDENT_LETTERS_MUTATION: `mutation StudentLetters($payload: UpdateStudentLettersCommand!) {
   studentLetters {
     update(payload: $payload) {

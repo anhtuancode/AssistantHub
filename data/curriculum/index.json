@@ -3,6 +3,16 @@
     "ROBOTICS": {
       "name": "Robotics",
       "clusters": {
+        "KIND": {
+          "name": "Robotics Kinder (LEGO SPIKE Essential)",
+          "platform": "LEGO SPIKE Essential",
+          "courses": [
+            "KINDB",
+            "KINDA",
+            "KINDI"
+          ],
+          "studentBookUrl": ""
+        },
         "PRE": {
           "name": "Robotics Pre (VEX GO)",
           "platform": "VEX GO",
@@ -100,6 +110,30 @@
     }
   },
   "courseAliases": {
+    "KINDB": {
+      "code": "KINDB",
+      "name": "Robotics Kinder Basic",
+      "category": "ROBOTICS",
+      "platform": "LEGO SPIKE Essential",
+      "cluster": "KIND",
+      "file": "KINDB.json"
+    },
+    "KINDA": {
+      "code": "KINDA",
+      "name": "Robotics Kinder Advance",
+      "category": "ROBOTICS",
+      "platform": "LEGO SPIKE Essential",
+      "cluster": "KIND",
+      "file": "KINDA.json"
+    },
+    "KINDI": {
+      "code": "KINDI",
+      "name": "Robotics Kinder Intensive",
+      "category": "ROBOTICS",
+      "platform": "LEGO SPIKE Essential",
+      "cluster": "KIND",
+      "file": "KINDI.json"
+    },
     "PREB": {
       "code": "PREB",
       "name": "Robotics Pre Basic",

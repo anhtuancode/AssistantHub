@@ -1,0 +1,321 @@
+{
+  "courseCode": "KINDB",
+  "courseName": "Robotics Kinder Basic",
+  "category": "ROBOTICS",
+  "platform": "LEGO SPIKE Essential",
+  "cluster": "KIND",
+  "sessions": {
+    "1": {
+      "sessionNumber": 1,
+      "title": "Người bạn Robot",
+      "summary": "Phổ biến quy định lớp học Robot, tìm hiểu cơ bản về khái niệm Robot và cách Robot hỗ trợ trong cuộc sống; tham gia trò chơi \"Đóng giả Robot\"; làm quen và nhận biết màu sắc của các khối gạch trong bộ Kit Spike Essential; lựa chọn các khối gạch và xây dựng mô hình Robot hình người đơn giản dựa trên hướng dẫn.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential (làm quen và phân loại hình dạng, màu sắc các khối gạch Lego cơ bản).",
+      "objectives": [
+        "Học viên nhớ được khái niệm cơ bản về Robot.",
+        "Phân loại hình dạng của các mảnh ghép.",
+        "Học viên nhận biết và phân loại khối gạch Lego cơ bản.",
+        "Học viên thực hành tái hiện hành động của Robot thông qua trò chơi.",
+        "Học viên thực hành lựa chọn các khối gạch Lego xây dựng mô hình Robot hình người đơn giản."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1wBfvtRDMI_URCW8K-Z0l-eMHoldJYRpf/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/13J6CbWfEnBmkwHTQHq6EmFTVP_o6Yyea/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Người bạn Robot”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Chiếc đèn pin kỳ diệu"
+    },
+    "2": {
+      "sessionNumber": 2,
+      "title": "Chiếc đèn pin kỳ diệu",
+      "summary": "Tìm hiểu về ánh sáng và vai trò quan trọng của ánh sáng trong cuộc sống hằng ngày, nhận biết màu sắc ánh sáng cơ bản (trắng và vàng) qua trò chơi “Bật tắt ánh sáng”. Làm quen thiết bị LED trong bộ Kit, thực hành lắp ráp mô hình “Chiếc đèn pin kỳ diệu” chiếu sáng trong bóng tối; làm quen với Light Block và kéo thả khối lệnh lập trình điều khiển đèn LED phát sáng theo yêu cầu.",
+      "hardwareAndCommands": "Thiết bị LED và các khối gạch trong bộ Kit LEGO SPIKE Essential; khối lệnh Light Block điều khiển đèn LED phát sáng.",
+      "objectives": [
+        "Hiểu và ghi nhớ vai trò của ánh sáng đối với đời sống con người.",
+        "Nhận biết thiết bị LED trong bộ Kit và hiểu chức năng cơ bản của thiết bị.",
+        "Phân biệt được hai màu sắc ánh sáng cơ bản: trắng và vàng.",
+        "Phát triển khả năng tập trung, lắng nghe và phản xạ thông qua trò chơi tương tác.",
+        "Rèn luyện sự khéo léo, tính kiên nhẫn và khả năng quan sát khi lắp ráp mô hình đèn pin.",
+        "Bước đầu hình thành tư duy lập trình thông qua việc sử dụng các khối lệnh kéo thả để điều khiển đèn LED phát sáng."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1BMpc6AmCyy_owXf3AsdJ_zym0pTStkzU/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1xD-WL1_mbUiq1vO5_E5cdJI0N2PM-vKs/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Chiếc đèn pin kỳ diệu”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Phiêu lưu cùng cối xay gió"
+    },
+    "3": {
+      "sessionNumber": 3,
+      "title": "Phiêu lưu cùng cối xay gió",
+      "summary": "Tìm hiểu về gió, sự hình thành, vai trò của gió trong cuộc sống hằng ngày và cấu tạo cùng ứng dụng thực tế của cối xay gió qua trò chơi \"Gió thổi, gió thổi\" rèn luyện nhận biết phương hướng trái – phải. Làm quen thiết bị động cơ (Motor), lắp ráp mô hình \"Cối xay gió\" sử dụng 1 động cơ tạo chuyển động quay và lập trình bằng Motor Block để điều khiển cánh quạt quay theo hai chiều: cùng chiều và ngược chiều kim đồng hồ.",
+      "hardwareAndCommands": "01 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh Motor Block điều khiển hướng quay cùng chiều và ngược chiều kim đồng hồ.",
+      "objectives": [
+        "Nhận biết gió là một hiện tượng tự nhiên và hiểu được vai trò của gió trong cuộc sống.",
+        "Nhận diện các bộ phận cơ bản của cối xay gió và hiểu chức năng của từng bộ phận.",
+        "Nhận biết hình dạng, công dụng của động cơ và làm quen với khối lệnh Motor Block.",
+        "Phân biệt hướng trái – phải, bước đầu nhận biết chuyển động quay cùng chiều và ngược chiều kim đồng hồ.",
+        "Rèn luyện khả năng quan sát, sự khéo léo và tính kiên nhẫn thông qua hoạt động lắp ráp mô hình.",
+        "Phát triển tư duy logic và kỹ năng lập trình cơ bản thông qua việc sử dụng các khối lệnh để điều khiển động cơ."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1ZoF1RYW_R-sEyFXCSe74WjcGUUDCGXdT/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1p0v7dQEC8QbuAFXraqaq6-_mBKulCez-/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Phiêu lưu cùng cối xay gió”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Thế giới sắc màu kỳ diệu"
+    },
+    "4": {
+      "sessionNumber": 4,
+      "title": "Thế giới sắc màu kỳ diệu",
+      "summary": "Tìm hiểu về cầu vồng (7 màu sắc khác nhau) và tham gia trò chơi \"Đoán màu vỗ tay\"; làm quen với Random Light Block và Wait; xây dựng mô hình Đèn lồng từ các khối gạch sử dụng đèn LED phát sáng để thay đổi màu sắc ngẫu nhiên và vận dụng khối lệnh lập trình mô hình thay đổi màu đa dạng.",
+      "hardwareAndCommands": "Đèn LED và các khối gạch LEGO SPIKE Essential; khối lệnh Random Light Block và Wait.",
+      "objectives": [
+        "Phân biệt các màu sắc (đỏ, cam, vàng, xanh lá) trong cầu vồng.",
+        "Học viên nhận biết cầu vồng có nhiều màu sắc (7) khác nhau.",
+        "Học viên ghi nhớ các màu đỏ, cam, vàng, xanh lá trong cầu vồng qua trò chơi lớp học.",
+        "Học viên sử dụng Block lệnh đổi màu ngẫu nhiên đèn LED.",
+        "Học viên thực hành lắp ráp và lập trình mô hình sử dụng đèn LED có thể thay đổi các màu sắc khác nhau."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/19813LgTJy9q0y584uJ9njwKTYDRcblWS/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1yLCOgz8KNQx2x60G_7LNMk2tecIx9GsV/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Thế giới sắc màu kỳ diệu”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "5": {
+      "sessionNumber": 5,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập kiến thức đã học từ các buổi trước (công dụng đèn LED, động cơ và các Block lệnh liên quan); tìm hiểu ý nghĩa và thứ tự tín hiệu đèn giao thông qua trò chơi \"Đèn giao thông\"; tiếp cận khái niệm lập trình tuần tự, nhận biết quy luật thứ tự màu sắc (1–4 màu) và xây dựng mô hình cột đèn giao thông với khả năng thay đổi tín hiệu đèn.",
+      "hardwareAndCommands": "Đèn LED, động cơ và các khối gạch LEGO SPIKE Essential; lập trình tuần tự thay đổi tín hiệu màu sắc (1–4 màu).",
+      "objectives": [
+        "Học viên nhớ được kiến thức đã học từ các buổi trước như công dụng của đèn LED, động cơ và các Block lệnh liên quan.",
+        "Học viên liệt kê được 3 màu sắc của đèn giao thông.",
+        "Học viên hiểu được ý nghĩa và thứ tự màu sắc của đèn giao thông qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp mô hình cột đèn giao thông với đèn LED."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/11LT4oeIfLXy70AglX20zJao7B74HdcE5/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Công xưởng sáng tạo”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Đèn cảnh báo động vật"
+    },
+    "6": {
+      "sessionNumber": 6,
+      "title": "Đèn cảnh báo động vật",
+      "summary": "Tìm hiểu về biển cảnh báo cùng các màu sắc (đỏ, xanh dương, vàng) và tham gia trò chơi \"Động vật và tín hiệu cảnh báo\" phân biệt động vật nguy hiểm và an toàn. Làm quen hình dạng thiết bị cảm biến màu sắc, Sound Effect Block và Color Sensor Block; xây dựng mô hình sử dụng cảm biến màu sắc phát âm thanh cảnh báo khi phát hiện động vật hoang dã.",
+      "hardwareAndCommands": "Cảm biến màu sắc (Color Sensor) trong bộ Kit LEGO SPIKE Essential; khối lệnh Sound Effect Block và Color Sensor Block.",
+      "objectives": [
+        "Học viên nhận biết màu sắc xanh dương và ý nghĩa màu sắc của biển cảnh báo.",
+        "Học viên nhận biết thiết bị cảm biến màu sắc trong bộ Kit.",
+        "Học viên nhận biết được công dụng của cảm biến màu sắc qua trò chơi lớp học.",
+        "Học viên phân biệt nhóm động vật nguy hiểm và an toàn.",
+        "Học viên nhớ được công dụng của Block lệnh cảm biến màu sắc và âm thanh.",
+        "Học viên thực hành lắp ráp và lập trình mô hình cảnh báo động vật với cảm biến màu sắc."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1BS4bqiyXi18A-IGbGKK528zmrz9QuxnV/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/14ZEJjhDVZLV4MieYBjS7H3rmHGe22-6R/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Đèn cảnh báo động vật”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Robot lắng nghe"
+    },
+    "7": {
+      "sessionNumber": 7,
+      "title": "Robot lắng nghe",
+      "summary": "Tìm hiểu về cảm biến âm thanh trong bộ não Robot và phân biệt âm thanh to – nhỏ qua trò chơi \"Robot học sinh\"; làm quen với Sound Sensor Block để lập trình cảm biến âm thanh; xây dựng mô hình Robot đánh gôn với 1 động cơ thực hiện hành động đánh bóng khi phát hiện âm thanh vỗ tay.",
+      "hardwareAndCommands": "Cảm biến âm thanh trong bộ não Robot, 01 động cơ (Motor); khối lệnh Sound Sensor Block và Motor Block.",
+      "objectives": [
+        "Học viên nhận biết công dụng của cảm biến âm thanh trong bộ não Robot thông qua trò chơi lớp học.",
+        "Học viên phân biệt được âm thanh to nhỏ qua hoạt động lớp học.",
+        "Học viên nhớ được công dụng của Block lệnh cảm biến âm thanh.",
+        "Học viên thực hành lắp ráp và lập trình mô hình robot đánh bóng khi có âm thanh vỗ tay."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/13HSJqk3XLNKNrB1QT7Km9GKmKLRSDHmG/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1nFoJ4Atxju2pIY-PkHoTSZaL53tAsaIV/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG5bK38vTs/neUlUzpq0LHg9qb_n5t1cg/edit?utm_content=DAG5bK38vTs&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Robot lắng nghe”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Siêu xe khám phá đường hầm"
+    },
+    "8": {
+      "sessionNumber": 8,
+      "title": "Siêu xe khám phá đường hầm",
+      "summary": "Tìm hiểu cơ bản các thành phần của xe khám phá đường hầm, hang động (đèn phát sáng, bánh xe di chuyển), hình dạng bánh xe, chuyển động quay và khoảng cách xa – gần qua trò chơi \"Đoàn xe\"; xây dựng và lập trình mô hình xe khám phá đường hầm với đèn LED phát sáng trong đường hầm tối.",
+      "hardwareAndCommands": "Chi tiết bánh xe, đèn LED và các khối gạch LEGO SPIKE Essential; khối lệnh điều khiển chuyển động quay của bánh xe và đèn LED.",
+      "objectives": [
+        "Học viên nhận biết các thành phần của xe khám phá đường hầm (đèn phát sáng, bánh xe di chuyển).",
+        "Học viên nhận biết được chi tiết bánh xe trong bộ Kit và chuyển động xoay của bánh xe.",
+        "Học viên nhận biết được khoảng cách xa-gần qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình xe khám phá đường hầm."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/10BALuB19XRWnGMNkI6OdgU2cacv4UvKO/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1rypLkFge4tPRFkHfbTCCo0rk0aJmOz17/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG6KaXqphE/1X5Mk4PHdm0d80aa-iByeg/edit?utm_content=DAG6KaXqphE&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Siêu xe khám phá đường hầm”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "9": {
+      "sessionNumber": 9,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập kiến thức từ các buổi học trước về cảm biến màu sắc, cảm biến âm thanh, các Block lệnh của cảm biến và toán tư duy so sánh – phân loại; sáng tạo xây dựng mô hình có sử dụng ít nhất 1 động cơ, vận dụng kiến thức lập trình cho mô hình hoạt động và trình bày đơn giản về sản phẩm của mình.",
+      "hardwareAndCommands": "Ít nhất 01 động cơ (Motor), cảm biến màu sắc, cảm biến âm thanh; tổng hợp các Block lệnh cảm biến và động cơ.",
+      "objectives": [
+        "Học viên nhớ được kiến thức các buổi học trước như công dụng của cảm biến âm thanh, cảm biến màu sắc và các Block lệnh liên quan.",
+        "Học viên thực hành ôn tập kiến thức toán tư duy về so sánh và phân loại.",
+        "Học viên thực hành sáng tạo mô hình có sử dụng ít nhất 1 động cơ và lập trình mô hình hoạt động.",
+        "Học viên có thể trình bày đơn giản về mô hình sáng tạo của mình bằng lời nói hoặc hành động."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1dXuApNtaRo5o_L8P72tCMbrdyiXU4qhx/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Công xưởng sáng tạo”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Thế giới động vật"
+    },
+    "10": {
+      "sessionNumber": 10,
+      "title": "Thế giới động vật",
+      "summary": "Tìm hiểu về thói quen của một số loài động vật và tham gia trò chơi \"Đoán loài vật\" nối các hình dạng tương ứng; xây dựng mô hình mô phỏng hươu cao cổ với cảm biến màu sắc và đèn LED (thay đổi màu sắc của đèn LED khi hươu cao cổ phát hiện lá cây) và vận dụng thẻ lệnh lập trình chuỗi ít nhất 3 hành động theo thứ tự.",
+      "hardwareAndCommands": "Cảm biến màu sắc (Color Sensor), đèn LED và các khối gạch LEGO SPIKE Essential; lập trình chuỗi thẻ lệnh ít nhất 3 hành động theo thứ tự.",
+      "objectives": [
+        "Học viên nhắc lại được một số thói quen đặc trưng của một số loài động vật.",
+        "Học viên thực hành nối chính xác các hình dạng tương ứng về động vật qua hoạt động trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình chuỗi ít nhất 3 hành động theo thứ tự cho mô hình."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1zyjeSxs_l4OQiqCx2zj0FkKToLu8VN_5/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1aFiJ5JgXmIDu82DLG1c-lZde1UfuX04a/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Thế giới động vật”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Thành phố trong mơ"
+    },
+    "11": {
+      "sessionNumber": 11,
+      "title": "Thành phố trong mơ",
+      "summary": "Tìm hiểu cơ bản về thành phố gồm các tòa nhà cao tầng, siêu thị, khu vui chơi và so sánh chiều cao qua trò chơi \"Ai sống ở đâu\" kết hợp sắp xếp, đếm khối gạch Lego; sáng tạo xây dựng các tòa nhà cao tầng bằng khối gạch có các công trình sử dụng động cơ và đèn LED, tạo nên thành phố hiện đại và vận dụng các Block đã học để lập trình hoạt động.",
+      "hardwareAndCommands": "Động cơ (Motor), đèn LED và các khối gạch LEGO SPIKE Essential; vận dụng tổng hợp các Block lệnh đã học.",
+      "objectives": [
+        "Học viên liệt kê một số thành phần của thành phố như siêu thị, khu vui chơi,...",
+        "Học viên thực hành so sánh chiều cao thông qua hoạt động sắp xếp và đếm khối gạch Lego.",
+        "Học viên thực hành lắp ráp và lập trình khu thành phố đơn giản bằng khối gạch có sử dụng động cơ và đèn LED."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1JiJpiFJRJ9RR7MZGdWdJC2lwhDWzIn0r/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1xYRF6pPbbI0JS5NoyFL37lqExTIl-m7J/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Thành phố trong mơ”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Công viên giải trí"
+    },
+    "12": {
+      "sessionNumber": 12,
+      "title": "Công viên giải trí",
+      "summary": "Tìm hiểu về công viên và các thành phần cơ bản (cây cối, xích đu, cầu trượt, khu vực chơi cát, đường đi bộ,...) cùng khái niệm tốc độ nhanh – chậm qua trò chơi \"Tàu lượn siêu tốc\"; thực hành xây dựng và lập trình mô hình trò chơi trong công viên có thể thay đổi tốc độ như bập bênh, đu quay.",
+      "hardwareAndCommands": "Động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh điều chỉnh tốc độ nhanh – chậm cho mô hình trò chơi công viên.",
+      "objectives": [
+        "Học viên so sánh được tốc độ nhanh chậm.",
+        "Học viên liệt kê một số thành phần của công viên như xích đu, cây xanh, cầu trượt,...",
+        "Học viên so sánh tốc độ nhanh chậm qua hoạt động trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình cho mô hình trò chơi trong công viên."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/19Tbghx1AozdTd5nQF0q64HxImji1B6-6/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1zoe5749JKS9IhgFHJ0Egy_U5PhTML_pE/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG8tGk33gk/6n2-HrFmJ4qJ19fQRIWycg/edit?utm_content=DAG8tGk33gk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Công viên giải trí”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Demo Robot"
+    },
+    "13": {
+      "sessionNumber": 13,
+      "title": "Demo Robot",
+      "summary": "Học viên thực hành dự án cuối khóa, ôn tập kiến thức đã học, cải tiến và nâng cấp dự án, Demo Robot hoạt động thử nghiệm và luyện tập thuyết trình giới thiệu về dự án của nhóm.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential (khối gạch Lego, đèn LED, động cơ, cảm biến màu sắc, cảm biến âm thanh); ôn tập tổng hợp các khối lệnh đã học và kỹ năng thuyết trình.",
+      "objectives": [
+        "Học viên cải tiến và nâng cấp dự án.",
+        "Học viên luyện tập thuyết trình."
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG8tGk33gk/6n2-HrFmJ4qJ19fQRIWycg/edit?utm_content=DAG8tGk33gk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Demo Robot.”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Demo Day — Báo cáo sản phẩm cuối khóa"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Demo Day — Báo cáo sản phẩm cuối khóa & Tổng kết",
+      "summary": "Học viên trình diễn vận hành mô hình Robot LEGO SPIKE Essential cuối khóa trước lớp, Ban giám khảo và Phụ huynh; thuyết trình giới thiệu ý tưởng thiết kế, các mảnh ghép/thiết bị đã sử dụng cùng cách mô hình hoạt động và trả lời câu hỏi Q&A; tổng kết khóa học KINDB, nhận xét thành tích và trao chứng nhận hoàn thành khóa học.",
+      "hardwareAndCommands": "Tổng hợp bộ Kit LEGO SPIKE Essential (khối gạch Lego, đèn LED, động cơ, cảm biến màu sắc, cảm biến âm thanh) và các khối lệnh lập trình trong suốt khóa học.",
+      "objectives": [
+        "Học viên tự tin thuyết trình, làm chủ sản phẩm Robot và vận dụng tổng hợp kiến thức đã học trong suốt khóa học.",
+        "Ghi nhận sự tiến bộ về tư duy lắp ráp LEGO, lập trình trực quan với SPIKE Essential và kỹ năng làm việc nhóm."
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Hoàn thành khóa học KINDB (Lộ trình tiếp theo: KINDA / KINDI — LEGO SPIKE Essential trước khi lên PREB)"
+    }
+  }
+}

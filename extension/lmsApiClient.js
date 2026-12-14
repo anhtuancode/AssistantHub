@@ -403,6 +403,10 @@
     return Number.isFinite(sNum) && sNum === 14;
   }
 
+  function isFinalContentArea(area = null) {
+    return String(area?.type || '').toUpperCase() === 'CONTENT';
+  }
+
   function extractFinalSessionBundle(finalSession = null) {
     if (!finalSession || typeof finalSession !== 'object') return null;
 
@@ -428,6 +432,7 @@
       .filter(g => g.areas.length > 0);
 
     const allFinalRateAreas = finalEvaluationGroups.flatMap(g => g.areas);
+    const contentAreas = allFinalRateAreas.filter(a => isFinalContentArea(a));
 
     const demoScoreObj = finalSession.demoScore || null;
     const demoAreas = Array.isArray(demoScoreObj?.commentAreas)
@@ -472,7 +477,8 @@
       id: finalSession.id || null,
       demoConfig,
       finalEvaluationGroups,
-      allFinalRateAreas
+      allFinalRateAreas,
+      contentAreas
     };
   }
 
@@ -638,11 +644,20 @@
     demoQuestions = [],
     competencyScore = 0,
     finalEvaluationGroups = [],
-    rateGrades = {}
+    rateGrades = {},
+    areaContents = {},
+    fallbackContentText = ''
   }) {
     const demoInnerHtml = buildDemoAreaHtml(demoAreaName, demoScore, demoQuestions);
     const groupsHtml = (Array.isArray(finalEvaluationGroups) ? finalEvaluationGroups : []).map((grp) => {
       const areaListsHtml = (Array.isArray(grp.areas) ? grp.areas : []).map((area) => {
+        if (isFinalContentArea(area)) {
+          const rawText = String(
+            (areaContents && areaContents[area.id] !== undefined ? areaContents[area.id] : fallbackContentText) || ''
+          ).trim();
+          const contentHtml = toHtmlParagraphs(rawText || '.');
+          return `<ul><span style="color:rgb(0, 0, 0)"><li data-list='bullet' class='ql-indent-2'>\n                        <span class='ql-ui'></span>${contentHtml}</li></span></ul>`;
+        }
         const grade = Number(rateGrades[area.id]) || 4;
         const sampleText = extractRateSampleContent(area, grade);
         const lines = String(sampleText || '')
@@ -683,11 +698,18 @@
     };
   }
 
-  function isCheckpointSession(classCode = '', sessionNumber = null) {
+  function isRobogenCourse(...texts) {
+    const combined = texts.map(t => String(t || '')).join(' ').toUpperCase();
+    return /ROBOGEN/.test(combined) || /(?:^|[^A-Z])ROG(?:\d|[^A-Z]|$)/.test(combined);
+  }
+
+  function isCheckpointSession(classCode = '', sessionNumber = null, courseName = '') {
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
     if (!Number.isFinite(sNum)) return false;
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    // ROBOGEN: Checkpoint ở Buổi 5 và Buổi 9 (khác các khóa Robotics còn lại là Buổi 4, 8)
+    if (isRobogenCourse(classCode, courseName)) return sNum === 5 || sNum === 9;
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|KINDB|KINDA|KINDI|KIND|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) return sNum === 4 || sNum === 8;
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
     if (isC4K) return sNum === 5 || sNum === 9;
@@ -1731,7 +1753,7 @@
       }
     }
 
-    const isCheckpoint = isCheckpointSession(clsCtx.classCode, targetNum);
+    const isCheckpoint = isCheckpointSession(clsCtx.classCode, targetNum, clsCtx.courseName);
     const slotIndex = typeof slot.index === 'number' ? slot.index : (slot.index !== undefined && slot.index !== null && slot.index !== '' ? Number(slot.index) : null);
     const matchedCpSession = isCheckpoint
       ? findCheckpointSessionConfig(clsCtx.checkpointSessions || [], targetNum, slotIndex)
@@ -1888,10 +1910,17 @@
           ? att.commentByAreas
           : (Array.isArray(mk?.commentByAreas) ? mk.commentByAreas : []);
         const rateGrades = {};
+        const areaContents = {};
         savedByAreas
-          .filter(a => a && a.type === 'RATE' && a.commentAreaId)
+          .filter(a => a && (a.type === 'RATE' || a.type === 'CONTENT') && a.commentAreaId)
           .forEach((a) => {
             if (Number(a.grade) > 0) rateGrades[a.commentAreaId] = Number(a.grade);
+            if (a.type === 'CONTENT' && typeof a.content === 'string') {
+              const stripped = stripHtmlToText(a.content).trim();
+              if (stripped && stripped !== '.' && stripped !== ',') {
+                areaContents[a.commentAreaId] = stripped;
+              }
+            }
           });
         const demoAreaSaved = savedByAreas.find(a => a && a.type === 'DEMO');
         const savedDemoQs = Array.isArray(demoAreaSaved?.demoQuestions) && demoAreaSaved.demoQuestions.length > 0
@@ -1904,7 +1933,7 @@
             }))
           : null;
 
-        if (savedDemoQs || Object.keys(rateGrades).length > 0) {
+        if (savedDemoQs || Object.keys(rateGrades).length > 0 || Object.keys(areaContents).length > 0) {
           const scores = computeFinalScores(
             {
               demoQuestions: savedDemoQs || undefined,
@@ -1915,6 +1944,7 @@
           );
           finalData = {
             rateGrades,
+            areaContents,
             demoQuestions: scores.demoQuestions,
             demoScore: scores.demoScore,
             competencyScore: scores.competencyScore,
@@ -2119,7 +2149,7 @@
       classId: sessCtx.classId,
       classCode: sessCtx.classCode,
       sessionNumber: sessCtx.sessionNumber,
-      isCheckpoint: isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber)
+      isCheckpoint: isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber, sessCtx.courseName)
     };
   }
 
@@ -2538,7 +2568,7 @@
     } catch (_) {}
   }
 
-  async function saveFinalCommentGraphql(sessCtx, st, { finalData = null, studentLetter = null, rating = 'Khá' } = {}, auth) {
+  async function saveFinalCommentGraphql(sessCtx, st, { finalData = null, studentLetter = null, rating = 'Khá', commentText = '' } = {}, auth) {
     const queries = getQueries();
     await hydrateFinalSchemaOnceIfMissing(sessCtx, auth);
     const finalBundle = sessCtx.finalBundle || null;
@@ -2554,6 +2584,7 @@
     };
     const fallbackGrade = defaultGradeByRating[rating] || 4;
     const rateGrades = { ...(effectiveFinal.rateGrades || {}) };
+    const areaContents = { ...(effectiveFinal.areaContents || {}) };
     const groups = finalBundle?.finalEvaluationGroups || [];
     for (const grp of groups) {
       for (const area of grp.areas) {
@@ -2595,16 +2626,30 @@
     for (const grp of groups) {
       for (const area of grp.areas) {
         const g = Math.max(1, Math.min(5, Math.round(Number(rateGrades[area.id]) || fallbackGrade)));
-        const sampleText = extractRateSampleContent(area, g);
-        byAreas.push({
-          grade: g,
-          content: sampleText,
-          commentAreaId: area.id,
-          type: 'RATE',
-          courseProcessFinalEvaluationId: grp.id,
-          courseProcessFinalEvaluationTitle: grp.title,
-          demoQuestions: []
-        });
+        if (isFinalContentArea(area)) {
+          const explicitText = typeof areaContents[area.id] === 'string' ? areaContents[area.id].trim() : '';
+          const resolvedText = explicitText || String(commentText || '').trim();
+          areaContents[area.id] = resolvedText;
+          byAreas.push({
+            grade: g,
+            content: toHtmlParagraphs(resolvedText || '.'),
+            commentAreaId: area.id,
+            type: 'CONTENT',
+            courseProcessFinalEvaluationId: grp.id,
+            courseProcessFinalEvaluationTitle: grp.title
+          });
+        } else {
+          const sampleText = extractRateSampleContent(area, g);
+          byAreas.push({
+            grade: g,
+            content: sampleText,
+            commentAreaId: area.id,
+            type: 'RATE',
+            courseProcessFinalEvaluationId: grp.id,
+            courseProcessFinalEvaluationTitle: grp.title,
+            demoQuestions: []
+          });
+        }
       }
     }
 
@@ -2614,7 +2659,9 @@
       demoQuestions: scores.demoQuestions,
       competencyScore: scores.competencyScore,
       finalEvaluationGroups: groups,
-      rateGrades
+      rateGrades,
+      areaContents,
+      fallbackContentText: String(commentText || '').trim()
     });
 
     const slotPayload = {
@@ -2642,7 +2689,7 @@
       { token: auth.token }
     );
 
-    // Cập nhật Thư từ MindX (StudentLetters update) — tự fetch FindOneByCriteria nếu thiếu letterId
+    // Cập nhật hoặc tạo mới Thư từ MindX (StudentLetters update / create)
     let letterSaved = false;
     const incomingLetter = studentLetter || st.studentLetter || null;
     let letterId = incomingLetter?.id || st.studentLetter?.id || null;
@@ -2665,7 +2712,28 @@
       }
     }
 
-    if (letterId && incomingLetter && queries.UPDATE_STUDENT_LETTERS_MUTATION) {
+    if (incomingLetter && (!sourceContent || !emailTemplateId) && queries.GET_EMAIL_TEMPLATES_QUERY) {
+      const tplRes = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'GetEmailTemplates',
+        {
+          payload: {
+            isActive_eq: true,
+            systemCode_eq: 'StudentLetter'
+          }
+        },
+        queries.GET_EMAIL_TEMPLATES_QUERY,
+        { token: auth.token }
+      ).catch(() => ({ emailTemplates: { data: [] } }));
+      const tpl = (Array.isArray(tplRes?.emailTemplates?.data) && tplRes.emailTemplates.data[0]) || null;
+      if (tpl) {
+        sessCtx.studentLetterTemplate = tpl;
+        sourceContent = sourceContent || tpl.content || '';
+        emailTemplateId = emailTemplateId || tpl.id || '';
+      }
+    }
+
+    if (incomingLetter && sourceContent && emailTemplateId) {
       const fullName = String(st.studentName || '').trim();
       const shortName = fullName.split(/\s+/).filter(Boolean).slice(-1)[0] || fullName;
       const courseName = String(sessCtx.courseName || sessCtx.classCode || '').trim();
@@ -2680,33 +2748,58 @@
       ];
       const renderedContent = renderStudentLetterHtml(sourceContent, macros);
 
-      await graphqlRequest(
-        LMS_GRAPHQL_URL,
-        'StudentLetters',
-        {
-          payload: {
-            id: letterId,
-            content: renderedContent,
-            emailTemplateId,
-            macros,
-            sourceContent
-          }
-        },
-        queries.UPDATE_STUDENT_LETTERS_MUTATION,
-        { token: auth.token }
-      );
-      letterSaved = true;
-      st.studentLetter = {
-        ...st.studentLetter,
-        ...incomingLetter,
-        id: letterId,
-        emailTemplateId,
-        sourceContent
-      };
+      if (letterId && queries.UPDATE_STUDENT_LETTERS_MUTATION) {
+        await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'StudentLetters',
+          {
+            payload: {
+              id: letterId,
+              content: renderedContent,
+              emailTemplateId,
+              macros,
+              sourceContent
+            }
+          },
+          queries.UPDATE_STUDENT_LETTERS_MUTATION,
+          { token: auth.token }
+        );
+        letterSaved = true;
+      } else if (!letterId && queries.CREATE_STUDENT_LETTERS_MUTATION) {
+        const createRes = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'StudentLetters',
+          {
+            payload: {
+              classId: sessCtx.classId,
+              studentId: st.studentId,
+              content: renderedContent,
+              emailTemplateId,
+              macros,
+              sourceContent
+            }
+          },
+          queries.CREATE_STUDENT_LETTERS_MUTATION,
+          { token: auth.token }
+        );
+        letterId = createRes?.studentLetters?.create?.id || letterId;
+        letterSaved = true;
+      }
+
+      if (letterSaved) {
+        st.studentLetter = {
+          ...st.studentLetter,
+          ...incomingLetter,
+          id: letterId,
+          emailTemplateId,
+          sourceContent
+        };
+      }
     }
 
     st.finalData = {
       rateGrades,
+      areaContents,
       demoQuestions: scores.demoQuestions,
       demoScore: scores.demoScore,
       competencyScore: scores.competencyScore,
@@ -2762,13 +2855,13 @@
       };
     }
 
-    // Luồng buổi Final (Buổi 14): UpdateSlotComment (slotType: "Final") + StudentLetters (update)
+    // Luồng buổi Final (Buổi 14): UpdateSlotComment (slotType: "Final") + StudentLetters (update / create)
     if (isFinalSession(sessCtx.classCode, sessCtx.sessionNumber)) {
-      return await saveFinalCommentGraphql(sessCtx, st, { finalData, studentLetter, rating }, auth);
+      return await saveFinalCommentGraphql(sessCtx, st, { finalData, studentLetter, rating, commentText }, auth);
     }
 
     // Luồng buổi Checkpoint (ROB 4, 8 và C4K 5, 9): 100% GraphQL API (FindOneStudentCheckpoint -> UpdateSlotComment)
-    if (isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber)) {
+    if (isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber, sessCtx.courseName)) {
       return await saveCheckpointCommentGraphql(sessCtx, st, { commentText, rating, checkpointData }, auth);
     }
 

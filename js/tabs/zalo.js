@@ -317,6 +317,14 @@ function setupZaloActionButtons() {
     copyReportBtn.onclick = copyZaloReportHandler;
   }
 
+  document.querySelectorAll('.zalo-s1-mode-btn').forEach(btn => {
+    btn.onclick = () => {
+      activeSession1Mode = btn.getAttribute('data-s1-mode') === 'report' ? 'report' : 'welcome';
+      updateSession1ModeButtons();
+      renderZaloReportPreview();
+    };
+  });
+
   const copyHwBtn = document.getElementById('btn-copy-zalo-homework');
   if (copyHwBtn) {
     copyHwBtn.onclick = copyZaloHomeworkHandler;
@@ -424,6 +432,194 @@ function isCodingCourse(courseCode, course) {
   const codingCodes = ['SB', 'SA', 'SI', 'GB', 'GA', 'GI', 'PTB', 'PTA', 'PTI', 'JSB', 'JSA', 'JSI', 'CSB', 'CSA', 'CSI'];
   const code = (courseCode || '').toUpperCase();
   return codingCodes.includes(code);
+}
+
+function getTeacherIntroFromConfig() {
+  try {
+    return (localStorage.getItem('mindx_teacher_intro') || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function getCourseTopicHighlights(course = null, maxItems = 5) {
+  if (!course || !Array.isArray(course.sessions)) return [];
+  return course.sessions
+    .filter(s => s && Number(s.sessionNumber) <= 13 && s.title && !/checkpoint|bảo vệ|thuyết trình|sản phẩm cuối khóa|tổng kết/i.test(s.title))
+    .map(s => String(s.title).trim())
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+let activeSession1Mode = 'welcome';
+
+function updateSession1ModeButtons() {
+  document.querySelectorAll('.zalo-s1-mode-btn').forEach(btn => {
+    const mode = btn.getAttribute('data-s1-mode');
+    const isActive = mode === activeSession1Mode;
+    btn.classList.toggle('btn-primary', isActive);
+    btn.classList.toggle('btn-secondary', !isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+}
+
+export function buildZaloWelcomeContent({
+  courseCode = 'ARMA',
+  teacherName = 'Giáo viên',
+  teacherIntro = '',
+  classCode = '',
+  course = null
+} = {}) {
+  const upperCode = String(courseCode || '').trim().toUpperCase();
+  const resolvedClassCode = (classCode && classCode.trim()) ? classCode.trim() : upperCode;
+  const resolvedTeacher = (teacherName && teacherName.trim()) ? teacherName.trim() : (getTeacherNameFromConfig() || 'Giáo viên');
+  const resolvedIntro = (teacherIntro && teacherIntro.trim()) ? teacherIntro.trim() : getTeacherIntroFromConfig();
+  const courseName = (course && (course.name || course.courseName)) ? String(course.name || course.courseName).trim() : upperCode;
+  const platform = (course && course.platform) ? String(course.platform).trim() : '';
+  const studentBookUrl = (course && course.studentBookUrl) ? String(course.studentBookUrl).trim() : '';
+  const isCoding = isCodingCourse(upperCode, course);
+  const isRobogen = /ROBOGEN/.test(upperCode) || upperCode === 'ROG' || /ROBOGEN/i.test(courseName);
+  const isPtb = upperCode === 'PTB';
+
+  const checkpointText = (isCoding || isRobogen) ? 'Buổi 5 & Buổi 9' : 'Buổi 4 & Buổi 8';
+  const topics = getCourseTopicHighlights(course, 6);
+  const topicsSuffix = topics.length > 0 ? ` (${topics.join(', ')}...)` : '';
+
+  const coreValueLabel = isCoding ? 'Tư duy lập trình & sáng tạo sản phẩm:' : 'Tư duy kỹ thuật & lập trình:';
+  const coreValueDesc = isCoding
+    ? `Tự tay thiết kế, lập trình và hoàn thiện sản phẩm công nghệ qua các chủ đề thực tế${topicsSuffix}.`
+    : `Tự tay thiết kế, lắp ráp và điều khiển robot qua các chủ đề thực tế${topicsSuffix}.`;
+
+  const finalSkillLabel = isPtb ? 'Bản lĩnh thi đấu & tư duy thuật toán:' : 'Kỹ năng thuyết trình & phản biện:';
+  const finalSkillDesc = isPtb
+    ? 'Tỏa sáng tại Buổi 14 — Kỳ thi tổng kết Coding Showdown trên nền tảng HackerRank.'
+    : 'Tỏa sáng tại Buổi 14 — Bảo vệ sản phẩm cuối khóa trước Ban Giám Khảo.';
+
+  const ZALO_P = 'margin: 0px; line-height: 1.4;';
+  const ZALO_ORANGE = 'color: rgb(242, 120, 6); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_RED = 'color: rgb(219, 52, 46); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_GREEN = 'color: rgb(21, 168, 95); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_TEXT = 'color: rgb(8, 28, 54); font-weight: 400; font-size: 12pt; background-color: rgb(255, 255, 255);';
+
+  const richLines = [
+    `<p style="${ZALO_P}"><span style="${ZALO_ORANGE}">Kính chào Quý Phụ huynh lớp ${escapeHtml(resolvedClassCode)}, em là ${escapeHtml(resolvedTeacher)}, Giáo viên phụ trách lớp ${escapeHtml(courseName)}${platform ? ` (${escapeHtml(platform)})` : ''} tại MindX. Rất hân hạnh được đồng hành cùng gia đình và các con trong 14 buổi học sắp tới.</span></p>`,
+    ...(resolvedIntro ? [
+      `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">${escapeHtml(resolvedIntro)}</span></p>`
+    ] : []),
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_RED}">Những giá trị con sẽ gặt hái qua khóa học:</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- ${escapeHtml(coreValueLabel)} ${escapeHtml(coreValueDesc)}</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- Đánh giá sát sao: Qua 2 đợt Checkpoint (${escapeHtml(checkpointText)}) để kịp thời củng cố điểm mạnh và hỗ trợ phần con còn yếu.</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- ${escapeHtml(finalSkillLabel)} ${escapeHtml(finalSkillDesc)}</span></p>`,
+    ...(studentBookUrl ? [
+      `<p style="${ZALO_P}"><span style="${ZALO_GREEN}">Tài liệu StudentBook khóa học: </span><a href="${escapeHtml(studentBookUrl)}" target="_blank" style="color: rgb(21, 168, 95); text-decoration: underline;"><span style="${ZALO_GREEN}">${escapeHtml(studentBookUrl)}</span></a></p>`
+    ] : []),
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_GREEN}">Kết nối giữa Giáo viên &amp; Gia đình:</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- Sau mỗi buổi học, em sẽ gửi báo bài chi tiết vào nhóm lớp để Ba Mẹ theo sát tiến độ của con.</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- Quý Phụ huynh cần trao đổi riêng về tình hình học tập của con xin cứ nhắn trực tiếp cho em ạ.</span></p>`,
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_ORANGE}">Chúc các con có một khóa học thật bổ ích và tiến bộ vượt bậc!</span></p>`
+  ];
+
+  const plainLines = [
+    `Kính chào Quý Phụ huynh lớp ${resolvedClassCode}, em là ${resolvedTeacher}, Giáo viên phụ trách lớp ${courseName}${platform ? ` (${platform})` : ''} tại MindX. Rất hân hạnh được đồng hành cùng gia đình và các con trong 14 buổi học sắp tới.`,
+    ...(resolvedIntro ? [resolvedIntro] : []),
+    ``,
+    `🌟 NHỮNG GIÁ TRỊ CON SẼ GẶT HÁI QUA KHÓA HỌC:`,
+    `- ${coreValueLabel} ${coreValueDesc}`,
+    `- Đánh giá sát sao: Qua 2 đợt Checkpoint (${checkpointText}) để kịp thời củng cố điểm mạnh và hỗ trợ phần con còn yếu.`,
+    `- ${finalSkillLabel} ${finalSkillDesc}`,
+    ...(studentBookUrl ? [`- Tài liệu StudentBook khóa học: ${studentBookUrl}`] : []),
+    ``,
+    `🤝 KẾT NỐI GIỮA GIÁO VIÊN & GIA ĐÌNH:`,
+    `- Sau mỗi buổi học, em sẽ gửi báo bài chi tiết vào nhóm lớp để Ba Mẹ theo sát tiến độ của con.`,
+    `- Quý Phụ huynh cần trao đổi riêng về tình hình học tập của con xin cứ nhắn trực tiếp cho em ạ.`,
+    ``,
+    `Chúc các con có một khóa học thật bổ ích và tiến bộ vượt bậc!`
+  ];
+
+  return {
+    richHtml: richLines.join(''),
+    plainText: plainLines.join('\n').replace(/\n{3,}/g, '\n\n')
+  };
+}
+
+export function buildZaloGraduationContent({
+  courseCode = 'ARMA',
+  teacherName = 'Giáo viên',
+  classCode = '',
+  course = null,
+  nextCourse = null
+} = {}) {
+  const upperCode = String(courseCode || '').trim().toUpperCase();
+  const resolvedClassCode = (classCode && classCode.trim()) ? classCode.trim() : upperCode;
+  const resolvedTeacher = (teacherName && teacherName.trim()) ? teacherName.trim() : (getTeacherNameFromConfig() || 'Giáo viên');
+  const courseName = (course && (course.name || course.courseName)) ? String(course.name || course.courseName).trim() : upperCode;
+  const platform = (course && course.platform) ? String(course.platform).trim() : '';
+  const isPtb = upperCode === 'PTB';
+  const topics = getCourseTopicHighlights(course, 5);
+
+  const finalActivityText = isPtb
+    ? 'kỳ thi tổng kết Coding Showdown trên nền tảng HackerRank'
+    : 'buổi thuyết trình và bảo vệ sản phẩm cuối khóa ngày hôm nay';
+  const topicsText = topics.length > 0 ? topics.join(', ') : '';
+
+  const recapFormal = topicsText
+    ? `Xuyên suốt 14 buổi học${platform ? ` trên nền tảng ${platform}` : ''}, các con đã được trang bị bài bản các kiến thức trọng tâm như: ${topicsText}... và hoàn thành tốt ${finalActivityText}.`
+    : `Xuyên suốt 14 buổi học${platform ? ` trên nền tảng ${platform}` : ''}, các con đã rèn luyện tư duy công nghệ bài bản và hoàn thành tốt ${finalActivityText}.`;
+
+  let nextStepLine = '';
+  if (nextCourse && nextCourse.code === '18+') {
+    nextStepLine = 'Sau khóa học này, các con đã sẵn sàng tiến tới lộ trình lập trình chuyên sâu 18+ tại MindX để tiếp tục phát triển tư duy kỹ thuật phần mềm và xây dựng các sản phẩm thực tế quy mô lớn hơn.';
+  } else if (upperCode === 'SEMII' && nextCourse && String(nextCourse.code || '').toUpperCase() === 'GB') {
+    const nName = nextCourse.name || 'Game Creator - Basic';
+    const nPlat = nextCourse.platform ? ` (${nextCourse.platform})` : ' (GameMaker)';
+    nextStepLine = `Hoàn thành trọn vẹn lộ trình Robotics, ở chặng học tiếp theo các con sẽ chuyển sang khóa lập trình Game: ${nName}${nPlat} để kế thừa tư duy logic, thuật toán và tự tay thiết kế, lập trình những sản phẩm trò chơi hoàn chỉnh.`;
+  } else if (nextCourse && (nextCourse.name || nextCourse.courseName || nextCourse.code)) {
+    const nName = nextCourse.name || nextCourse.courseName || nextCourse.code;
+    const nPlat = nextCourse.platform ? ` (${nextCourse.platform})` : '';
+    nextStepLine = `Ở chặng học tiếp theo với khóa ${nName}${nPlat}, các con sẽ tiếp tục kế thừa nền tảng đã đạt được để khám phá kiến thức nâng cao và hoàn thiện tư duy công nghệ vững vàng hơn.`;
+  }
+
+  const ZALO_P = 'margin: 0px; line-height: 1.4;';
+  const ZALO_ORANGE = 'color: rgb(242, 120, 6); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_RED = 'color: rgb(219, 52, 46); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_GREEN = 'color: rgb(21, 168, 95); font-weight: 700; font-size: 12pt; background-color: rgb(255, 255, 255);';
+  const ZALO_TEXT = 'color: rgb(8, 28, 54); font-weight: 400; font-size: 12pt; background-color: rgb(255, 255, 255);';
+
+  const richLines = [
+    `<p style="${ZALO_P}"><span style="${ZALO_ORANGE}">Kính chào Quý Phụ huynh và các bạn học viên lớp ${escapeHtml(resolvedClassCode)}! Em là ${escapeHtml(resolvedTeacher)}, Giáo viên chủ nhiệm của lớp. Vậy là hành trình 14 buổi của khóa học ${escapeHtml(courseName)} đã chính thức khép lại thành công tốt đẹp.</span></p>`,
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_RED}">Lời cảm ơn gửi Quý Phụ huynh &amp; Các bạn học viên:</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- Em xin gửi lời cảm ơn chân thành đến Quý Phụ huynh đã tin tưởng lựa chọn MindX, luôn đồng hành, hỗ trợ và tạo điều kiện tốt nhất cho các con trong suốt khóa học.</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- Xin chúc mừng các bạn học viên lớp ${escapeHtml(resolvedClassCode)} vì sự nghiêm túc, tinh thần học hỏi và nỗ lực không ngừng để hoàn thiện bản thân qua từng buổi học.</span></p>`,
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_GREEN}">Tổng kết khóa học &amp; Định hướng chặng tiếp theo:</span></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- ${escapeHtml(recapFormal)}</span></p>`,
+    ...(nextStepLine ? [`<p style="${ZALO_P}"><span style="${ZALO_TEXT}">- ${escapeHtml(nextStepLine)}</span></p>`] : []),
+    `<p style="${ZALO_P}"><br></p>`,
+    `<p style="${ZALO_P}"><span style="${ZALO_ORANGE}">Một lần nữa, em xin chân thành cảm ơn sự đồng hành của Quý Phụ huynh. Kính chúc Quý gia đình sức khỏe, hạnh phúc và chúc các con tiếp tục gặt hái nhiều thành tích xuất sắc ở những chặng học tiếp theo tại MindX!</span></p>`
+  ];
+
+  const plainLines = [
+    `Kính chào Quý Phụ huynh và các bạn học viên lớp ${resolvedClassCode}! Em là ${resolvedTeacher}, Giáo viên chủ nhiệm của lớp. Vậy là hành trình 14 buổi của khóa học ${courseName} đã chính thức khép lại thành công tốt đẹp.`,
+    ``,
+    `💐 LỜI CẢM ƠN GỬI QUÝ PHỤ HUYNH & CÁC BẠN HỌC VIÊN:`,
+    `- Em xin gửi lời cảm ơn chân thành đến Quý Phụ huynh đã tin tưởng lựa chọn MindX, luôn đồng hành, hỗ trợ và tạo điều kiện tốt nhất cho các con trong suốt khóa học.`,
+    `- Xin chúc mừng các bạn học viên lớp ${resolvedClassCode} vì sự nghiêm túc, tinh thần học hỏi và nỗ lực không ngừng để hoàn thiện bản thân qua từng buổi học.`,
+    ``,
+    `🎓 TỔNG KẾT KHÓA HỌC & ĐỊNH HƯỚNG CHẶNG TIẾP THEO:`,
+    `- ${recapFormal}`,
+    ...(nextStepLine ? [`- ${nextStepLine}`] : []),
+    ``,
+    `Một lần nữa, em xin chân thành cảm ơn sự đồng hành của Quý Phụ huynh. Kính chúc Quý gia đình sức khỏe, hạnh phúc và chúc các con tiếp tục gặt hái nhiều thành tích xuất sắc ở những chặng học tiếp theo tại MindX!`
+  ];
+
+  return {
+    richHtml: richLines.join(''),
+    plainText: plainLines.join('\n').replace(/\n{3,}/g, '\n\n')
+  };
 }
 
 export function buildZaloReportContent({
@@ -599,24 +795,74 @@ export function renderZaloReportPreview() {
   updateClassChipsVisibility(isCoding);
   const classCommentLines = buildActiveClassCommentLines(classCode, sessionNum);
 
-  const { richHtml, plainText } = buildZaloReportContent({
-    courseCode,
-    sessionNum,
-    teacherName,
-    classCode,
-    course,
-    sessionData,
-    classCommentLines
-  });
+  const s1ModeBar = document.getElementById('zalo-session1-mode-bar');
+  const isSession1 = sessionNum === 1;
+  const isGraduation = sessionNum === 14;
+  const isWelcomeMode = Boolean(s1ModeBar) && isSession1 && activeSession1Mode === 'welcome';
 
-  if (editor) editor.innerHTML = richHtml;
-  if (textarea) textarea.value = plainText;
+  if (s1ModeBar) {
+    s1ModeBar.style.display = isSession1 ? 'inline-flex' : 'none';
+    if (isSession1) updateSession1ModeButtons();
+  }
 
-  // 3. Khối BTVN (Denise + StudentBook) cho khối Coding
+  const classCommentBox = document.getElementById('zalo-class-comment-box');
+  const msgLabel = document.getElementById('label-zalo-message-editor');
+
+  if (classCommentBox) classCommentBox.style.display = (isGraduation || isWelcomeMode) ? 'none' : '';
+  if (msgLabel) {
+    msgLabel.textContent = isGraduation
+      ? 'Buổi 14 - Lời cảm ơn'
+      : (isWelcomeMode
+        ? 'Buổi 1 - Lời chào Khai giảng (chỉnh sửa trực tiếp):'
+        : 'Nội dung tin nhắn Zalo gửi Phụ huynh (chỉnh sửa trực tiếp):');
+  }
+
+  let mainContent;
+  if (isWelcomeMode) {
+    mainContent = buildZaloWelcomeContent({
+      courseCode,
+      teacherName,
+      teacherIntro: getTeacherIntroFromConfig(),
+      classCode,
+      course
+    });
+  } else if (isGraduation) {
+    const nextCode = curriculumService.getNextCourseCode(courseCode);
+    let nextCourseObj = null;
+    if (nextCode === '18+') {
+      nextCourseObj = { code: '18+', name: 'Khóa học lập trình chuyên sâu 18+ tại MindX', platform: '' };
+    } else if (nextCode && allCurriculaData && allCurriculaData.courses && allCurriculaData.courses[nextCode]) {
+      nextCourseObj = allCurriculaData.courses[nextCode];
+    } else if (nextCode) {
+      nextCourseObj = { code: nextCode, name: nextCode, platform: '' };
+    }
+    mainContent = buildZaloGraduationContent({
+      courseCode,
+      teacherName,
+      classCode,
+      course,
+      nextCourse: nextCourseObj
+    });
+  } else {
+    mainContent = buildZaloReportContent({
+      courseCode,
+      sessionNum,
+      teacherName,
+      classCode,
+      course,
+      sessionData,
+      classCommentLines
+    });
+  }
+
+  if (editor) editor.innerHTML = mainContent.richHtml;
+  if (textarea) textarea.value = mainContent.plainText;
+
+  // 3. Khối BTVN (Denise + StudentBook) cho khối Coding — ẨN ở Buổi 14 và khi đang ở tab Lời chào Khai giảng Buổi 1
   const hwCard = document.getElementById('zalo-homework-card');
 
   if (hwCard) {
-    if (isCoding) {
+    if (isCoding && !isGraduation && !isWelcomeMode) {
       hwCard.style.display = 'block';
       const deniseInp = document.getElementById('input-zalo-homework-denise');
       const pageFromInp = document.getElementById('input-zalo-homework-page-from');

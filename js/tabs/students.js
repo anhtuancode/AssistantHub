@@ -41,7 +41,7 @@ let isStudentsEventsBound = false;
 let activeNotePopoverIdx = null;
 let activeNotePopoverTrigger = null;
 
-const ROB_CLASS_REGEX = /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/;
+const ROB_CLASS_REGEX = /(?:^|[-_])(ROBOGEN|ROG|KINDB|KINDA|KINDI|KIND|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/;
 const C4K_CLASS_REGEX = /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/;
 
 export function classifyCourseGroup(classCode = '') {
@@ -51,17 +51,24 @@ export function classifyCourseGroup(classCode = '') {
   return 'GENERAL';
 }
 
-export function isCheckpointSession(classCode = '', sessionNumber = null) {
+export function isRobogenCourse(...texts) {
+  const combined = texts.map(t => String(t || '')).join(' ').toUpperCase();
+  return /ROBOGEN/.test(combined) || /(?:^|[^A-Z])ROG(?:\d|[^A-Z]|$)/.test(combined);
+}
+
+export function isCheckpointSession(classCode = '', sessionNumber = null, courseName = '') {
   const sNum = Number(sessionNumber);
   if (!Number.isFinite(sNum)) return false;
+  // ROBOGEN: Checkpoint ở Buổi 5 và Buổi 9 (khác các khóa Robotics còn lại là Buổi 4, 8)
+  if (isRobogenCourse(classCode, courseName)) return sNum === 5 || sNum === 9;
   const group = classifyCourseGroup(classCode);
   if (group === 'ROB') return sNum === 4 || sNum === 8;
   if (group === 'C4K') return sNum === 5 || sNum === 9;
   return false;
 }
 
-export function getCheckpointNumber(classCode = '', sessionNumber = null) {
-  if (!isCheckpointSession(classCode, sessionNumber)) return null;
+export function getCheckpointNumber(classCode = '', sessionNumber = null, courseName = '') {
+  if (!isCheckpointSession(classCode, sessionNumber, courseName)) return null;
   const sNum = Number(sessionNumber);
   return (sNum === 4 || sNum === 5) ? 1 : 2;
 }
@@ -77,8 +84,13 @@ function getCurrentClassCode() {
   ).trim();
 }
 
+function getCurrentCourseName() {
+  if (!currentClass) return '';
+  return String(currentClass.courseName || currentClass.title || currentClass.className || '').trim();
+}
+
 function isCurrentSessionCheckpoint() {
-  return isCheckpointSession(getCurrentClassCode(), currentSession ? currentSession.sessionNumber : null);
+  return isCheckpointSession(getCurrentClassCode(), currentSession ? currentSession.sessionNumber : null, getCurrentCourseName());
 }
 
 function isCurrentSession14() {
@@ -161,6 +173,15 @@ function resolveFinalRankUI(totalScore, gradingCfg = currentFinalGradingConfig) 
   return 'D';
 }
 
+function getPrimaryFinalContentArea(finalBundle = currentFinalBundle) {
+  if (!finalBundle) return null;
+  if (Array.isArray(finalBundle.contentAreas) && finalBundle.contentAreas.length > 0) {
+    return finalBundle.contentAreas[0];
+  }
+  const all = Array.isArray(finalBundle.allFinalRateAreas) ? finalBundle.allFinalRateAreas : [];
+  return all.find(a => a && String(a.type || '').toUpperCase() === 'CONTENT') || null;
+}
+
 function recalculateFinalData(fd = {}, finalBundle = currentFinalBundle, gradingCfg = currentFinalGradingConfig) {
   const tplQs = finalBundle?.demoConfig?.demoQuestions || [];
   let demoQuestions = [];
@@ -200,6 +221,7 @@ function recalculateFinalData(fd = {}, finalBundle = currentFinalBundle, grading
 
   return {
     rateGrades,
+    areaContents: { ...(fd.areaContents || {}) },
     demoQuestions,
     demoScore,
     competencyScore,
@@ -238,7 +260,10 @@ function buildAutoMappedFinalData(rating = 'Khá', finalBundle = currentFinalBun
 
   const tplQs = finalBundle?.demoConfig?.demoQuestions || [];
   const demoQuestions = tplQs.length > 0 ? distributeDemoScoreUI(targetDemo, tplQs) : [];
-  return recalculateFinalData({ demoScore: targetDemo, demoQuestions, rateGrades }, finalBundle, gradingCfg);
+  const preservedContents = (existingFd && typeof existingFd.areaContents === 'object' && existingFd.areaContents)
+    ? { ...existingFd.areaContents }
+    : {};
+  return recalculateFinalData({ demoScore: targetDemo, demoQuestions, rateGrades, areaContents: preservedContents }, finalBundle, gradingCfg);
 }
 
 function hasScale1to5Rates(area = {}) {
@@ -603,6 +628,9 @@ export function saveCurrentDraft(options = {}) {
       summary: summaryVal,
       checkpointAreas: currentCheckpointAreas,
       checkpointGradingConfig: currentCheckpointGradingConfig,
+      finalBundle: currentFinalBundle,
+      finalGradingConfig: currentFinalGradingConfig,
+      studentLetterTemplate: currentStudentLetterTemplate,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -637,6 +665,9 @@ export function syncStudentStatusesToDraft(studentsList = null) {
       summary: currentSummary,
       checkpointAreas: currentCheckpointAreas,
       checkpointGradingConfig: currentCheckpointGradingConfig,
+      finalBundle: currentFinalBundle,
+      finalGradingConfig: currentFinalGradingConfig,
+      studentLetterTemplate: currentStudentLetterTemplate,
       students: currentStudents
     };
     localStorage.setItem(key, JSON.stringify(payload));
@@ -708,6 +739,15 @@ function tryRestoreDraftIfExists() {
     }
     if (draft.checkpointGradingConfig && !currentCheckpointGradingConfig) {
       currentCheckpointGradingConfig = draft.checkpointGradingConfig;
+    }
+    if (draft.finalBundle && !currentFinalBundle) {
+      currentFinalBundle = draft.finalBundle;
+    }
+    if (draft.finalGradingConfig && !currentFinalGradingConfig) {
+      currentFinalGradingConfig = draft.finalGradingConfig;
+    }
+    if (draft.studentLetterTemplate && !currentStudentLetterTemplate) {
+      currentStudentLetterTemplate = draft.studentLetterTemplate;
     }
     const isCp = isCurrentSessionCheckpoint();
     if (draft.students.length > 0) {
@@ -959,7 +999,7 @@ function updateHeaderInfo() {
       pill.className = 'tag tag-blue';
     }
     if (cpBadge) {
-      const cpNum = getCheckpointNumber(getCurrentClassCode(), currentSession.sessionNumber);
+      const cpNum = getCheckpointNumber(getCurrentClassCode(), currentSession.sessionNumber, getCurrentCourseName());
       if (cpNum) {
         cpBadge.textContent = `Buổi Checkpoint ${cpNum}`;
         cpBadge.style.display = 'inline-block';
@@ -1243,6 +1283,18 @@ const SESSION14_PRESENTATION_TAGS = [
   { label: 'Cần chuẩn bị kỹ hơn phần demo sản phẩm', type: 'improve' }
 ];
 
+const SESSION14_ROB_PRESENTATION_TAGS = [
+  { label: 'Thuyết trình tự tin, trình bày rõ ý tưởng thiết kế robot', type: 'strength' },
+  { label: 'Phần lập trình robot mượt mà, điều khiển chính xác', type: 'strength' },
+  { label: 'Mô hình robot lắp ráp chắc chắn, sáng tạo', type: 'strength' },
+  { label: 'Trả lời câu hỏi BGK tự tin, hiểu rõ sản phẩm', type: 'strength' },
+  { label: 'Phối hợp nhóm ăn ý khi demo và thuyết trình', type: 'strength' },
+  { label: 'Thuyết trình còn hơi rụt rè, cần nói to rõ hơn', type: 'improve' },
+  { label: 'Cần giải thích rõ hơn phần lập trình / khối lệnh điều khiển', type: 'improve' },
+  { label: 'Cần tự tin hơn khi trả lời câu hỏi của BGK', type: 'improve' },
+  { label: 'Cần tinh chỉnh thêm độ ổn định của mô hình robot', type: 'improve' }
+];
+
 const SESSION14_PTB_HACKERRANK_TAGS = [
   { label: 'Tập trung cao độ, làm bài thi nghiêm túc', type: 'strength' },
   { label: 'Bình tĩnh, chủ động xử lý đề thi HackerRank', type: 'strength' },
@@ -1269,12 +1321,14 @@ function mergeTagsStrengthFirst(...tagLists) {
 }
 
 /** Trả về danh sách tag ghi chú nhanh phù hợp với nhóm lớp và loại buổi (thường / Checkpoint / Buổi 14). */
-export function getQuickNoteTagsForSession(classCode = '', sessionNumber = null) {
-  if (Number(sessionNumber) === 14) {
-    return isPtbClassCode(classCode) ? SESSION14_PTB_HACKERRANK_TAGS : SESSION14_PRESENTATION_TAGS;
-  }
+export function getQuickNoteTagsForSession(classCode = '', sessionNumber = null, courseName = '') {
   const group = classifyCourseGroup(classCode);
-  const isCp = isCheckpointSession(classCode, sessionNumber);
+  if (Number(sessionNumber) === 14) {
+    if (isPtbClassCode(classCode)) return SESSION14_PTB_HACKERRANK_TAGS;
+    if (group === 'ROB') return SESSION14_ROB_PRESENTATION_TAGS;
+    return SESSION14_PRESENTATION_TAGS;
+  }
+  const isCp = isCheckpointSession(classCode, sessionNumber, courseName);
   if (isCp) {
     const extra = group === 'ROB'
       ? CHECKPOINT_ROB_EXTRA_TAGS
@@ -1347,7 +1401,8 @@ function renderQuickNotePopoverContent(studentIdx) {
 
   const activeTags = getQuickNoteTagsForSession(
     getCurrentClassCode(),
-    currentSession ? currentSession.sessionNumber : null
+    currentSession ? currentSession.sessionNumber : null,
+    getCurrentCourseName()
   );
   const strengths = activeTags.filter(t => t.type !== 'improve');
   const improves = activeTags.filter(t => t.type === 'improve');
@@ -1496,6 +1551,7 @@ function renderStudentsTable() {
     const cp = st.checkpointData || null;
 
     let cpCellHtml = '<td class="col-cp-scores"></td><td class="col-cp-rank"></td>';
+    const rankContentArea = isSession14 ? getPrimaryFinalContentArea(currentFinalBundle) : null;
     if (isCp) {
       if (isPresent && cp) {
         const rankInfo = getRankBadgeInfo(cp.rank);
@@ -1534,10 +1590,17 @@ function renderStudentsTable() {
         const fd = st.finalData;
         const rankInfo = getRankBadgeInfo(fd.rank);
         const maxDemo = currentFinalBundle?.demoConfig?.maxTotalScore || 5;
+        const awardVal = rankContentArea ? Math.max(1, Math.min(5, Math.round(Number(fd.rateGrades?.[rankContentArea.id]) || 4))) : null;
+        const awardSelectHtml = rankContentArea
+          ? `<select class="form-control st-final-award-rank" data-idx="${idx}" data-area-id="${escapeHtml(rankContentArea.id)}" title="${escapeHtml(rankContentArea.name || 'Xếp hạng giải trên lớp')}" style="width: 82px; padding: 3px 6px; font-size: 12px; height: 30px;">
+              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${awardVal === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
+            </select>`
+          : '';
         cpCellHtml = `
           <td class="col-cp-scores">
-            <div class="cp-scores-cell-inner">
+            <div class="cp-scores-cell-inner" style="flex-wrap: wrap; gap: 4px;">
               <input type="number" class="form-control cp-score-input st-final-demo" data-idx="${idx}" min="0" max="${maxDemo}" step="0.25" value="${fd.demoScore ?? 4.25}" title="Điểm Demo (0–${maxDemo}, tự động phân bổ các tiêu chí)">
+              ${awardSelectHtml}
               <span class="cp-total-badge st-final-total-badge" data-idx="${idx}" title="Tổng Final: ${fd.totalScore} (Demo: ${fd.demoScore} • ĐNL: ${fd.competencyScore})">${fd.totalScore}</span>
               <button type="button" class="btn-cp-detail-link btn-final-criteria-detail" data-idx="${idx}">Chi tiết</button>
             </div>
@@ -1562,11 +1625,21 @@ function renderStudentsTable() {
     }
 
     const isPtbS14 = isSession14 && isPtbClassCode(getCurrentClassCode());
+    const isRobS14 = isSession14 && classifyCourseGroup(getCurrentClassCode()) === 'ROB';
     const notePlaceholder = isAbsent
       ? 'Học viên vắng mặt'
       : (isPtbS14
         ? 'Ghi chú thái độ tập trung, kỹ năng lập trình, khả năng ghi nhớ, tư duy logic...'
-        : (isSession14 ? 'Ghi chú thuyết trình, slide, sản phẩm, hỏi đáp BGK...' : 'Điểm mạnh / điểm cần sửa...'));
+        : (isRobS14
+          ? 'Ghi chú nhanh: thuyết trình, lập trình robot, trả lời câu hỏi BGK...'
+          : (isSession14 ? 'Ghi chú thuyết trình, slide, sản phẩm, hỏi đáp BGK...' : 'Điểm mạnh / điểm cần sửa...')));
+
+    const robFinalContentVal = (isSession14 && rankContentArea && st.finalData?.areaContents)
+      ? (st.finalData.areaContents[rankContentArea.id] || '')
+      : '';
+    const robFinalContentBoxHtml = (isSession14 && rankContentArea && isPresent)
+      ? `<textarea class="form-control st-final-content-input" data-idx="${idx}" data-area-id="${escapeHtml(rankContentArea.id)}" rows="2" placeholder="Nhận xét buổi thuyết trình (thuyết trình, lập trình Robot, trả lời BGK) — để trống AI tự điền..." style="margin-top: 6px; font-size: 12px; line-height: 1.4; resize: vertical; background: #FFFDF7; border-color: #FDE68A;">${escapeHtml(robFinalContentVal)}</textarea>`
+      : '';
 
     return `
       <tr data-student-idx="${idx}" class="${isAbsent ? 'student-row-absent' : ''}">
@@ -1595,6 +1668,7 @@ function renderStudentsTable() {
             <input type="text" class="form-control st-note-input compact-note-input" data-idx="${idx}" value="${escapeHtml(st.note || '')}" ${disabledAttr} placeholder="${notePlaceholder}" style="${disabledStyle}">
             <button type="button" class="btn-note-tag-trigger" data-idx="${idx}" ${disabledAttr}>+ Tag</button>
           </div>
+          ${robFinalContentBoxHtml}
         </td>
       </tr>
     `;
@@ -1626,10 +1700,11 @@ function renderStudentsTable() {
         return;
       }
       if (isSession14) {
+        const prevContents = currentStudents[idx]?.finalData?.areaContents || {};
         currentStudents[idx].finalData = buildAutoMappedFinalData(
           sel.value,
           currentFinalBundle,
-          null,
+          { areaContents: prevContents },
           currentFinalGradingConfig
         );
         saveCurrentDraft();
@@ -1677,6 +1752,41 @@ function renderStudentsTable() {
           currentFinalGradingConfig
         );
         syncFinalRowBadges(idx);
+        saveCurrentDraft();
+      };
+    });
+
+    tbody.querySelectorAll('.st-final-award-rank').forEach(sel => {
+      sel.onchange = () => {
+        const idx = parseInt(sel.getAttribute('data-idx'), 10);
+        const areaId = sel.getAttribute('data-area-id');
+        const st = currentStudents[idx];
+        if (!st || !areaId) return;
+        const baseFd = st.finalData || buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
+        const nextRateGrades = { ...(baseFd.rateGrades || {}), [areaId]: Number(sel.value) || 4 };
+        st.finalData = recalculateFinalData(
+          { ...baseFd, rateGrades: nextRateGrades },
+          currentFinalBundle,
+          currentFinalGradingConfig
+        );
+        syncFinalRowBadges(idx);
+        saveCurrentDraft();
+      };
+    });
+
+    tbody.querySelectorAll('.st-final-content-input').forEach(ta => {
+      ta.oninput = () => {
+        const idx = parseInt(ta.getAttribute('data-idx'), 10);
+        const areaId = ta.getAttribute('data-area-id');
+        const st = currentStudents[idx];
+        if (!st || !areaId) return;
+        if (!st.finalData) {
+          st.finalData = buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
+        }
+        st.finalData.areaContents = {
+          ...(st.finalData.areaContents || {}),
+          [areaId]: ta.value
+        };
         saveCurrentDraft();
       };
     });
@@ -1862,6 +1972,7 @@ function bindStudentsEvents() {
     btn.onclick = () => {
       const rate = btn.getAttribute('data-rate');
       const isCp = isCurrentSessionCheckpoint();
+      const isS14 = isCurrentSession14();
       const usedScores = new Set();
       currentStudents.forEach(st => {
         if (st.attendance === 'PRESENT') {
@@ -1869,10 +1980,13 @@ function bindStudentsEvents() {
           if (isCp) {
             st.checkpointData = buildAutoMappedCheckpointData(rate, currentCheckpointAreas, st.checkpointData, usedScores);
             usedScores.add(st.checkpointData.competencyScore);
+          } else if (isS14) {
+            const prevContents = st.finalData?.areaContents || {};
+            st.finalData = buildAutoMappedFinalData(rate, currentFinalBundle, { areaContents: prevContents }, currentFinalGradingConfig);
           }
         }
       });
-      if (isCp) saveCurrentDraft();
+      saveCurrentDraft();
       renderStudentsTable();
     };
   });
@@ -2167,7 +2281,7 @@ function openCheckpointCriteriaModal(studentIdx) {
 }
 
 function openFinalCriteriaModal(studentIdx) {
-  const modal = document.getElementById('cp-criteria-modal');
+  const modal = document.getElementById('checkpoint-criteria-modal');
   const titleEl = document.getElementById('cp-modal-title');
   const subEl = document.getElementById('cp-modal-subtitle');
   const bodyEl = document.getElementById('cp-modal-body');
@@ -2208,6 +2322,21 @@ function openFinalCriteriaModal(studentIdx) {
       const header = `<div style="font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 6px; padding-left: 2px;">${escapeHtml(grp.title)}</div>`;
       const rows = (grp.areas || []).map(area => {
         const val = Number(fd.rateGrades?.[area.id] ?? 4);
+        const isContentArea = String(area.type || '').toUpperCase() === 'CONTENT';
+        if (isContentArea) {
+          const contentVal = (fd.areaContents && typeof fd.areaContents[area.id] === 'string') ? fd.areaContents[area.id] : '';
+          return `
+            <div style="display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #FFFDF7; border: 1px solid #FDE68A; border-radius: 6px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Xếp hạng giải của học viên')}</span>
+                <select class="form-control final-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
+                  ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
+                </select>
+              </div>
+              <textarea class="form-control final-modal-content-input" data-area-id="${escapeHtml(area.id)}" rows="3" placeholder="Nhận xét buổi thuyết trình (thuyết trình, phần lập trình Robot, trả lời câu hỏi BGK)..." style="font-size: 12.5px; line-height: 1.45; background: #FFFFFF;">${escapeHtml(contentVal)}</textarea>
+            </div>
+          `;
+        }
         return `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
             <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Tiêu chí năng lực')}</span>
@@ -2240,6 +2369,11 @@ function openFinalCriteriaModal(studentIdx) {
       const areaId = sel.getAttribute('data-area-id');
       if (areaId) nextRateGrades[areaId] = Number(sel.value) || 4;
     });
+    const nextAreaContents = { ...(fd.areaContents || {}) };
+    bodyEl.querySelectorAll('.final-modal-content-input').forEach(ta => {
+      const areaId = ta.getAttribute('data-area-id');
+      if (areaId) nextAreaContents[areaId] = ta.value;
+    });
     const nextDemoQs = demoQs.map(q => ({ ...q }));
     bodyEl.querySelectorAll('.final-modal-demo-input').forEach(inp => {
       const qIdx = parseInt(inp.getAttribute('data-q-idx'), 10);
@@ -2250,7 +2384,7 @@ function openFinalCriteriaModal(studentIdx) {
       }
     });
     return recalculateFinalData(
-      { ...fd, demoQuestions: nextDemoQs, rateGrades: nextRateGrades },
+      { ...fd, demoQuestions: nextDemoQs, rateGrades: nextRateGrades, areaContents: nextAreaContents },
       currentFinalBundle,
       currentFinalGradingConfig
     );

@@ -119,6 +119,10 @@
                   <input type="text" id="cfg-lms-name" class="form-control" placeholder="Ví dụ: Nguyễn Anh Tuấn">
                 </div>
                 <div class="form-group">
+                  <label for="cfg-teacher-intro">Lời giới thiệu ngắn về Giáo viên (dùng cho tin nhắn Khai giảng Buổi 1)</label>
+                  <textarea id="cfg-teacher-intro" class="form-control" rows="2" placeholder="Ví dụ: Thầy đã đồng hành cùng nhiều lớp Robotics & Lập trình tại MindX, luôn sẵn sàng hỗ trợ các con và phụ huynh qua Zalo trong suốt khóa học."></textarea>
+                </div>
+                <div class="form-group">
                   <label for="cfg-lms-pass">Mật khẩu (Bảo mật cục bộ)</label>
                   <div class="password-input-wrapper">
                     <input type="password" id="cfg-lms-pass" class="form-control" placeholder="••••••••••••••">
@@ -462,6 +466,7 @@
                       <div style="font-weight: 700; font-size: 13.5px; color: #92400E;">✉️ Thư từ MindX (Buổi 14 — Tự động điền từ giáo trình, có thể chỉnh sửa)</div>
                       <div id="review-final-score-summary" style="font-size: 12px; color: #78350F; margin-top: 2px;"></div>
                     </div>
+                    <button type="button" id="btn-review-refresh-letter" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; background: #FFFFFF; border-color: #F59E0B; color: #92400E;">Tạo lại mẫu Thư</button>
                   </div>
                   <div class="form-group" style="margin-bottom: 10px;">
                     <label for="review-letter-learned" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Con đã học được gì từ MindX?</label>
@@ -615,6 +620,12 @@
               </div>
             </div>
             <div class="card-body" style="padding: 18px 20px;">
+              <!-- Thanh chuyển nhanh 2 chế độ ở Buổi 1 (Lời chào Khai giảng / Báo bài Buổi 1) -->
+              <div id="zalo-session1-mode-bar" style="display: none; margin-bottom: 14px; padding: 6px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; gap: 6px; width: fit-content;">
+                <button type="button" class="btn btn-sm zalo-s1-mode-btn" data-s1-mode="welcome" style="font-weight: 600;">Buổi 1 - Lời chào Khai giảng</button>
+                <button type="button" class="btn btn-sm zalo-s1-mode-btn" data-s1-mode="report" style="font-weight: 600;">Buổi 1 - Báo bài buổi học</button>
+              </div>
+
               <!-- Nhận xét chung của lớp (Tùy chọn - áp dụng cả Robotics & Coding) -->
               <div id="zalo-class-comment-box" class="zalo-class-comment-box">
                 <div class="zalo-class-comment-header">
@@ -661,7 +672,7 @@
 
               <div class="form-group" style="margin-bottom: 16px;">
                 <div class="space-between" style="margin-bottom: 8px;">
-                  <label for="zalo-message-editor" style="font-weight: 600; font-size: 13.5px;">Nội dung tin nhắn Zalo gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
+                  <label id="label-zalo-message-editor" for="zalo-message-editor" style="font-weight: 600; font-size: 13.5px;">Nội dung tin nhắn Zalo gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
                   <span id="zalo-copy-feedback" class="tag tag-green" style="display: none; font-size: 12px; font-weight: 600;">Đã sao chép nội dung báo bài!</span>
                 </div>
                 <div id="zalo-message-editor" class="zalo-rich-editor" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div>

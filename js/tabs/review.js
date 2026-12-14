@@ -36,16 +36,18 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-async function populateDefaultLettersForSession14() {
+async function populateDefaultLettersForSession14({ force = false } = {}) {
   if (Number(reviewSession ? reviewSession.sessionNumber : null) !== 14) return;
   const classCode = getReviewClassCode();
+  const isSemii = /(?:^|[-_])SEMII(?:\d|[-_]|$)/i.test(String(classCode || ''));
   let updated = false;
   for (const st of reviewStudents) {
     if (!st || (st.attendance || '').toUpperCase() === 'ABSENT') continue;
     const existing = st.studentLetter || {};
-    const needLearned = !existing.learnedFromMindx || !existing.learnedFromMindx.trim();
-    const needSuggest = !existing.suggestionsFromMindx || !existing.suggestionsFromMindx.trim();
-    const needFuture = !existing.futureDirection || !existing.futureDirection.trim();
+    const isStaleSemiiFuture = isSemii && /Lộ trình Robotics nâng cao/i.test(String(existing.futureDirection || ''));
+    const needLearned = force || !existing.learnedFromMindx || !existing.learnedFromMindx.trim();
+    const needSuggest = force || !existing.suggestionsFromMindx || !existing.suggestionsFromMindx.trim();
+    const needFuture = force || !existing.futureDirection || !existing.futureDirection.trim() || isStaleSemiiFuture;
     if (!needLearned && !needSuggest && !needFuture) continue;
     try {
       const def = await curriculumService.buildDefaultStudentLetter({
@@ -501,11 +503,14 @@ function renderReviewUI() {
 
   // Render Cột phải: Chi tiết học viên đang chọn
   const isS14 = Number(reviewSession ? reviewSession.sessionNumber : null) === 14;
+  const isRobS14 = isS14 && classifyCourseGroup(getReviewClassCode()) === 'ROB';
   const commentLabelEl = document.getElementById('review-comment-label');
   if (commentLabelEl) {
-    commentLabelEl.textContent = isS14
-      ? 'Nhận xét Sản phẩm học viên (Buổi thuyết trình — lưu vào cột Sản phẩm học viên):'
-      : 'Nội dung nhận xét (chỉnh sửa trực tiếp):';
+    commentLabelEl.textContent = isRobS14
+      ? 'Nhận xét Buổi thuyết trình Robotics (lưu vào mục Xếp hạng giải & Sản phẩm học viên):'
+      : (isS14
+        ? 'Nhận xét Sản phẩm học viên (Buổi thuyết trình — lưu vào cột Sản phẩm học viên):'
+        : 'Nội dung nhận xét (chỉnh sửa trực tiếp):');
   }
   const letterSection = document.getElementById('review-final-letter-section');
   if (letterSection) {
@@ -522,7 +527,11 @@ function renderReviewUI() {
     if (commentEditor) commentEditor.value = student.comment || '';
     if (ratingTag) {
       const r = student.rating || 'Khá';
-      const isCp = isCheckpointSession(getReviewClassCode(), reviewSession ? reviewSession.sessionNumber : null);
+      const isCp = isCheckpointSession(
+        getReviewClassCode(),
+        reviewSession ? reviewSession.sessionNumber : null,
+        reviewClass ? String(reviewClass.courseName || reviewClass.title || '') : ''
+      );
       const cp = isCp ? student.checkpointData : null;
       const fd = isS14 ? student.finalData : null;
       if (cp) {
@@ -542,8 +551,11 @@ function renderReviewUI() {
       const fd = student.finalData || null;
       const scoreSumEl = document.getElementById('review-final-score-summary');
       if (scoreSumEl) {
+        const customContentNote = (fd && fd.areaContents && Object.values(fd.areaContents).some(v => String(v || '').trim()))
+          ? ' • Đã có nhận xét riêng ở mục Xếp hạng giải'
+          : '';
         scoreSumEl.textContent = fd
-          ? `Điểm Final: Demo ${fd.demoScore ?? 0}/5 • ĐNL ${fd.competencyScore ?? 0}/5 • Tổng ${fd.totalScore ?? 0}/5 (Rank ${fd.rank || 'B'})`
+          ? `Điểm Final: Demo ${fd.demoScore ?? 0}/5 • ĐNL ${fd.competencyScore ?? 0}/5 • Tổng ${fd.totalScore ?? 0}/5 (Rank ${fd.rank || 'B'})${customContentNote}`
           : 'Điểm Final sẽ được tự động tổng hợp khi lưu lên LMS.';
       }
       const letter = student.studentLetter || {};
@@ -660,6 +672,14 @@ function bindReviewEvents() {
   bindLetterField('review-letter-learned', 'learnedFromMindx');
   bindLetterField('review-letter-suggestions', 'suggestionsFromMindx');
   bindLetterField('review-letter-future', 'futureDirection');
+
+  const btnRefreshLetter = document.getElementById('btn-review-refresh-letter');
+  if (btnRefreshLetter) {
+    btnRefreshLetter.onclick = async () => {
+      await populateDefaultLettersForSession14({ force: true });
+      toast.success('Đã làm mới mẫu Thư từ MindX theo lộ trình giáo trình mới nhất.');
+    };
+  }
 
   // Nút Nhập nhận xét bạn này
   const btnFillSingle = document.getElementById('btn-review-fill-single');
@@ -861,6 +881,7 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
         })),
         lessonData: {
           classCode,
+          courseName: reviewClass ? String(reviewClass.courseName || reviewClass.title || '') : '',
           title: reviewSession ? reviewSession.title : 'Buổi học',
           sessionNumber: reviewSession ? reviewSession.sessionNumber : 1,
           summary: reviewSummary

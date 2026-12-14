@@ -166,6 +166,13 @@ async function loadSavedConfigs() {
       }
     }
 
+    const introInp = document.getElementById('cfg-teacher-intro');
+    if (introInp) {
+      try {
+        introInp.value = localStorage.getItem('mindx_teacher_intro') || '';
+      } catch (_) {}
+    }
+
     const chromeModels = await readChromeStorage(STORAGE_KEY_AI_MODELS_BY_PROVIDER);
     if (chromeModels && typeof chromeModels === 'object') {
       modelsByProvider = chromeModels;
@@ -282,6 +289,13 @@ function bindConfigEvents() {
       });
     }
   });
+
+  const teacherIntroInp = document.getElementById('cfg-teacher-intro');
+  if (teacherIntroInp) {
+    teacherIntroInp.addEventListener('input', () => {
+      try { localStorage.setItem('mindx_teacher_intro', teacherIntroInp.value.trim()); } catch (_) {}
+    });
+  }
 
   const providerSel = document.getElementById('cfg-ai-provider');
   const modelSel = document.getElementById('cfg-gemini-model');

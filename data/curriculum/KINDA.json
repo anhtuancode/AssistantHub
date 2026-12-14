@@ -1,0 +1,271 @@
+{
+  "courseCode": "KINDA",
+  "courseName": "Robotics Kinder Advance",
+  "category": "ROBOTICS",
+  "platform": "LEGO SPIKE Essential",
+  "cluster": "KIND",
+  "sessions": {
+    "1": {
+      "sessionNumber": 1,
+      "title": "Hành trình khám phá sở thú",
+      "summary": "Tìm hiểu sở thú và bảo tồn động vật; ôn tập thiết bị điện tử và cấu tạo robot; lắp ráp xe bus có chỗ cho du khách trang bị hai động cơ.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential (02 động cơ, thiết bị điện tử và các khối gạch Lego).",
+      "objectives": [
+        "Nhận biết thiết bị, rèn lắp ráp và phối hợp nhóm.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1UrAsguTaq9SggdYMQNc4KwrOix-9aUVV/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1Q1ybPnWi46zS9oDZ7IFSCERCFQyz4Mw9/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Sở thú có vai trò gì đối với động vật?",
+        "Xe bus của con có mấy động cơ?"
+      ],
+      "nextLesson": "Thỏ con nhảy nhót"
+    },
+    "2": {
+      "sessionNumber": 2,
+      "title": "Thỏ con nhảy nhót",
+      "summary": "Tìm hiểu đặc điểm và cách di chuyển của thỏ; lắp ráp mô hình một động cơ và lập trình điều khiển thỏ di chuyển.",
+      "hardwareAndCommands": "01 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh lập trình điều khiển chuyển động.",
+      "objectives": [
+        "Quan sát đặc điểm động vật và điều khiển mô hình.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1yngZA7hI2tDQ9EWwX8K5GlWX5Hh7nKJT/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1Y5R8MjsJvJgjoIgd4I2DBUnrE24qBs82/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Thỏ có đặc điểm gì dễ nhận biết?",
+        "Con làm thế nào để chú thỏ chuyển động?"
+      ],
+      "nextLesson": "Chú khỉ tinh nghịch"
+    },
+    "3": {
+      "sessionNumber": 3,
+      "title": "Chú khỉ tinh nghịch",
+      "summary": "Tìm hiểu đặc điểm của khỉ; lắp ráp mô hình hai động cơ, lập trình di chuyển và phát âm thanh theo chuỗi hoạt động.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh điều khiển động cơ kết hợp phát âm thanh theo chuỗi.",
+      "objectives": [
+        "Kết hợp động cơ và âm thanh theo chuỗi hoạt động.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1eyFu_UL5ng5-KxzjrqdAEf-iK9Vbh0Sl/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1k51IGM3fGRBM_EzyjVXnaCLFWX0z1n24/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Khỉ thường di chuyển như thế nào?",
+        "Con lập trình âm thanh cho chú khỉ khi nào?"
+      ],
+      "nextLesson": "Người bạn nhỏ trong cỏ"
+    },
+    "4": {
+      "sessionNumber": 4,
+      "title": "Người bạn nhỏ trong cỏ",
+      "summary": "Tìm hiểu loài dế, nghe câu chuyện Dế Mèn bênh vực kẻ yếu; xây dựng mô hình hai động cơ mô phỏng chuyển động.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; lập trình mô phỏng chuyển động.",
+      "objectives": [
+        "Rèn quan sát, kể chuyện và lắp ráp.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/174B4XSJQ4OmQkaz1mUMcHk9AiUxre2Lg/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1TyZPZhIh1qF4Zpx7qgzukHqc1Q7g_x7W/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con nhớ điều gì trong câu chuyện Dế Mèn?",
+        "Mô hình dế chuyển động bằng bộ phận nào?"
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "5": {
+      "sessionNumber": 5,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập đặc điểm loài dế và tiếp tục thực hành sáng tạo, hoàn thiện mô hình theo nội dung file nhận xét.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential (khối gạch Lego, động cơ và các khối lệnh đã học).",
+      "objectives": [
+        "Củng cố kỹ năng lắp ráp và sáng tạo.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1hjGjdskyNmI8nUNSa7LEE-TzRdwlAyRH/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con muốn thay đổi chi tiết nào trên mô hình?",
+        "Con đã phối hợp với bạn ra sao?"
+      ],
+      "nextLesson": "Nhảy nhót cùng bạn cua"
+    },
+    "6": {
+      "sessionNumber": 6,
+      "title": "Nhảy nhót cùng bạn cua",
+      "summary": "Khám phá đặc điểm cua, làm quen cảm biến nghiêng và tham gia trò chơi dáng đi của cua; lắp ráp mô hình hai động cơ kết hợp cảm biến nghiêng.",
+      "hardwareAndCommands": "02 động cơ (Motor), cảm biến nghiêng (Tilt Sensor) trong bộ não LEGO SPIKE Essential.",
+      "objectives": [
+        "Nhận biết cảm biến nghiêng và mô phỏng chuyển động.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1M2AY2vW0xVTlwkESVJw5urTFB6q7CTTn/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/140k38cqpMUvdf72LxdCh-xuJxN_Td9aX/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Cua di chuyển theo hướng nào?",
+        "Khi nghiêng bộ não robot, mô hình phản ứng thế nào?"
+      ],
+      "nextLesson": "Chú chim vùng Nam Cực"
+    },
+    "7": {
+      "sessionNumber": 7,
+      "title": "Chú chim vùng Nam Cực",
+      "summary": "Tìm hiểu chim cánh cụt và môi trường Nam Cực, chơi trò di chuyển như chim cánh cụt; xây dựng mô hình hai động cơ mô phỏng dáng đi của chim cánh cụt.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; lập trình mô phỏng dáng đi.",
+      "objectives": [
+        "Mô phỏng dáng đi và rèn lắp ráp.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/19ZtVesmQ-fyPPE-gdz7LhTSxfumMZu58/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1IgxRwBKezUpBqkVn0wZrQZ0akdE5WqhO/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Chim cánh cụt sống ở môi trường như thế nào?",
+        "Con mô phỏng dáng đi của chim bằng robot ra sao?"
+      ],
+      "nextLesson": "Chơi đùa cùng Hải cẩu"
+    },
+    "8": {
+      "sessionNumber": 8,
+      "title": "Chơi đùa cùng Hải cẩu",
+      "summary": "Tìm hiểu hải cẩu, chơi trò gương soi, lắp ráp mô hình hải cẩu và vận dụng block lệnh cho mô hình hoạt động.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential và các block lệnh điều khiển hoạt động của mô hình.",
+      "objectives": [
+        "Vận dụng block lệnh và phối hợp nhóm.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1LTcGJUjOZzjpN-6K-QwaGv2SWmZznK1B/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1I6TrsoDb9ErOq09a2umldHwxOYw9KHHD/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Hải cẩu có đặc điểm gì?",
+        "Con dùng lệnh nào để mô hình hoạt động?"
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "9": {
+      "sessionNumber": 9,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập kiến thức đã học, sáng tạo mô hình từ khối gạch, động cơ và cảm biến để tham gia thử thách sở thú.",
+      "hardwareAndCommands": "Khối gạch Lego, động cơ (Motor), cảm biến và tổng hợp các khối lệnh LEGO SPIKE Essential.",
+      "objectives": [
+        "Kết hợp kiến thức và sáng tạo mô hình.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1f2cRGpe3OhR5voqy2CtXmHMmlCS48qnK/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con chọn tạo mô hình con vật nào?",
+        "Con đã dùng những bộ phận nào?"
+      ],
+      "nextLesson": "Chú voi con ở Bản Đôn"
+    },
+    "10": {
+      "sessionNumber": 10,
+      "title": "Chú voi con ở Bản Đôn",
+      "summary": "Tìm hiểu voi và môi trường sống, chơi trò dùng vòi lấy vật; lắp ráp mô hình một động cơ kết hợp cảm biến màu sắc.",
+      "hardwareAndCommands": "01 động cơ (Motor), cảm biến màu sắc (Color Sensor) trong bộ Kit LEGO SPIKE Essential.",
+      "objectives": [
+        "Nhận biết cảm biến màu và mô phỏng hành động.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1tpdd0Y4cWRhEPbtw46p33w3uHsGpT3sa/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1ZYWFa3oTHEQqF0n01Ba5z1Z61XAvrI2u/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Voi dùng vòi để làm gì?",
+        "Cảm biến màu giúp mô hình nhận biết điều gì?"
+      ],
+      "nextLesson": "Hươu cao cổ tìm thức ăn"
+    },
+    "11": {
+      "sessionNumber": 11,
+      "title": "Hươu cao cổ tìm thức ăn",
+      "summary": "Tìm hiểu hươu cao cổ, chơi trò cao thấp; lắp ráp mô hình một động cơ mô phỏng hươu cao cổ ăn lá trên cao.",
+      "hardwareAndCommands": "01 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh điều khiển mô hình.",
+      "objectives": [
+        "Nhận biết chiều cao và điều khiển mô hình.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1417HMj5MLkkIV-mIe1g9kIYpxjqr_S4F/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/1dX84nBSKo5Ey2jWi7U8x6SoVtF-gEQU7/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Vì sao hươu cao cổ dễ ăn lá trên cao?",
+        "Động cơ giúp mô hình làm gì?"
+      ],
+      "nextLesson": "Người bạn của mọi nhà"
+    },
+    "12": {
+      "sessionNumber": 12,
+      "title": "Người bạn của mọi nhà",
+      "summary": "Tìm hiểu loài chó và sự trung thành, chơi đoán cảm xúc; xây dựng mô hình phát âm thanh và dùng Movement block để điều khiển di chuyển.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential; khối lệnh Movement block điều khiển di chuyển kết hợp phát âm thanh.",
+      "objectives": [
+        "Vận dụng lệnh chuyển động và âm thanh.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1mxJDe4Lkedc9XA-6ecVufrC2TUUHW1sD/view",
+      "builds": [],
+      "reviewDocUrl": "https://drive.google.com/file/d/13jc_v0TQiga29-Bc3SWdNsMzC5oJeOYe/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "parentQuestions": [
+        "Con chó có thể thể hiện cảm xúc thế nào?",
+        "Con dùng lệnh gì để đổi hướng di chuyển?"
+      ],
+      "nextLesson": "Demo Robot"
+    },
+    "13": {
+      "sessionNumber": 13,
+      "title": "Demo Robot",
+      "summary": "Thực hành dự án cuối khóa, ôn tập kiến thức đã học, demo robot hoạt động và giới thiệu dự án nhóm.",
+      "hardwareAndCommands": "Tổng hợp bộ Kit LEGO SPIKE Essential (khối gạch Lego, động cơ, cảm biến nghiêng, cảm biến màu sắc, Movement block và âm thanh).",
+      "objectives": [
+        "Rèn tự tin, hợp tác và trình bày.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1gKHEzGVvNaiSM7CubgfaZDMYDLz1z0fh/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy giới thiệu robot của nhóm.",
+        "Con thích nhất điều gì trong dự án?"
+      ],
+      "nextLesson": "Thuyết trình cuối khóa"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Thuyết trình cuối khóa",
+      "summary": "Chuẩn bị giới thiệu sản phẩm cuối khóa theo chủ đề slide thuyết trình; thực hành trình bày và trả lời câu hỏi.",
+      "hardwareAndCommands": "Tổng hợp bộ Kit LEGO SPIKE Essential, sản phẩm cuối khóa và kỹ năng thuyết trình, trả lời câu hỏi.",
+      "objectives": [
+        "Rèn khả năng diễn đạt và chia sẻ quá trình thực hiện.",
+        "Rèn kỹ năng hợp tác, trao đổi và giải quyết vấn đề phù hợp với hoạt động buổi học."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1nPpErSKO-9kCzPTtkBTp32oxU6QjqVqr/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con đã làm phần nào trong dự án?",
+        "Con muốn giới thiệu điều gì với bố mẹ?"
+      ],
+      "nextLesson": "Hoàn thành khóa học KINDA (Lộ trình tiếp theo: KINDI — LEGO SPIKE Essential trước khi lên PREB)"
+    }
+  }
+}

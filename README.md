@@ -4,7 +4,7 @@ Trợ lý tự động hóa miễn phí dành cho giáo viên MindX, giúp tiế
 - **Đồng bộ MindX LMS Zero-Tab (GraphQL + React Fiber fallback):** Quét danh sách lớp, buổi học, học viên và lưu nhận xét trực tiếp lên LMS.
 - **Nhận xét AI đa nhà cung cấp (5 Providers):** Hỗ trợ Google Gemini, OpenAI, Groq, DeepSeek, OpenRouter (streaming theo nhóm 5 học viên, tự lọc model tối ưu token).
 - **Chấm điểm Checkpoint & Đánh giá Năng lực:** Tự động ánh xạ mức xếp loại sang thang điểm 1–5 và câu hỏi trắc nghiệm theo đúng chuẩn từng khóa học trên LMS.
-- **Kho 25 Giáo trình MindX & Mã QR Offline:** Tra cứu nhanh Slide, Link lắp ráp, StudentBook, đề/bài Checkpoint (`SI`, v.v.) và tạo mã QR ngay cả khi ngoại tuyến.
+- **Kho 28 Giáo trình MindX & Mã QR Offline:** Tra cứu nhanh Slide, Link lắp ráp, StudentBook, đề/bài Checkpoint (`SI`, v.v.) và tạo mã QR ngay cả khi ngoại tuyến.
 - **Báo bài Zalo chuẩn màu & BTVN:** Copy 1 chạm giữ nguyên 4 màu RGB chuẩn khi dán vào Zalo PC, tự động điền bài tập về nhà khối Coding (`PTB`, `PTA`, `PTI`, v.v.).
 - **Teacher Point siêu tốc:** Gửi nhanh phiếu khảo sát Teacher Point qua HTTP POST cho khối Robotics (`ROB`) tại Buổi 4 & Buổi 8.
 

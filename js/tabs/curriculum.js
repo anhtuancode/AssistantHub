@@ -328,7 +328,7 @@ function renderCoursePills(category) {
     clustersMap[cluster].push(c);
   });
 
-  const clusterOrder = ['PRE', 'ARM', 'SEMI', 'ROBOGEN', 'SCRATCH', 'GAMEMAKER', 'PYTHON', 'WEB_JS', 'COMPUTER_SCIENCE'];
+  const clusterOrder = ['KIND', 'PRE', 'ARM', 'SEMI', 'ROBOGEN', 'SCRATCH', 'GAMEMAKER', 'PYTHON', 'WEB_JS', 'COMPUTER_SCIENCE'];
   const sortedClusters = Object.keys(clustersMap).sort((a, b) => {
     const idxA = clusterOrder.indexOf(a);
     const idxB = clusterOrder.indexOf(b);

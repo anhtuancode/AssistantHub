@@ -2083,7 +2083,14 @@ async function main() {
     assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 8), true);
     assert.strictEqual(client.isCheckpointSession('PVT-PREB01', 4), true);
     assert.strictEqual(client.isCheckpointSession('TK-SEMII02', 8), true);
-    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 4), true);
+    // ROBOGEN -> sessions 5, 9 (exception to Robotics 4, 8), detected via class code or course name
+    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 5), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 9), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 4), false);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROBOGEN01', 8), false);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROG-260509', 5), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROB-260509', 5, 'Robogen - VEX GO'), true);
+    assert.strictEqual(client.isCheckpointSession('PVT-ROB-260509', 4, 'Robogen - VEX GO'), false);
     assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 5), false);
 
     // Coding (with and without explicit C4K) -> sessions 5, 9
@@ -3761,7 +3768,7 @@ async function main() {
     assert.strictEqual(curriculumService.getNextCourseCode('CSI'), '18+');
     assert.strictEqual(curriculumService.getNextCourseCode('PREI'), 'ARMB');
     assert.strictEqual(curriculumService.getNextCourseCode('ARMI'), 'SEMIB');
-    assert.strictEqual(curriculumService.getNextCourseCode('SEMII'), 'ROBOTICS_ADVANCED');
+    assert.strictEqual(curriculumService.getNextCourseCode('SEMII'), 'GB');
 
     // Mock fetch for curriculum JSON files inside buildDefaultStudentLetter
     const prevFetch = global.fetch;
@@ -3778,10 +3785,17 @@ async function main() {
       rating: 'Khá',
       note: 'Thuyết trình tự tin'
     });
+    const semiiLetter = await curriculumService.buildDefaultStudentLetter({
+      classCode: 'TK-ROB-SEMII08',
+      rating: 'Giỏi',
+      note: 'Thuyết trình rõ ràng, lập trình robot mượt'
+    });
     global.fetch = prevFetch;
     assert.ok(defaultLetter.learnedFromMindx.includes('App Producer'));
     assert.ok(defaultLetter.suggestionsFromMindx.includes('Thuyết trình tự tin'));
     assert.ok(defaultLetter.futureDirection.includes('Intensive') || defaultLetter.futureDirection.includes('PTI'));
+    assert.ok(semiiLetter.futureDirection.includes('Game Creator - Basic'), 'SEMII futureDirection must point to GB (Game Creator - Basic)');
+    assert.ok(semiiLetter.futureDirection.includes('GameMaker'), 'SEMII futureDirection must mention GameMaker');
 
     // 5. Verify saveStudentWork prioritizes new commentText over old placeholder "," in studentWorkData
     let swUpdatePayload = null;
@@ -3847,6 +3861,707 @@ async function main() {
     // 3. Neutral 3-part criteria stays untouched
     const resNeutral = resolveStyleConfigForCourse({ mode: 'custom', customCriteria: threeTpl, outputFormat: 'bullets' }, 'C4K');
     assert.strictEqual(resNeutral.customCriteria, threeTpl);
+  });
+
+  // 45. KINDB Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND before PRE, Zalo report, Checkpoint 4/8 & KINDB -> KINDA -> KINDI -> PREB
+  await runTest('KINDB Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, KIND before PRE, Zalo parentQuestions & roadmap', async () => {
+    const store = {
+      mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
+    };
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    };
+    global.document = {
+      getElementById: () => null
+    };
+    global.fetch = async (url) => {
+      const cleanPath = url.replace(/^\.\//, '');
+      const fullPath = path.join(ROOT, cleanPath);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, status: 404 };
+      }
+      const content = fs.readFileSync(fullPath, 'utf8');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(content)
+      };
+    };
+
+    const rawCurriculum = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const currUrl = `data:text/javascript;base64,${Buffer.from(rawCurriculum, 'utf8').toString('base64')}`;
+    const { CurriculumService } = await import(currUrl);
+    const service = new CurriculumService('./data/curriculum');
+
+    // 1. Class code extraction & cluster ordering (KIND before PRE)
+    assert.strictEqual(service.extractCourseCode('PVT-ROB-KINDB01'), 'KINDB');
+    assert.strictEqual(service.extractCourseCode('TK-KINDB02'), 'KINDB');
+    assert.strictEqual(service.extractCourseCode('KINDB-03'), 'KINDB');
+
+    const indexData = await service.getIndexData();
+    const robClusters = Object.keys(indexData.categories.ROBOTICS.clusters);
+    assert.ok(robClusters.indexOf('KIND') !== -1 && robClusters.indexOf('KIND') < robClusters.indexOf('PRE'), 'KIND cluster must come before PRE');
+
+    const allData = await service.getAllCourses();
+    assert.ok(allData.courses.KINDB, 'KINDB must be registered in getAllCourses()');
+    assert.strictEqual(allData.courses.KINDB.category, 'ROBOTICS');
+    assert.strictEqual(allData.courses.KINDB.platform, 'LEGO SPIKE Essential');
+    assert.strictEqual(allData.courses.KINDB.cluster, 'KIND');
+
+    // 2. Verify 14 sessions & all exact links / parentQuestions from user curriculum
+    const kindbData = await service.getMergedCourseData('KINDB');
+    assert.ok(kindbData, 'KINDB data should be loaded');
+    assert.strictEqual(kindbData.sessions.length, 14, 'KINDB must have 14 sessions');
+    for (let i = 1; i <= 14; i++) {
+      const s = kindbData.sessions.find(x => x.sessionNumber === i);
+      assert.ok(s, `Missing KINDB session ${i}`);
+      assert.ok(s.title && s.title.trim().length > 0, `Session ${i} missing title`);
+      assert.ok(s.summary && s.summary.trim().length > 0, `Session ${i} missing summary`);
+      assert.ok(s.hardwareAndCommands && s.hardwareAndCommands.trim().length > 0, `Session ${i} missing hardwareAndCommands`);
+      assert.ok(Array.isArray(s.objectives) && s.objectives.length > 0, `Session ${i} missing objectives`);
+      if (i <= 13) {
+        assert.ok(Array.isArray(s.parentQuestions) && s.parentQuestions.length === 2, `Session ${i} must include 2 parentQuestions`);
+      }
+    }
+
+    const expectedSlides = {
+      1: 'https://drive.google.com/file/d/1wBfvtRDMI_URCW8K-Z0l-eMHoldJYRpf/view',
+      2: 'https://drive.google.com/file/d/1BMpc6AmCyy_owXf3AsdJ_zym0pTStkzU/view',
+      3: 'https://drive.google.com/file/d/1ZoF1RYW_R-sEyFXCSe74WjcGUUDCGXdT/view',
+      4: 'https://drive.google.com/file/d/19813LgTJy9q0y584uJ9njwKTYDRcblWS/view',
+      5: 'https://drive.google.com/file/d/11LT4oeIfLXy70AglX20zJao7B74HdcE5/view',
+      6: 'https://drive.google.com/file/d/1BS4bqiyXi18A-IGbGKK528zmrz9QuxnV/view',
+      7: 'https://drive.google.com/file/d/13HSJqk3XLNKNrB1QT7Km9GKmKLRSDHmG/view',
+      8: 'https://drive.google.com/file/d/10BALuB19XRWnGMNkI6OdgU2cacv4UvKO/view',
+      9: 'https://drive.google.com/file/d/1dXuApNtaRo5o_L8P72tCMbrdyiXU4qhx/view',
+      10: 'https://drive.google.com/file/d/1zyjeSxs_l4OQiqCx2zj0FkKToLu8VN_5/view',
+      11: 'https://drive.google.com/file/d/1JiJpiFJRJ9RR7MZGdWdJC2lwhDWzIn0r/view',
+      12: 'https://drive.google.com/file/d/19Tbghx1AozdTd5nQF0q64HxImji1B6-6/view'
+    };
+    for (let i = 1; i <= 12; i++) {
+      const s = kindbData.sessions.find(x => x.sessionNumber === i);
+      assert.strictEqual(s.slideUrl, expectedSlides[i], `KINDB Session ${i} slideUrl mismatch`);
+    }
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 13).slideUrl, '');
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 14).slideUrl, '');
+
+    // Verify reviewDocUrl presence (1-4, 6-8, 10-12) and Canva extraLinks (7, 8, 12, 13)
+    [1, 2, 3, 4, 6, 7, 8, 10, 11, 12].forEach(num => {
+      const s = kindbData.sessions.find(x => x.sessionNumber === num);
+      assert.ok(s.reviewDocUrl && s.reviewDocUrl.startsWith('https://drive.google.com/file/d/'), `Session ${num} missing reviewDocUrl`);
+    });
+    [5, 9, 13, 14].forEach(num => {
+      const s = kindbData.sessions.find(x => x.sessionNumber === num);
+      assert.strictEqual(s.reviewDocUrl, '', `Session ${num} should have empty reviewDocUrl`);
+    });
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 7).extraLinks[0].url, 'https://www.canva.com/design/DAG5bK38vTs/neUlUzpq0LHg9qb_n5t1cg/edit?utm_content=DAG5bK38vTs&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 8).extraLinks[0].url, 'https://www.canva.com/design/DAG6KaXqphE/1X5Mk4PHdm0d80aa-iByeg/edit?utm_content=DAG6KaXqphE&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 12).extraLinks[0].url, 'https://www.canva.com/design/DAG8tGk33gk/6n2-HrFmJ4qJ19fQRIWycg/edit?utm_content=DAG8tGk33gk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+    assert.strictEqual(kindbData.sessions.find(x => x.sessionNumber === 13).extraLinks[0].url, 'https://www.canva.com/design/DAG8tGk33gk/6n2-HrFmJ4qJ19fQRIWycg/edit?utm_content=DAG8tGk33gk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+
+    // 3. Verify Zalo report renders parentQuestions + links cleanly
+    const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
+    const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+      .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
+      .replace("from '../services/toast.js'", `from '${toastUrl}'`);
+    const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
+    const { buildZaloReportContent } = await import(zaloUrl);
+
+    const s7 = kindbData.sessions.find(x => x.sessionNumber === 7);
+    const zalo7 = buildZaloReportContent({
+      courseCode: 'KINDB',
+      sessionNum: 7,
+      teacherName: '',
+      classCode: 'PVT-ROB-KINDB01',
+      course: kindbData,
+      sessionData: s7
+    });
+    assert.ok(zalo7.plainText.includes('Nguyễn Thảo Vy'));
+    assert.ok(zalo7.plainText.includes('GỢI Ý BA MẸ TRÒ CHUYỆN CÙNG CON:'));
+    assert.ok(zalo7.plainText.includes('Robot lắng nghe'));
+    assert.ok(zalo7.plainText.includes('https://www.canva.com/design/DAG5bK38vTs/'));
+    assert.ok(zalo7.richHtml.includes('Gợi ý ba mẹ trò chuyện cùng con:'));
+    assert.ok(zalo7.richHtml.includes('rgb(242, 120, 6)'));
+
+    // 4. Verify Roadmap & StudentLetter fallback for KINDB -> KINDA -> KINDI -> PREB
+    assert.strictEqual(service.getNextCourseCode('KINDB'), 'KINDA');
+    assert.strictEqual(service.getNextCourseCode('KINDA'), 'KINDI');
+    assert.strictEqual(service.getNextCourseCode('KINDI'), 'PREB');
+
+    const letter = await service.buildDefaultStudentLetter({
+      classCode: 'PVT-ROB-KINDB01',
+      rating: 'Giỏi',
+      note: 'Lắp ráp nhanh'
+    });
+    assert.ok(letter.learnedFromMindx.includes('LEGO SPIKE Essential'));
+    assert.ok(letter.suggestionsFromMindx.includes('Lắp ráp nhanh'));
+    assert.ok(letter.futureDirection.includes('Robotics Kinder Advance') || letter.futureDirection.includes('KINDA'));
+    assert.strictEqual(letter.futureDirection.trim().endsWith(':'), false, 'futureDirection must not end with dangling colon');
+
+    // 5. Verify Kit detection in GeminiClient + Checkpoint 4/8 in lmsApiClient & GeminiClient
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
+    const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
+    const rawGemini = fs.readFileSync(path.join(ROOT, 'js/services/geminiClient.js'), 'utf8')
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`)
+      .replace("from '../config/aiProviders.js'", `from '${providersUrl}'`);
+    const geminiUrl = `data:text/javascript;base64,${Buffer.from(rawGemini, 'utf8').toString('base64')}`;
+    const { geminiClient } = await import(geminiUrl);
+
+    assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDB02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
+    assert.deepStrictEqual(geminiClient.classifyCourseType('PVT-ROB-KINDB01'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 4), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 8), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 5), false);
+
+    const lmsClient = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 4), true);
+    assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 8), true);
+    assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 5), false);
+  });
+
+  // 46. KINDA Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 4/8 & KINDA -> KINDI
+  await runTest('KINDA Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo parentQuestions & roadmap', async () => {
+    const store = {
+      mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
+    };
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    };
+    global.document = {
+      getElementById: () => null
+    };
+    global.fetch = async (url) => {
+      const cleanPath = url.replace(/^\.\//, '');
+      const fullPath = path.join(ROOT, cleanPath);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, status: 404 };
+      }
+      const content = fs.readFileSync(fullPath, 'utf8');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(content)
+      };
+    };
+
+    const rawCurriculum = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const currUrl = `data:text/javascript;base64,${Buffer.from(rawCurriculum, 'utf8').toString('base64')}`;
+    const { CurriculumService } = await import(currUrl);
+    const service = new CurriculumService('./data/curriculum');
+
+    assert.strictEqual(service.extractCourseCode('PVT-ROB-KINDA01'), 'KINDA');
+    assert.strictEqual(service.extractCourseCode('TK-KINDA02'), 'KINDA');
+    assert.strictEqual(service.extractCourseCode('KINDA-03'), 'KINDA');
+
+    const allData = await service.getAllCourses();
+    assert.ok(allData.courses.KINDA, 'KINDA must be registered in getAllCourses()');
+    assert.strictEqual(allData.courses.KINDA.category, 'ROBOTICS');
+    assert.strictEqual(allData.courses.KINDA.platform, 'LEGO SPIKE Essential');
+    assert.strictEqual(allData.courses.KINDA.cluster, 'KIND');
+
+    const kindaData = await service.getMergedCourseData('KINDA');
+    assert.ok(kindaData, 'KINDA data should be loaded');
+    assert.strictEqual(kindaData.sessions.length, 14, 'KINDA must have 14 sessions');
+    for (let i = 1; i <= 14; i++) {
+      const s = kindaData.sessions.find(x => x.sessionNumber === i);
+      assert.ok(s, `Missing KINDA session ${i}`);
+      assert.ok(s.title && s.title.trim().length > 0, `Session ${i} missing title`);
+      assert.ok(s.summary && s.summary.trim().length > 0, `Session ${i} missing summary`);
+      assert.ok(s.hardwareAndCommands && s.hardwareAndCommands.trim().length > 0, `Session ${i} missing hardwareAndCommands`);
+      assert.ok(Array.isArray(s.objectives) && s.objectives.length > 0, `Session ${i} missing objectives`);
+      assert.ok(s.slideUrl && s.slideUrl.startsWith('https://drive.google.com/file/d/'), `Session ${i} missing slideUrl`);
+      assert.ok(Array.isArray(s.parentQuestions) && s.parentQuestions.length === 2, `Session ${i} must include 2 parentQuestions`);
+    }
+
+    [1, 2, 3, 4, 6, 7, 8, 10, 11, 12].forEach(num => {
+      const s = kindaData.sessions.find(x => x.sessionNumber === num);
+      assert.ok(s.reviewDocUrl && s.reviewDocUrl.startsWith('https://drive.google.com/file/d/'), `Session ${num} missing reviewDocUrl`);
+    });
+    [5, 9, 13, 14].forEach(num => {
+      const s = kindaData.sessions.find(x => x.sessionNumber === num);
+      assert.strictEqual(s.reviewDocUrl, '', `Session ${num} should have empty reviewDocUrl`);
+    });
+
+    const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
+    const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+      .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
+      .replace("from '../services/toast.js'", `from '${toastUrl}'`);
+    const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
+    const { buildZaloReportContent } = await import(zaloUrl);
+
+    const s6 = kindaData.sessions.find(x => x.sessionNumber === 6);
+    const zalo6 = buildZaloReportContent({
+      courseCode: 'KINDA',
+      sessionNum: 6,
+      teacherName: '',
+      classCode: 'PVT-ROB-KINDA01',
+      course: kindaData,
+      sessionData: s6
+    });
+    assert.ok(zalo6.plainText.includes('Nguyễn Thảo Vy'));
+    assert.ok(zalo6.plainText.includes('Nhảy nhót cùng bạn cua'));
+    assert.ok(zalo6.plainText.includes('GỢI Ý BA MẸ TRÒ CHUYỆN CÙNG CON:'));
+    assert.ok(zalo6.richHtml.includes('rgb(242, 120, 6)'));
+
+    const letter = await service.buildDefaultStudentLetter({
+      classCode: 'PVT-ROB-KINDA01',
+      rating: 'Khá',
+      note: 'Phối hợp nhóm tốt'
+    });
+    assert.ok(letter.learnedFromMindx.includes('LEGO SPIKE Essential'));
+    assert.ok(letter.futureDirection.includes('Robotics Kinder Intensive') || letter.futureDirection.includes('KINDI'));
+    assert.strictEqual(letter.futureDirection.trim().endsWith(':'), false);
+
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
+    const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
+    const rawGemini = fs.readFileSync(path.join(ROOT, 'js/services/geminiClient.js'), 'utf8')
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`)
+      .replace("from '../config/aiProviders.js'", `from '${providersUrl}'`);
+    const geminiUrl = `data:text/javascript;base64,${Buffer.from(rawGemini, 'utf8').toString('base64')}`;
+    const { geminiClient } = await import(geminiUrl);
+
+    assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDA02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 4), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 8), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 5), false);
+  });
+
+  // 47. KINDI Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 4/8 & KINDI -> PREB
+  await runTest('KINDI Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo parentQuestions & roadmap KINDI -> PREB', async () => {
+    const store = {
+      mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
+    };
+    global.localStorage = {
+      getItem: (k) => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    };
+    global.document = {
+      getElementById: () => null
+    };
+    global.fetch = async (url) => {
+      const cleanPath = url.replace(/^\.\//, '');
+      const fullPath = path.join(ROOT, cleanPath);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, status: 404 };
+      }
+      const content = fs.readFileSync(fullPath, 'utf8');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(content)
+      };
+    };
+
+    const rawCurriculum = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const currUrl = `data:text/javascript;base64,${Buffer.from(rawCurriculum, 'utf8').toString('base64')}`;
+    const { CurriculumService } = await import(currUrl);
+    const service = new CurriculumService('./data/curriculum');
+
+    assert.strictEqual(service.extractCourseCode('PVT-ROB-KINDI01'), 'KINDI');
+    assert.strictEqual(service.extractCourseCode('TK-KINDI02'), 'KINDI');
+    assert.strictEqual(service.extractCourseCode('KINDI-03'), 'KINDI');
+
+    const allData = await service.getAllCourses();
+    assert.ok(allData.courses.KINDI, 'KINDI must be registered in getAllCourses()');
+    assert.strictEqual(allData.courses.KINDI.category, 'ROBOTICS');
+    assert.strictEqual(allData.courses.KINDI.platform, 'LEGO SPIKE Essential');
+    assert.strictEqual(allData.courses.KINDI.cluster, 'KIND');
+
+    const kindiData = await service.getMergedCourseData('KINDI');
+    assert.ok(kindiData, 'KINDI data should be loaded');
+    assert.strictEqual(kindiData.sessions.length, 14, 'KINDI must have 14 sessions');
+    for (let i = 1; i <= 14; i++) {
+      const s = kindiData.sessions.find(x => x.sessionNumber === i);
+      assert.ok(s, `Missing KINDI session ${i}`);
+      assert.ok(s.title && s.title.trim().length > 0, `Session ${i} missing title`);
+      assert.ok(s.summary && s.summary.trim().length > 0, `Session ${i} missing summary`);
+      assert.ok(s.hardwareAndCommands && s.hardwareAndCommands.trim().length > 0, `Session ${i} missing hardwareAndCommands`);
+      assert.ok(Array.isArray(s.objectives) && s.objectives.length > 0, `Session ${i} missing objectives`);
+      if (i <= 12) {
+        assert.ok(s.slideUrl && s.slideUrl.startsWith('https://drive.google.com/file/d/'), `Session ${i} missing slideUrl`);
+      } else {
+        assert.strictEqual(s.slideUrl, '', `Session ${i} should have empty slideUrl`);
+      }
+      if (i <= 13) {
+        assert.ok(Array.isArray(s.parentQuestions) && s.parentQuestions.length === 2, `Session ${i} must include 2 parentQuestions`);
+      }
+    }
+    assert.strictEqual(kindiData.sessions.find(x => x.sessionNumber === 7).extraLinks[0].url, 'https://www.canva.com/design/DAG5bK38vTs/neUlUzpq0LHg9qb_n5t1cg/edit?utm_content=DAG5bK38vTs&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+    assert.strictEqual(kindiData.sessions.find(x => x.sessionNumber === 13).extraLinks[0].url, 'https://www.canva.com/design/DAG4ZHrhSsg/tcISZc9_uX7CpKwaElCvHQ/edit?utm_content=DAG4ZHrhSsg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton');
+
+    const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
+    const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+      .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
+      .replace("from '../services/toast.js'", `from '${toastUrl}'`);
+    const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
+    const { buildZaloReportContent } = await import(zaloUrl);
+
+    const s13 = kindiData.sessions.find(x => x.sessionNumber === 13);
+    const zalo13 = buildZaloReportContent({
+      courseCode: 'KINDI',
+      sessionNum: 13,
+      teacherName: '',
+      classCode: 'PVT-ROB-KINDI01',
+      course: kindiData,
+      sessionData: s13
+    });
+    assert.ok(zalo13.plainText.includes('Nguyễn Thảo Vy'));
+    assert.ok(zalo13.plainText.includes('Demo Robot'));
+    assert.ok(zalo13.plainText.includes('https://www.canva.com/design/DAG4ZHrhSsg/'));
+    assert.ok(zalo13.plainText.includes('GỢI Ý BA MẸ TRÒ CHUYỆN CÙNG CON:'));
+    assert.ok(zalo13.richHtml.includes('rgb(242, 120, 6)'));
+
+    const letter = await service.buildDefaultStudentLetter({
+      classCode: 'PVT-ROB-KINDI01',
+      rating: 'Giỏi',
+      note: 'Tư duy truyền tin tốt'
+    });
+    assert.ok(letter.learnedFromMindx.includes('LEGO SPIKE Essential'));
+    assert.ok(letter.futureDirection.includes('Robotics Pre Basic'));
+    assert.ok(letter.futureDirection.includes('VEX GO'));
+
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
+    const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
+    const rawGemini = fs.readFileSync(path.join(ROOT, 'js/services/geminiClient.js'), 'utf8')
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`)
+      .replace("from '../config/aiProviders.js'", `from '${providersUrl}'`);
+    const geminiUrl = `data:text/javascript;base64,${Buffer.from(rawGemini, 'utf8').toString('base64')}`;
+    const { geminiClient } = await import(geminiUrl);
+
+    assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDI02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 4), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 8), true);
+    assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 5), false);
+  });
+
+  // 48. ROB Session 14: StudentLetters create when missing letterId + Final CONTENT area (Xếp hạng giải)
+  await runTest('ROB Session 14: creates StudentLetter when letterId is null and saves CONTENT area with grade + HTML content', async () => {
+    const queries = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    assert.ok(queries.CREATE_STUDENT_LETTERS_MUTATION.includes('create(payload: $payload)'), 'CREATE_STUDENT_LETTERS_MUTATION must exist');
+
+    const prevChrome = global.chrome;
+    const prevFetch = global.fetch;
+    const storageMem = {};
+    const graphqlCalls = [];
+
+    try {
+      const dummyJwt = `hdr.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 7200 })).toString('base64')}.sig`;
+      storageMem.mindx_lms_jwt_session = { token: dummyJwt, savedAt: Date.now() };
+
+      const robFinalBundle = {
+        id: 'final-rob-1',
+        demoConfig: {
+          courseProcessDemoId: 'demo-proc-1',
+          commentAreaId: 'area-demo-1',
+          areaName: 'Demo2024 | ROB',
+          maxTotalScore: 5,
+          demoQuestions: [
+            { courseProcessDemoDetailId: 'dq1', title: 'Tư duy máy tính', maxScore: 1.25, score: 1, result: false },
+            { courseProcessDemoDetailId: 'dq2', title: 'Sáng tạo mô hình', maxScore: 0.75, score: 0.75, result: false },
+            { courseProcessDemoDetailId: 'dq3', title: 'Giao tiếp, hợp tác', maxScore: 1, score: 1, result: false },
+            { courseProcessDemoDetailId: 'dq4', title: 'Sử dụng máy tính', maxScore: 0.5, score: 0.5, result: false },
+            { courseProcessDemoDetailId: 'dq5', title: 'Giải quyết vấn đề', maxScore: 1.5, score: 1.5, result: false }
+          ]
+        },
+        finalEvaluationGroups: [
+          {
+            id: 'grp-kt',
+            title: 'KIẾN THỨC',
+            alwaysShow: true,
+            areas: [
+              { id: 'r1', type: 'RATE', name: 'KT 1', rates: [{ value: 4, description: 'KT1-4' }] },
+              { id: 'r2', type: 'RATE', name: 'KT 2', rates: [{ value: 3, description: 'KT2-3' }] }
+            ]
+          },
+          {
+            id: 'grp-kn',
+            title: 'KỸ NĂNG',
+            alwaysShow: true,
+            areas: [
+              { id: 'r3', type: 'RATE', name: 'KN 1', rates: [{ value: 3, description: 'KN1-3' }] },
+              { id: 'r4', type: 'RATE', name: 'KN 2', rates: [{ value: 3, description: 'KN2-3' }] },
+              { id: 'r5', type: 'RATE', name: 'KN 3', rates: [{ value: 3, description: 'KN3-3' }] },
+              { id: 'r6', type: 'RATE', name: 'KN 4', rates: [{ value: 3, description: 'KN4-3' }] },
+              { id: 'r7', type: 'RATE', name: 'KN 5', rates: [{ value: 4, description: 'KN5-4' }] }
+            ]
+          },
+          {
+            id: 'grp-td',
+            title: 'THÁI ĐỘ',
+            alwaysShow: true,
+            areas: [
+              { id: 'r8', type: 'RATE', name: 'TD 1', rates: [{ value: 4, description: 'TD1-4' }] },
+              { id: 'r9', type: 'RATE', name: 'TD 2', rates: [{ value: 3, description: 'TD2-3' }] }
+            ]
+          },
+          {
+            id: 'grp-rank',
+            title: 'XẾP HẠNG GIẢI CỦA HỌC VIÊN',
+            alwaysShow: true,
+            areas: [
+              { id: 'c-rank', type: 'CONTENT', name: 'Xếp hạng học viên trên lớp' }
+            ]
+          }
+        ],
+        allFinalRateAreas: [
+          { id: 'r1', type: 'RATE' }, { id: 'r2', type: 'RATE' },
+          { id: 'r3', type: 'RATE' }, { id: 'r4', type: 'RATE' }, { id: 'r5', type: 'RATE' }, { id: 'r6', type: 'RATE' }, { id: 'r7', type: 'RATE' },
+          { id: 'r8', type: 'RATE' }, { id: 'r9', type: 'RATE' },
+          { id: 'c-rank', type: 'CONTENT' }
+        ],
+        contentAreas: [{ id: 'c-rank', type: 'CONTENT', name: 'Xếp hạng học viên trên lớp' }]
+      };
+
+      storageMem.mindx_lms_active_session_ctx = {
+        classId: 'cls-rob-14',
+        classCode: 'PVT-ROB-ARMI24',
+        courseName: 'Robotics Arm Intensive',
+        classSiteId: 'site-1',
+        courseProcessId: 'cp-proc-1',
+        slotId: 'slot-14',
+        sessionNumber: 14,
+        finalSchemaLoaded: true,
+        finalBundle: robFinalBundle,
+        finalGradingConfig: { demoWeight: 0.6, competencyWeight: 0.4 },
+        studentLetterTemplate: {
+          id: 'tpl-letter-1',
+          content: '<div>Gửi @studentFullName (@studentName) - @courseName | @learnedFromMindx | @suggestionsFromMindx | @futureDirection</div>'
+        },
+        students: [
+          {
+            studentId: 'stu-khang',
+            studentAttendanceId: 'att-khang',
+            studentName: 'Phạm Trần Phúc Khang',
+            attendanceStatus: 'PRESENT',
+            studentLetter: {
+              id: null,
+              emailTemplateId: 'tpl-letter-1',
+              sourceContent: '<div>Gửi @studentFullName (@studentName) - @courseName | @learnedFromMindx | @suggestionsFromMindx | @futureDirection</div>',
+              learnedFromMindx: '',
+              suggestionsFromMindx: '',
+              futureDirection: ''
+            }
+          }
+        ]
+      };
+
+      global.chrome = {
+        storage: {
+          local: {
+            get: async (keys) => {
+              if (typeof keys === 'string') return { [keys]: storageMem[keys] };
+              const out = {};
+              for (const k of (Array.isArray(keys) ? keys : Object.keys(keys || {}))) out[k] = storageMem[k];
+              return out;
+            },
+            set: async (obj) => { Object.assign(storageMem, obj); },
+            remove: async (k) => { delete storageMem[k]; }
+          }
+        }
+      };
+
+      global.fetch = async (_url, opts) => {
+        const body = JSON.parse(opts.body);
+        graphqlCalls.push(body);
+        if (body.operationName === 'UpdateSlotComment') {
+          return { ok: true, status: 200, json: async () => ({ data: { classes: { updateSlotComment: { id: 'cls-rob-14' } } } }) };
+        }
+        if (body.operationName === 'FindOneByCriteria') {
+          return { ok: true, status: 200, json: async () => ({ data: { findOneByCriteria: null } }) };
+        }
+        if (body.operationName === 'StudentLetters') {
+          if (body.query.includes('create(payload:')) {
+            return { ok: true, status: 200, json: async () => ({ data: { studentLetters: { create: { id: 'letter-created-99' } } } }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ data: { studentLetters: { update: { id: body.variables.payload.id } } } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: {} }) };
+      };
+
+      delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+      const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+
+      const res1 = await client.saveSingleComment({
+        studentName: 'Phạm Trần Phúc Khang',
+        studentId: 'stu-khang',
+        rating: 'Khá',
+        commentText: 'Con thuyết trình tự tin, lập trình robot mượt mà và trả lời câu hỏi BGK tốt.',
+        finalData: {
+          demoQuestions: robFinalBundle.demoConfig.demoQuestions,
+          rateGrades: { r1: 4, r2: 3, r3: 3, r4: 3, r5: 3, r6: 3, r7: 4, r8: 4, r9: 3, 'c-rank': 1 },
+          areaContents: {}
+        },
+        studentLetter: {
+          id: null,
+          emailTemplateId: 'tpl-letter-1',
+          sourceContent: storageMem.mindx_lms_active_session_ctx.studentLetterTemplate.content,
+          learnedFromMindx: 'Đã học lắp ráp và lập trình VEX GO.',
+          suggestionsFromMindx: 'Khuyến khích con luyện tập thêm.',
+          futureDirection: 'Sẵn sàng lên lớp Semi.'
+        }
+      });
+
+      assert.strictEqual(res1.success, true);
+      assert.strictEqual(res1.letterSaved, true, 'Letter must be created and saved even when initial letterId is null');
+      assert.strictEqual(res1.finalSummary.demoScore, 4.75);
+      assert.strictEqual(res1.finalSummary.competencyScore, 3.1);
+      assert.strictEqual(res1.finalSummary.totalScore, 4.09);
+      assert.strictEqual(res1.finalSummary.rank, 'B');
+
+      const updateSlotCall = graphqlCalls.find(c => c.operationName === 'UpdateSlotComment');
+      assert.ok(updateSlotCall, 'UpdateSlotComment must be called');
+      const contentAreaPayload = updateSlotCall.variables.payload.studentComment.byAreas.find(a => a.commentAreaId === 'c-rank');
+      assert.ok(contentAreaPayload, 'XẾP HẠNG GIẢI area must be included in byAreas');
+      assert.strictEqual(contentAreaPayload.type, 'CONTENT');
+      assert.strictEqual(contentAreaPayload.grade, 1);
+      assert.ok(contentAreaPayload.content.includes('thuyết trình tự tin'), 'CONTENT area must fallback to commentText when areaContents is empty');
+      assert.ok(updateSlotCall.variables.payload.studentComment.content.includes('XẾP HẠNG GIẢI CỦA HỌC VIÊN'));
+
+      const createLetterCall = graphqlCalls.find(c => c.operationName === 'StudentLetters' && c.query.includes('create(payload:'));
+      assert.ok(createLetterCall, 'StudentLetters.create must be called when letterId is null');
+      assert.strictEqual(createLetterCall.variables.payload.classId, 'cls-rob-14');
+      assert.strictEqual(createLetterCall.variables.payload.studentId, 'stu-khang');
+      assert.strictEqual(createLetterCall.variables.payload.emailTemplateId, 'tpl-letter-1');
+      assert.ok(createLetterCall.variables.payload.content.includes('Đã học lắp ráp và lập trình VEX GO.'));
+
+      // Second save should reuse created letterId and call update instead of create
+      const res2 = await client.saveSingleComment({
+        studentName: 'Phạm Trần Phúc Khang',
+        studentId: 'stu-khang',
+        rating: 'Giỏi',
+        commentText: 'Comment fallback',
+        finalData: {
+          demoQuestions: robFinalBundle.demoConfig.demoQuestions,
+          rateGrades: { r1: 4, r2: 3, r3: 3, r4: 3, r5: 3, r6: 3, r7: 4, r8: 4, r9: 3, 'c-rank': 5 },
+          areaContents: { 'c-rank': 'Nhận xét riêng từ ô trang Học viên.' }
+        },
+        studentLetter: {
+          learnedFromMindx: 'Cập nhật nội dung thư.',
+          suggestionsFromMindx: 'Gợi ý mới.',
+          futureDirection: 'Định hướng mới.'
+        }
+      });
+      assert.strictEqual(res2.letterSaved, true);
+      const updateLetterCall = graphqlCalls.find(c => c.operationName === 'StudentLetters' && c.query.includes('update(payload:'));
+      assert.ok(updateLetterCall, 'Second save must call StudentLetters.update using the created letterId');
+      assert.strictEqual(updateLetterCall.variables.payload.id, 'letter-created-99');
+
+      const updateSlotCall2 = graphqlCalls.filter(c => c.operationName === 'UpdateSlotComment')[1];
+      const contentAreaPayload2 = updateSlotCall2.variables.payload.studentComment.byAreas.find(a => a.commentAreaId === 'c-rank');
+      assert.strictEqual(contentAreaPayload2.grade, 5);
+      assert.ok(contentAreaPayload2.content.includes('Nhận xét riêng từ ô trang Học viên.'));
+    } finally {
+      global.chrome = prevChrome;
+      global.fetch = prevFetch;
+    }
+  });
+
+  // 49. Zalo Session 1 Welcome & Session 14 Graduation messages (RGB Whitelist & Roadmap)
+  await runTest('Zalo Session 1 Welcome & Session 14 Graduation: generates RGB-whitelist rich text with teacher intro, roadmap, and album link', async () => {
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8');
+    const stubServices = `data:text/javascript;base64,${Buffer.from('export const curriculumService = { getNextCourseCode: () => "" }; export const toast = { success(){}, warning(){}, error(){} }; export const getGeminiConfig = () => ({}); export const geminiClient = {}; export const apiRequest = async () => ({});', 'utf8').toString('base64')}`;
+    const patchedZalo = rawZalo
+      .replace(/from\s+['"]\.\.\/services\/curriculum\.js['"]/g, `from '${stubServices}'`)
+      .replace(/from\s+['"]\.\.\/services\/toast\.js['"]/g, `from '${stubServices}'`)
+      .replace(/from\s+['"]\.\/config\.js['"]/g, `from '${stubServices}'`)
+      .replace(/from\s+['"]\.\.\/services\/geminiClient\.js['"]/g, `from '${stubServices}'`)
+      .replace(/from\s+['"]\.\.\/services\/apiBridge\.js['"]/g, `from '${stubServices}'`);
+    const zaloUrl = `data:text/javascript;base64,${Buffer.from(patchedZalo, 'utf8').toString('base64')}`;
+    const { buildZaloWelcomeContent, buildZaloGraduationContent } = await import(zaloUrl);
+
+    const allowedRgb = new Set([
+      'rgb(242, 120, 6)',
+      'rgb(219, 52, 46)',
+      'rgb(21, 168, 95)',
+      'rgb(8, 28, 54)',
+      'rgb(255, 255, 255)'
+    ]);
+    const assertZaloWhitelist = (html, label) => {
+      assert.ok(!/class\s*=/i.test(html), `${label}: must not use CSS class`);
+      assert.ok(!/#[0-9a-f]{3,6}\b/i.test(html), `${label}: must not use hex colors`);
+      const rgbs = html.match(/rgb\([^)]+\)/gi) || [];
+      assert.ok(rgbs.length > 0, `${label}: must contain inline RGB colors`);
+      for (const c of rgbs) {
+        assert.ok(allowedRgb.has(c.toLowerCase()), `${label}: disallowed RGB ${c}`);
+      }
+    };
+
+    // 1. Session 1 Welcome - Robotics ARMA
+    const welcomeArma = buildZaloWelcomeContent({
+      courseCode: 'ARMA',
+      teacherName: 'Nguyễn Anh Tuấn',
+      teacherIntro: 'Thầy có kinh nghiệm đồng hành cùng nhiều lớp Robotics tại MindX.',
+      classCode: 'PVT-ROB-ARMA26',
+      course: {
+        name: 'Robotics Arm Advance',
+        platform: 'VEX GO',
+        sessions: [
+          { sessionNumber: 1, title: 'Cánh tay Robot' },
+          { sessionNumber: 2, title: 'Cảm biến màu sắc' },
+          { sessionNumber: 4, title: 'Checkpoint 1' }
+        ]
+      }
+    });
+    assertZaloWhitelist(welcomeArma.richHtml, 'Welcome ARMA');
+    assert.ok(welcomeArma.plainText.includes('Kính chào Quý Phụ huynh lớp PVT-ROB-ARMI24') || welcomeArma.plainText.includes('Kính chào Quý Phụ huynh lớp PVT-ROB-ARMA26'));
+    assert.ok(welcomeArma.plainText.includes('Nguyễn Anh Tuấn'));
+    assert.ok(welcomeArma.plainText.includes('Thầy có kinh nghiệm đồng hành'));
+    assert.ok(welcomeArma.plainText.includes('Buổi 4 & Buổi 8'));
+    assert.ok(welcomeArma.plainText.includes('Cánh tay Robot'));
+    assert.ok(welcomeArma.plainText.includes('NHỮNG GIÁ TRỊ CON SẼ GẶT HÁI'));
+
+    // 2. Session 1 Welcome - ROBOGEN -> Checkpoint 5 & 9
+    const welcomeRobogen = buildZaloWelcomeContent({
+      courseCode: 'ROBOGEN',
+      teacherName: 'Nguyễn Anh Tuấn',
+      classCode: 'PVT-ROG-01',
+      course: { name: 'Robogen', platform: 'VEX GO', sessions: [] }
+    });
+    assert.ok(welcomeRobogen.plainText.includes('Buổi 5 & Buổi 9'));
+
+    // 3. Session 1 Welcome - PTB -> HackerRank final
+    const welcomePtb = buildZaloWelcomeContent({
+      courseCode: 'PTB',
+      teacherName: 'Nguyễn Anh Tuấn',
+      classCode: 'TK-C4K-PTB12',
+      course: { name: 'Python Basic', platform: 'Python', sessions: [] }
+    });
+    assert.ok(welcomePtb.plainText.includes('Buổi 5 & Buổi 9'));
+    assert.ok(welcomePtb.plainText.includes('HackerRank'));
+
+    // 4. Session 14 Graduation - Formal & professional thank-you message + SEMII -> GB (GameMaker)
+    const gradFormal = buildZaloGraduationContent({
+      courseCode: 'SEMII',
+      teacherName: 'Nguyễn Anh Tuấn',
+      classCode: 'TK-ROB-SEMII08',
+      course: {
+        name: 'Robotics Semi Intensive',
+        platform: 'VEX IQ',
+        sessions: [
+          { sessionNumber: 1, title: 'Cảm biến tiên tiến' },
+          { sessionNumber: 2, title: 'Robot đa năng' }
+        ]
+      },
+      nextCourse: { code: 'GB', name: 'Game Creator - Basic', platform: 'GameMaker' }
+    });
+    assertZaloWhitelist(gradFormal.richHtml, 'Graduation formal');
+    assert.ok(gradFormal.plainText.includes('Kính chào Quý Phụ huynh'));
+    assert.ok(gradFormal.plainText.includes('Game Creator - Basic'));
+    assert.ok(gradFormal.plainText.includes('GameMaker'));
+    assert.ok(!gradFormal.plainText.includes('BÀI HỌC TIẾP THEO'));
+    assert.ok(!gradFormal.plainText.includes('BÀI TẬP VỀ NHÀ'));
+    assert.ok(!gradFormal.plainText.includes('GHI NHẬN CHUNG'));
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

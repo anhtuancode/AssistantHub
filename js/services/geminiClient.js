@@ -493,9 +493,14 @@ class GeminiClient {
 
   classifyCourseType(classCode = '') {
     const upper = String(classCode || '').toUpperCase();
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|KINDB|KINDA|KINDI|KIND|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) {
-      const kit = upper.includes('SEMI') ? 'VEX IQ' : 'VEX GO';
+      let kit = 'VEX GO';
+      if (upper.includes('SEMI')) {
+        kit = 'VEX IQ';
+      } else if (/(?:^|[-_])(KINDB|KINDA|KINDI|KIND)(?:\d|[-_]|$)/.test(upper) || upper.includes('KIND')) {
+        kit = 'LEGO SPIKE Essential';
+      }
       return { group: 'ROB', kit };
     }
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
@@ -505,11 +510,14 @@ class GeminiClient {
     return { group: 'GENERAL', kit: null };
   }
 
-  isCheckpointSession(classCode = '', sessionNumber = null) {
+  isCheckpointSession(classCode = '', sessionNumber = null, courseName = '') {
     const upper = String(classCode || '').toUpperCase();
     const sNum = Number(sessionNumber);
     if (!Number.isFinite(sNum)) return false;
-    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
+    // ROBOGEN: Checkpoint ở Buổi 5 và Buổi 9 (khác các khóa Robotics còn lại là Buổi 4, 8)
+    const robogenText = `${classCode || ''} ${courseName || ''}`.toUpperCase();
+    if (/ROBOGEN/.test(robogenText) || /(?:^|[^A-Z])ROG(?:\d|[^A-Z]|$)/.test(robogenText)) return sNum === 5 || sNum === 9;
+    const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|KINDB|KINDA|KINDI|KIND|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
     if (isRob) return sNum === 4 || sNum === 8;
     const isC4K = upper.includes('C4K') || /(?:^|[-_])(SB|SA|SI|GB|GA|GI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI)(?:\d|[-_]|$)/.test(upper);
     if (isC4K) return sNum === 5 || sNum === 9;
@@ -658,7 +666,7 @@ class GeminiClient {
     const cfg = getProviderConfig(provider);
     const { lessonTopic, contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
-    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
+    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber, (lessonData && lessonData.courseName) || '');
     const normalizedStyle = resolveStyleConfigForCourse(style, courseType.group);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
@@ -708,6 +716,17 @@ Hãy nhận xét quá trình làm bài thi HackerRank hôm nay của học viên
 3. Khả năng ghi nhớ (mức độ ghi nhớ cú pháp, biến, điều kiện, vòng lặp, danh sách và hàm đã học).
 4. Tư duy logic (khả năng đọc hiểu đề bài, phân tích yêu cầu và xây dựng thuật toán giải quyết bài toán).
 TUYỆT ĐỐI KHÔNG nhắc đến thuyết trình, slide thuyết trình, sản phẩm cuối khóa hay ban giám khảo. Lồng ghép tự nhiên các ghi chú riêng của giáo viên và phù hợp với xếp loại "${rating}".`;
+    } else if (isFinalPresentation && courseType.group === 'ROB') {
+      const isSemiiFinal = /(?:^|[-_])SEMII(?:\d|[-_]|$)/i.test(String(classCode || title || '').trim());
+      const semiiNextHint = isSemiiFinal
+        ? '\nLưu ý lộ trình: Đây là khóa hoàn tất lộ trình Robotics Semi, chặng tiếp theo của học viên là khóa lập trình Game (Game Creator - Basic / GB trên GameMaker) — nếu có câu khích lệ cho chặng tiếp theo hãy định hướng đúng sang lập trình Game.'
+        : '';
+      criteriaInstructions = `Đây là BUỔI 14 — BUỔI THUYẾT TRÌNH & BẢO VỆ DỰ ÁN ROBOTICS (${classCode || 'ROB'}, bộ kit ${courseType.kit}).
+Hãy viết một đoạn nhận xét ngắn gọn, súc tích về buổi thuyết trình hôm nay của học viên, bám sát đủ 3 khía cạnh:
+1. Phần thuyết trình (phong thái, sự tự tin, cách trình bày ý tưởng thiết kế mô hình robot).
+2. Phần lập trình (khả năng lập trình khối lệnh, vận hành robot ${courseType.kit} và giải thích logic điều khiển).
+3. Phần trả lời câu hỏi của Ban Giám Khảo (mức độ hiểu mô hình/code, khả năng phản xạ và giải thích trước câu hỏi của BGK).
+Lồng ghép tự nhiên các ghi chú riêng của giáo viên và phù hợp với xếp loại "${rating}" (TUYỆT ĐỐI KHÔNG ghi điểm số hay Rank S/A/B/C/D vào nhận xét).${semiiNextHint}`;
     } else if (isFinalPresentation) {
       criteriaInstructions = `Đây là BUỔI 14 — BUỔI THUYẾT TRÌNH & BẢO VỆ SẢN PHẨM CUỐI KHÓA (${classCode || 'N/A'}).
 Hãy nhận xét buổi thuyết trình hôm nay của học viên, bám sát đủ 4 khía cạnh:
@@ -936,11 +955,14 @@ ${formatRule}`);
 
     const { contextBlock } = this._buildLessonContextBlock(lessonData);
     const courseType = this.classifyCourseType(classCode || title);
-    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber);
+    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber, (lessonData && lessonData.courseName) || '');
     const normalizedStyle = resolveStyleConfigForCourse(style, courseType.group);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });
     const isCustomBullets = customCriteria.length > 0 && normalizedStyle.outputFormat === 'bullets';
+
+    const isFinalPresentation = !isCheckpoint && Number(sessionNumber) === 14;
+    const isPtbFinalHackerRank = isFinalPresentation && /(?:^|[-_])PTB(?:\d|[-_]|$)/i.test(String(classCode || title || '').trim());
 
     let courseHint = '';
     if (isCheckpoint) {
@@ -951,6 +973,16 @@ ${formatRule}`);
       } else {
         courseHint = 'Buổi Checkpoint - kiểm tra lại kiến thức cũ (KHÔNG phải buổi thuyết trình): nhận xét thái độ làm bài hôm nay, mức độ nắm vững kiến thức cũ, quá trình thực hành, điểm cần cải thiện và lời khuyên ôn tập. TUYỆT ĐỐI KHÔNG ghi con số điểm, tỷ số câu đúng hay Rank S/A/B/C/D vào nhận xét; TUYỆT ĐỐI KHÔNG nhắc thuyết trình hay BTVN trên Denise.';
       }
+    } else if (isPtbFinalHackerRank) {
+      courseHint = 'Buổi 14 thi cuối khóa Python Basic trên HackerRank (KHÔNG phải thuyết trình): nhận xét đủ 4 ý Thái độ tập trung, Kỹ năng lập trình Python, Khả năng ghi nhớ cú pháp, Tư duy logic. TUYỆT ĐỐI KHÔNG nhắc thuyết trình hay slide.';
+    } else if (isFinalPresentation && courseType.group === 'ROB') {
+      const isSemiiFinal = /(?:^|[-_])SEMII(?:\d|[-_]|$)/i.test(String(classCode || title || '').trim());
+      const semiiNextHint = isSemiiFinal
+        ? ' (Lưu ý: sau SEMII học viên chuyển sang khóa lập trình Game Creator - Basic / GB trên GameMaker nếu nhắc định hướng chặng tiếp theo.)'
+        : '';
+      courseHint = `Buổi 14 thuyết trình Robotics (${courseType.kit}): viết nhận xét ngắn gọn, bám sát đủ 3 ý: (1) Phần thuyết trình (phong thái, trình bày ý tưởng thiết kế mô hình robot), (2) Phần lập trình robot (${courseType.kit}, vận hành và giải thích khối lệnh), (3) Phần trả lời câu hỏi của Ban Giám Khảo. TUYỆT ĐỐI KHÔNG ghi điểm số hay Rank.${semiiNextHint}`;
+    } else if (isFinalPresentation) {
+      courseHint = 'Buổi 14 thuyết trình & bảo vệ sản phẩm cuối khóa: nhận xét đủ 4 ý Sản phẩm cuối khóa, Slide thuyết trình, Kỹ năng thuyết trình, Phần trả lời câu hỏi của Ban Giám Khảo. TUYỆT ĐỐI KHÔNG ghi điểm số hay Rank.';
     } else if (customCriteria.length === 0) {
       if (courseType.group === 'ROB') {
         courseHint = `Lớp Robotics (${courseType.kit}): đủ 4 ý Thái độ, Làm việc nhóm, Lắp ráp & Lập trình ${courseType.kit}, Điều cần cải thiện.`;

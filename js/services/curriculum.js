@@ -1,6 +1,6 @@
 /**
  * CurriculumService (Web ES Module)
- * Quản lý tra cứu dữ liệu 25 khóa học MindX và lưu trữ tùy chỉnh qua localStorage.
+ * Quản lý tra cứu dữ liệu 28 khóa học MindX và lưu trữ tùy chỉnh qua localStorage.
  */
 
 const STORAGE_KEY_STUDENTBOOK = 'mindx_studentbook_overrides';
@@ -149,7 +149,7 @@ export class CurriculumService {
   }
 
   /**
-   * Tải toàn bộ 25 khóa học và trả về cấu trúc sẵn sàng cho giao diện
+   * Tải toàn bộ 28 khóa học và trả về cấu trúc sẵn sàng cho giao diện
    */
   async getAllCourses() {
     const indexData = await this.getIndexData();
@@ -158,7 +158,7 @@ export class CurriculumService {
     const aliases = indexData.courseAliases || {};
     const codes = Object.keys(aliases);
 
-    // Tải song song tất cả 25 file giáo trình
+    // Tải song song tất cả 28 file giáo trình
     await Promise.all(
       codes.map(async (code) => {
         if (!this.coursesCache[code]) {
@@ -209,6 +209,7 @@ export class CurriculumService {
       let clusterCode = (courseData && courseData.cluster) || info.cluster || '';
       if (!clusterCode) {
         if (code.startsWith('ROBOGEN')) clusterCode = 'ROBOGEN';
+        else if (code.startsWith('KIND')) clusterCode = 'KIND';
         else if (code.startsWith('PRE')) clusterCode = 'PRE';
         else if (code.startsWith('ARM')) clusterCode = 'ARM';
         else if (code.startsWith('SEMI')) clusterCode = 'SEMI';
@@ -323,7 +324,7 @@ export class CurriculumService {
   extractCourseCode(text = '') {
     if (!text) return null;
     const combined = String(text).toUpperCase();
-    const match = combined.match(/(?:^|[^A-Z])(ROBOGEN|ROG|SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
+    const match = combined.match(/(?:^|[^A-Z])(ROBOGEN|ROG|KINDB|KINDA|KINDI|SEMIB|SEMIA|SEMII|PREB|PREA|PREI|ARMB|ARMA|ARMI|PTB|PTA|PTI|JSB|JSA|JSI|CSB|CSA|CSI|GB|GA|GI|SB|SA|SI)(?![A-Z])/i);
     if (!match) return null;
     const raw = match[1].toUpperCase();
     return raw === 'ROG' ? 'ROBOGEN' : raw;
@@ -454,6 +455,9 @@ export class CurriculumService {
       CSA: 'CSI',
       CSI: '18+',
       // Robotics (ROB)
+      KINDB: 'KINDA',
+      KINDA: 'KINDI',
+      KINDI: 'PREB',
       PREB: 'PREA',
       PREA: 'PREI',
       PREI: 'ARMB',
@@ -462,7 +466,7 @@ export class CurriculumService {
       ARMI: 'SEMIB',
       SEMIB: 'SEMIA',
       SEMIA: 'SEMII',
-      SEMII: 'ROBOTICS_ADVANCED'
+      SEMII: 'GB'
     };
     return NEXT_COURSE_MAP[code] || '';
   }
@@ -493,22 +497,33 @@ export class CurriculumService {
         topics: [],
         overview: 'Phát triển tư duy kỹ thuật phần mềm chuyên sâu, xây dựng sản phẩm thực tế quy mô lớn và định hướng nghề nghiệp công nghệ.'
       };
-    } else if (nextCode === 'ROBOTICS_ADVANCED') {
-      nextCourse = {
-        code: 'ROBOTICS_ADVANCED',
-        name: 'Lộ trình Robotics nâng cao / Thi đấu chuyên sâu',
-        topics: [],
-        overview: 'Tiếp tục phát triển kỹ năng thiết kế cơ khí, lập trình điều khiển robot nâng cao và tư duy giải quyết vấn đề thực tế.'
-      };
     } else if (nextCode) {
       const nextData = await this.getMergedCourseData(nextCode).catch(() => null);
       const nextTopics = getTopicTitles(nextData);
+      const FUTURE_COURSE_FALLBACKS = {
+        KINDA: {
+          name: 'Robotics Kinder Advance (KINDA — LEGO SPIKE Essential)',
+          platform: 'LEGO SPIKE Essential',
+          overview: 'Tiếp tục rèn luyện kỹ năng lắp ráp mô hình LEGO, tư duy logic và lập trình điều khiển cảm biến với bộ Kit LEGO SPIKE Essential trước khi chuyển tiếp lên lộ trình PREB (VEX GO).'
+        },
+        KINDI: {
+          name: 'Robotics Kinder Intensive (KINDI — LEGO SPIKE Essential)',
+          platform: 'LEGO SPIKE Essential',
+          overview: 'Hoàn thiện kỹ năng sáng tạo robot và lập trình điều khiển nâng cao trên bộ Kit LEGO SPIKE Essential, sẵn sàng bước vào lộ trình Robotics Pre (PREB).'
+        },
+        GB: {
+          name: 'Game Creator - Basic',
+          platform: 'GameMaker',
+          overview: 'Làm quen với công cụ phát triển trò chơi chuyên nghiệp GameMaker, học về Sprite, Object, Event, Action, xử lý va chạm, biến số và tự tay xây dựng sản phẩm game hoàn chỉnh.'
+        }
+      };
+      const fallbackInfo = (!nextData && FUTURE_COURSE_FALLBACKS[nextCode]) ? FUTURE_COURSE_FALLBACKS[nextCode] : null;
       nextCourse = {
         code: nextCode,
-        name: nextData?.courseName || nextCode,
-        platform: nextData?.platform || '',
+        name: nextData?.courseName || fallbackInfo?.name || nextCode,
+        platform: nextData?.platform || fallbackInfo?.platform || '',
         topics: nextTopics,
-        overview: nextTopics.slice(0, 8).join(', ')
+        overview: nextTopics.slice(0, 8).join(', ') || fallbackInfo?.overview || 'Tiếp tục phát triển kỹ năng chuyên môn và tư duy công nghệ ở cấp độ tiếp theo.'
       };
     }
 
@@ -564,8 +579,15 @@ export class CurriculumService {
 
     // 3. Định hướng tương lai cho học viên (liên hệ khóa tiếp theo)
     let futureDirection = '';
+    const isSemiiToGb = String(currentCourse.code || '').toUpperCase() === 'SEMII' && nextCourse && String(nextCourse.code || '').toUpperCase() === 'GB';
     if (nextCourse && nextCourse.code === '18+') {
       futureDirection = `Sau khi hoàn thành khóa ${curName}, học viên đã sẵn sàng tiến tới ${nextCourse.name}. Ở chặng tiếp theo, học viên sẽ tiếp tục đào sâu kỹ thuật phần mềm chuyên nghiệp, rèn luyện tư duy thiết kế hệ thống và xây dựng các sản phẩm công nghệ thực tế có chiều sâu hơn.`;
+    } else if (isSemiiToGb) {
+      const nextPlatform = nextCourse.platform ? ` (${nextCourse.platform})` : '';
+      const topicsText = nextCourse.topics && nextCourse.topics.length > 0
+        ? ` và khám phá các chủ đề làm game thú vị như: ${nextCourse.topics.slice(0, 6).join(', ')}`
+        : '';
+      futureDirection = `Sau khi hoàn thành trọn vẹn lộ trình Robotics với khóa ${curName}, học viên đã sẵn sàng bước sang chặng học mới về lập trình Game với khóa ${nextCourse.name}${nextPlatform}. Kế thừa nền tảng tư duy logic và thuật toán từ Robotics, học viên sẽ làm quen với công cụ thiết kế trò chơi chuyên nghiệp GameMaker${topicsText}. Từ đó, học viên từng bước tự tay xây dựng các sản phẩm game hoàn chỉnh và mở rộng tư duy lập trình phần mềm.`;
     } else if (nextCourse && nextCourse.topics && nextCourse.topics.length > 0) {
       const nextPlatform = nextCourse.platform ? ` (${nextCourse.platform})` : '';
       futureDirection = `Ở chặng học tiếp theo với khóa ${nextCourse.name}${nextPlatform}, học viên sẽ tiếp tục kế thừa nền tảng từ khóa ${curName} để khám phá các chủ đề nâng cao hơn như: ${nextCourse.topics.slice(0, 6).join(', ')}. Từ đó, học viên từng bước nâng cao tư duy giải quyết vấn đề và khả năng tự xây dựng các dự án công nghệ hoàn chỉnh.`;

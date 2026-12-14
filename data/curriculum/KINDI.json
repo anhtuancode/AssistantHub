@@ -1,0 +1,284 @@
+{
+  "courseCode": "KINDI",
+  "courseName": "Robotics Kinder Intensive",
+  "category": "ROBOTICS",
+  "platform": "LEGO SPIKE Essential",
+  "cluster": "KIND",
+  "sessions": {
+    "1": {
+      "sessionNumber": 1,
+      "title": "Đài phát thanh",
+      "summary": "Tìm hiểu khái niệm về sự truyền tin, tham gia trò chơi \"Tôi nói-Bạn nghe\" ghép cặp chính xác; làm quen với Send message Block và Receive message Block để truyền thông tin trong 2 đoạn chương trình; xây dựng và lập trình mô hình đài phát thanh vận dụng các Block lệnh truyền tin.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential; khối lệnh Send message Block và Receive message Block.",
+      "objectives": [
+        "Học viên nắm được khái niệm về sự truyền tin và ghép cặp chính xác qua hoạt động trò chơi lớp học.",
+        "Học viên nắm được công dụng của Send Message và Receive Message để truyền thông tin trong 2 đoạn chương trình.",
+        "Học viên thực hành lắp ráp và lập trình mô hình đài phát thanh có vận dụng các Block lệnh truyền tin."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1yWZX45b3k4f-LQ5iqGF-NNg0HZOkCPse/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Đài phát thanh”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Siêu nhân dọn dẹp"
+    },
+    "2": {
+      "sessionNumber": 2,
+      "title": "Siêu nhân dọn dẹp",
+      "summary": "Tìm hiểu khái niệm về sự truyền tin, tham gia trò chơi \"Tôi nói-Bạn nghe\"; ôn tập và vận dụng Send message Block cùng Receive message Block để truyền thông tin trong 2 đoạn chương trình; xây dựng và lập trình mô hình hoạt động nhờ sự truyền tin.",
+      "hardwareAndCommands": "Bộ Kit LEGO SPIKE Essential; khối lệnh Send message Block và Receive message Block.",
+      "objectives": [
+        "Học viên nắm được khái niệm về sự truyền tin và ghép cặp chính xác qua hoạt động trò chơi lớp học.",
+        "Học viên nắm được công dụng của Send Message và Receive Message để truyền thông tin trong 2 đoạn chương trình.",
+        "Học viên thực hành lắp ráp và lập trình mô hình có vận dụng các Block lệnh truyền tin."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1pihT7K9W93Ian9A-vjmquhyixwAAsr8S/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Siêu nhân dọn dẹp”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Cỗ xe vận chuyển"
+    },
+    "3": {
+      "sessionNumber": 3,
+      "title": "Cỗ xe vận chuyển",
+      "summary": "Tìm hiểu khái niệm về sự vận chuyển và nhận biết các phương tiện vận chuyển qua trò chơi \"Xe bus đón khách\" (đếm số chỗ ngồi chọn số hành khách tương ứng); xây dựng và lập trình mô hình xe vận chuyển sử dụng 2 động cơ di chuyển, có khả năng vận chuyển đồ vật.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh điều khiển xe vận chuyển 2 động cơ.",
+      "objectives": [
+        "Học viên nhận biết một số phương tiện vận chuyển.",
+        "Học viên thực hành đếm số chỗ ngồi để chọn số hành khách tương ứng qua hoạt động trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình xe bus vận chuyển khách."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/17lHFPjAdGsHK0AKmObIQy5S_3HB1ZHmU/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Cỗ xe vận chuyển”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Chú ong thợ siêng năng"
+    },
+    "4": {
+      "sessionNumber": 4,
+      "title": "Chú ong thợ siêng năng",
+      "summary": "Tìm hiểu về tập tính loài ong và tầm quan trọng của sự kiên trì, cần cù qua trò chơi \"Chú ong chăm chỉ\"; ôn tập Color Sensor Block, Sound effect Block; xây dựng mô hình chú ong từ gạch LEGO và lập trình mô phỏng tập tính của loài ong.",
+      "hardwareAndCommands": "Cảm biến màu sắc (Color Sensor), gạch LEGO SPIKE Essential; khối lệnh Color Sensor Block và Sound effect Block.",
+      "objectives": [
+        "Học viên nhận biết được tầm quan trọng của sự kiên trì.",
+        "Học viên thực hành luyện tập với các Block lệnh cảm biến màu sắc và âm thanh.",
+        "Học viên thực hành lắp ráp và lập trình mô hình Robot mô phỏng tập tính của loài ong."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1qy9hmVO3LmlGzvgRcJ-e2gibhqQZzd--/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Chú ong thợ siêng năng”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "5": {
+      "sessionNumber": 5,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập kiến thức các Block đã học về điều khiển 2 động cơ, đèn LED, Block lệnh truyền tin và toán tư duy; sáng tạo xây dựng, nâng cấp mô hình từ các bài trước và vận dụng các Block lệnh đã học lập trình mô hình hoạt động.",
+      "hardwareAndCommands": "02 động cơ (Motor), đèn LED và các khối gạch LEGO SPIKE Essential; khối lệnh truyền tin, động cơ và đèn LED.",
+      "objectives": [
+        "Học viên nhớ được kiến thức từ các buổi trước về Block lệnh truyền tin, điều khiển động cơ và đèn LED.",
+        "Học viên sáng tạo và nâng cấp thêm từ các mô hình đã học.",
+        "Học viên nhớ được kiến thức toán tư duy từ các buổi học trước."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1nasWqNv3dJjh_RL5JSn6dpT54_bvF5OK/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Công xưởng sáng tạo”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Cuộc đua kỳ thú"
+    },
+    "6": {
+      "sessionNumber": 6,
+      "title": "Cuộc đua kỳ thú",
+      "summary": "Tìm hiểu khái niệm tốc độ, các loại xe đua và so sánh tốc độ qua trò chơi \"Cuộc đua tiếp sức\"; làm quen Block lệnh thay đổi tốc độ của 2 động cơ; xây dựng mô hình xe đua 2 động cơ di chuyển nhiều hướng và tham gia thi đua trong lớp học.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; Block lệnh thay đổi tốc độ của 2 động cơ.",
+      "objectives": [
+        "Học viên nhận biết được khái niệm tốc độ và một số xe được sử dụng để đua.",
+        "Học viên thực hành so sánh tốc độ qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình xe đua.",
+        "Học viên vận dụng Block lệnh thay đổi tốc độ vào chương trình."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1e4AJIMRpjAyIPvoyHg95TAdh5TkQLHpr/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Cuộc đua kỳ thú”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Nông dân chăm chỉ"
+    },
+    "7": {
+      "sessionNumber": 7,
+      "title": "Nông dân chăm chỉ",
+      "summary": "Tìm hiểu về người nông dân, công việc làm nông và sắp xếp trình tự qua trò chơi \"Trồng cây\"; luyện tập kiến thức về Light Block và Motor Block; xây dựng và lập trình mô hình 1 động cơ mô phỏng hành động người nông dân làm việc trên cánh đồng theo trình tự.",
+      "hardwareAndCommands": "01 động cơ (Motor), đèn LED và các khối gạch LEGO SPIKE Essential; khối lệnh Light Block và Motor Block theo trình tự.",
+      "objectives": [
+        "Học viên nhận biết vai trò của người nông dân và công việc làm nông.",
+        "Học viên thực hành sắp xếp theo trình tự qua hoạt động trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình mô phỏng hành động người nông dân làm việc theo trình tự."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1vkfmtXMZKt1PEnSI5KTOpzpzDvOQHbw1/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG5bK38vTs/neUlUzpq0LHg9qb_n5t1cg/edit?utm_content=DAG5bK38vTs&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Nông dân chăm chỉ”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Họa sĩ nhí"
+    },
+    "8": {
+      "sessionNumber": 8,
+      "title": "Họa sĩ nhí",
+      "summary": "Tìm hiểu về người họa sĩ, tranh vẽ, các Robot vẽ tranh và hình học nâng cao (hình trái xoan, hình trái tim, hình lục giác,...) qua trò chơi \"Vẽ bằng xúc giác\"; xây dựng mô hình robot vẽ tranh với 2 động cơ kết hợp vòng lặp với số lần biết trước (1–10) để vẽ tranh cơ bản.",
+      "hardwareAndCommands": "02 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; vòng lặp với số lần biết trước (1–10).",
+      "objectives": [
+        "Học viên nhớ được một số Robot vẽ tranh.",
+        "Học viên nhận biết hình học nâng cao hơn (hình trái xoan, hình trái tim, hình lục giác,...).",
+        "Học viên thực hành lắp ráp mô hình robot vẽ tranh với 2 động cơ.",
+        "Học viên vận dụng nâng cao hơn kiến thức vòng lặp với số lần biết trước (1-10)."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1tQHdV3mTtSDfgGC6-uh860GQ5SbPOby0/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Họa sĩ nhí”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
+    },
+    "9": {
+      "sessionNumber": 9,
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập các kiến thức đã học (bao gồm công dụng cảm biến nghiêng); hoạt động nhóm sáng tạo mô hình Robot từ khối gạch, động cơ và cảm biến, lập trình mô hình hoạt động và tham gia \"Sở thú thử thách\" giữa các nhóm trong lớp.",
+      "hardwareAndCommands": "Khối gạch Lego, động cơ (Motor), cảm biến nghiêng (Tilt Sensor) và tổng hợp các khối lệnh đã học.",
+      "objectives": [
+        "Học viên nhớ được kiến thức đã học từ các buổi trước như công dụng cảm biến nghiêng.",
+        "Học viên hoạt động nhóm và sáng tạo xây dựng mô hình Robot đã học.",
+        "Học viên vận dụng kiến thức lập trình mô hình dưới sự hướng dẫn của giáo viên."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1HpNqORqDElzI6MoUbVc6YU1-c7oGSOWO/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Công xưởng sáng tạo”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Chiếc thuyền ra khơi"
+    },
+    "10": {
+      "sessionNumber": 10,
+      "title": "Chiếc thuyền ra khơi",
+      "summary": "Tìm hiểu về thuyền tàu, cách tàu thuyền có thể nổi trên mặt nước, đèn báo hiệu và thực hành so sánh chìm – nổi qua trò chơi \"Thuyền nổi, thuyền chìm\"; xây dựng và lập trình mô hình chiếc thuyền chuẩn bị ra khơi với đèn LED báo hiệu thời tiết.",
+      "hardwareAndCommands": "Đèn LED và các khối gạch LEGO SPIKE Essential; khối lệnh Light Block báo hiệu thời tiết.",
+      "objectives": [
+        "Học viên nhận biết về thuyền tàu, cách tàu có thể nổi trên mặt nước.",
+        "Học viên thực hành so sánh chìm-nổi qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình chiếc thuyền với đèn LED báo hiệu thời tiết."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1GBTOjHxG7EVpihRnL18sjcP7CGMukUuM/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Chiếc thuyền ra khơi”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Mặt đất rung chuyển"
+    },
+    "11": {
+      "sessionNumber": 11,
+      "title": "Mặt đất rung chuyển",
+      "summary": "Tìm hiểu khái niệm động đất, các việc nên làm khi xảy ra động đất và so sánh tính chắc chắn – dễ đổ qua trò chơi \"Mặt đất di chuyển\"; xây dựng mô hình 1 động cơ mô phỏng chuyển động mặt đất rung lắc và lập trình độ rung lắc tăng dần.",
+      "hardwareAndCommands": "01 động cơ (Motor) và các khối gạch LEGO SPIKE Essential; khối lệnh điều chỉnh tốc độ tạo độ rung lắc tăng dần.",
+      "objectives": [
+        "Học viên nhận biết hiện tượng động đất và nhớ được việc nên làm.",
+        "Học viên thực hành so sánh tính chắc chắn-dễ đổ thông qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp mô hình mô phỏng động đất.",
+        "Học viên vận dụng các Block lệnh lập trình mô hình có độ rung lắc tăng dần."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/19rYZhiqbudgv9s6HEJhqH6KqXPXTOaAs/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Mặt đất rung chuyển”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Trực thăng giải cứu"
+    },
+    "12": {
+      "sessionNumber": 12,
+      "title": "Trực thăng giải cứu",
+      "summary": "Tìm hiểu cấu trúc cơ bản của máy bay trực thăng (chức năng của các cánh quạt) và ôn tập cảm biến nghiêng qua trò chơi \"Phi công điều khiển\"; xây dựng và lập trình mô hình máy bay trực thăng với 2 động cơ có thể đổi chiều xoay dựa trên cảm biến nghiêng.",
+      "hardwareAndCommands": "02 động cơ (Motor), cảm biến nghiêng (Tilt Sensor) và các khối gạch LEGO SPIKE Essential; khối lệnh đổi chiều xoay theo cảm biến nghiêng.",
+      "objectives": [
+        "Học viên nhận biết một số thành phần của máy bay trực thăng.",
+        "Học viên ôn tập cảm biến nghiêng thông qua trò chơi lớp học.",
+        "Học viên thực hành lắp ráp và lập trình mô hình máy bay với 2 động cơ, tương tác với cảm biến nghiêng."
+      ],
+      "slideUrl": "https://drive.google.com/file/d/1f7182CU4Nb635-aBKvI4g9G6J00Qck6K/view",
+      "builds": [],
+      "reviewDocUrl": "",
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Trực thăng giải cứu”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Demo Robot"
+    },
+    "13": {
+      "sessionNumber": 13,
+      "title": "Demo Robot",
+      "summary": "Học viên thực hành lắp ráp, cải tiến và nâng cấp dự án cuối khóa; ôn tập kiến thức lập trình đã học và vận dụng vào lập trình cuối khóa; Demo trình bày mô tả Robot hoạt động và luyện tập thuyết trình giới thiệu về dự án bản thân.",
+      "hardwareAndCommands": "Tổng hợp bộ Kit LEGO SPIKE Essential (khối gạch Lego, 1–2 động cơ, đèn LED, cảm biến màu sắc, cảm biến nghiêng, khối lệnh truyền tin, vòng lặp).",
+      "objectives": [
+        "Học viên hoàn thành cải tiến và nâng cấp dự án đã học.",
+        "Học viên luyện tập thuyết trình và hiểu rõ nhiệm vụ lập trình."
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "extraLinks": [
+        {
+          "label": "Tài liệu thuyết trình tham khảo",
+          "url": "https://www.canva.com/design/DAG4ZHrhSsg/tcISZc9_uX7CpKwaElCvHQ/edit?utm_content=DAG4ZHrhSsg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton"
+        }
+      ],
+      "parentQuestions": [
+        "Con hãy kể cho bố mẹ nghe điều thú vị nhất trong bài “Demo Robot.”.",
+        "Con đã dùng những mảnh ghép hoặc thiết bị nào để làm mô hình? Con hãy kể cách mô hình hoạt động."
+      ],
+      "nextLesson": "Demo Day — Báo cáo sản phẩm cuối khóa"
+    },
+    "14": {
+      "sessionNumber": 14,
+      "title": "Demo Day — Báo cáo sản phẩm cuối khóa & Tổng kết",
+      "summary": "Học viên trình diễn vận hành mô hình Robot LEGO SPIKE Essential cuối khóa trước lớp, Ban giám khảo và Phụ huynh; thuyết trình giới thiệu ý tưởng thiết kế, các mảnh ghép/thiết bị và khối lệnh đã sử dụng (truyền tin, cảm biến, vòng lặp) cùng cách mô hình hoạt động và trả lời câu hỏi Q&A; tổng kết trọn bộ lộ trình Robotics Kinder (KINDB – KINDA – KINDI), nhận xét thành tích và trao chứng nhận hoàn thành khóa học.",
+      "hardwareAndCommands": "Tổng hợp bộ Kit LEGO SPIKE Essential và toàn bộ kiến thức lập trình trực quan trong lộ trình Robotics Kinder.",
+      "objectives": [
+        "Học viên tự tin thuyết trình, làm chủ sản phẩm Robot và vận dụng tổng hợp kiến thức đã học trong suốt khóa KINDI.",
+        "Ghi nhận sự trưởng thành về tư duy thiết kế lắp ráp LEGO, lập trình cảm biến/truyền tin và sẵn sàng bước vào lộ trình VEX GO (PREB)."
+      ],
+      "slideUrl": "",
+      "builds": [],
+      "reviewDocUrl": "",
+      "nextLesson": "Hoàn thành lộ trình Robotics Kinder (Lộ trình tiếp theo: PREB — VEX GO)"
+    }
+  }
+}

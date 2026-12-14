@@ -33,7 +33,7 @@ const TAB_METADATA = {
   },
   'tab-curriculum': {
     title: 'Kho Giáo trình MindX',
-    subtitle: 'Tra cứu 25 khóa học Robotics & Coding, xem chi tiết buổi học và tài liệu StudentBook.'
+    subtitle: 'Tra cứu 28 khóa học Robotics & Coding, xem chi tiết buổi học và tài liệu StudentBook.'
   },
   'tab-zalo': {
     title: 'Báo bài Zalo Phụ huynh',
