@@ -3,7 +3,7 @@
  * Port từ src/services/geminiService.js — gọi trực tiếp Google Gemini API từ Extension (không qua backend).
  */
 
-import { buildStylePrompt, normalizeStyleConfig, parseCustomCriteria, resolveStyleConfigForCourse } from '../config/commentStyles.js';
+import { buildStylePrompt, normalizeStyleConfig, parseCustomCriteria, resolveStyleConfigForCourse, ITEM_LENGTH_OPTIONS } from '../config/commentStyles.js';
 import {
   getProviderConfig,
   filterEconomicalModels,
@@ -892,13 +892,20 @@ ${formatRule}`);
   }
 
   _getAdaptiveChunkLimit(normalizedStyle = {}) {
-    if (normalizedStyle.mode === 'custom' || normalizedStyle.presetId === 'detailed') {
-      return 6;
+    if (normalizedStyle.mode === 'custom') {
+      const n = parseCustomCriteria(normalizedStyle.customCriteria).length || 3;
+      if (normalizedStyle.itemLength === 'detailed' && n >= 5) {
+        return 8;
+      }
+      return 12;
+    }
+    if (normalizedStyle.presetId === 'detailed') {
+      return 8;
     }
     if (normalizedStyle.presetId === 'concise') {
-      return 10;
+      return 14;
     }
-    return 8; // standard, warm, friendly
+    return 12;
   }
 
   _splitTasksBalanced(tasks = [], normalizedStyle = {}) {
@@ -991,8 +998,9 @@ ${formatRule}`);
       }
     }
 
+    const lenInfo = ITEM_LENGTH_OPTIONS[normalizedStyle.itemLength] || ITEM_LENGTH_OPTIONS.balanced;
     const formatHint = isCustomBullets
-      ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn; mỗi gạch đầu dòng viết 2–3 câu ngắn cụ thể.`
+      ? `Mỗi comment BẮT BUỘC đúng ${customCriteria.length} dòng gạch đầu dòng (- ${customCriteria.join(', - ')}), KHÔNG gộp đoạn; mỗi gạch đầu dòng viết ${lenInfo.desc}.`
       : 'Mỗi comment là 1 đoạn văn tự nhiên, KHÔNG Markdown.';
 
     const isOpenAiCompat = cfg.type === 'openai-compatible';

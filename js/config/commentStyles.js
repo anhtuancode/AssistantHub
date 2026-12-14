@@ -4,11 +4,36 @@
 
 export const COMMENT_STYLE_STORAGE_KEY = 'commentStyleConfig';
 
+export const CUSTOM_CRITERIA_TEMPLATES = [
+  {
+    id: 'robotics',
+    label: 'Robotics',
+    criteria: 'Thái độ học tập, Kỹ năng lắp ráp, Kỹ năng lập trình'
+  },
+  {
+    id: 'coding',
+    label: 'Coding',
+    criteria: 'Thái độ học tập, Tư duy logic & thuật toán, Hoàn thiện sản phẩm'
+  },
+  {
+    id: 'three_parts',
+    label: '3 phần chuẩn',
+    criteria: 'Điểm mạnh hôm nay, Điểm cần cải thiện, Lời nhắn cho buổi sau'
+  }
+];
+
+export const ITEM_LENGTH_OPTIONS = {
+  short: { id: 'short', label: 'Ngắn gọn', desc: '1 câu ngắn gọn' },
+  balanced: { id: 'balanced', label: 'Vừa phải', desc: '1–2 câu ngắn gọn, cụ thể' },
+  detailed: { id: 'detailed', label: 'Chi tiết', desc: '2–3 câu ngắn cụ thể' }
+};
+
 export const DEFAULT_COMMENT_STYLE_CONFIG = {
-  mode: 'preset', // 'preset' | 'custom'
+  mode: 'custom', // 'custom' | 'preset'
   presetId: 'standard',
-  customCriteria: '',
-  outputFormat: 'paragraph' // 'paragraph' | 'bullets'
+  customCriteria: CUSTOM_CRITERIA_TEMPLATES[0].criteria,
+  outputFormat: 'paragraph', // 'paragraph' | 'bullets'
+  itemLength: 'balanced' // 'short' | 'balanced' | 'detailed'
 };
 
 export const COMMENT_PRESETS = [
@@ -49,24 +74,6 @@ export const COMMENT_PRESETS = [
   }
 ];
 
-export const CUSTOM_CRITERIA_TEMPLATES = [
-  {
-    id: 'robotics',
-    label: 'Robotics',
-    criteria: 'Thái độ học tập, Kỹ năng lắp ráp, Kỹ năng lập trình'
-  },
-  {
-    id: 'coding',
-    label: 'Coding',
-    criteria: 'Thái độ học tập, Tư duy logic & thuật toán, Hoàn thiện sản phẩm'
-  },
-  {
-    id: 'three_parts',
-    label: '3 phần chuẩn',
-    criteria: 'Điểm mạnh hôm nay, Điểm cần cải thiện, Lời nhắn cho buổi sau'
-  }
-];
-
 export function parseCustomCriteria(raw = '') {
   return String(raw || '')
     .split(/[,\n]+/)
@@ -84,14 +91,16 @@ export function normalizeStyleConfig(input) {
       presetId: matched ? matched.id : 'standard'
     };
   }
-  const mode = input.mode === 'custom' ? 'custom' : 'preset';
+  const mode = input.mode === 'preset' ? 'preset' : 'custom';
   const presetExists = COMMENT_PRESETS.some(p => p.id === input.presetId);
   const outputFormat = input.outputFormat === 'bullets' ? 'bullets' : 'paragraph';
+  const itemLength = (input.itemLength === 'short' || input.itemLength === 'detailed') ? input.itemLength : 'balanced';
   return {
     mode,
     presetId: presetExists ? input.presetId : 'standard',
     customCriteria: typeof input.customCriteria === 'string' ? input.customCriteria : '',
-    outputFormat
+    outputFormat,
+    itemLength
   };
 }
 
@@ -120,16 +129,23 @@ export function buildStylePrompt(styleConfig, options = {}) {
   if (cfg.mode === 'custom') {
     const criteriaList = parseCustomCriteria(cfg.customCriteria);
     if (criteriaList.length > 0) {
-      const numbered = criteriaList.map((c, idx) => `${idx + 1}. ${c}`).join('\n');
-      const formatInstruction = cfg.outputFormat === 'bullets'
-        ? `Định dạng đầu ra BẮT BUỘC: Tách rõ từng dòng theo đúng tên tiêu chí (VD:\n${criteriaList.map(c => `- ${c}: [2-3 câu ngắn cụ thể bám sát bài học]`).join('\n')}\n). Mỗi gạch đầu dòng viết rõ ràng 2–3 câu ngắn: nêu rõ phần con làm tốt trong bài, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể.`
-        : 'Định dạng đầu ra BẮT BUỘC: Lồng ghép mượt mà tất cả các tiêu chí trên theo đúng thứ tự thành 1 đoạn văn liền mạch, tự nhiên, bám sát tên chủ đề và linh kiện/khối lệnh của buổi học.';
+      const lenInfo = ITEM_LENGTH_OPTIONS[cfg.itemLength] || ITEM_LENGTH_OPTIONS.balanced;
+      if (cfg.outputFormat === 'bullets') {
+        const bulletTemplate = criteriaList.map(c => `- ${c}: [${lenInfo.desc} bám sát bài học]`).join('\n');
+        return `CHẾ ĐỘ TÙY CHỈNH TIÊU CHÍ (CUSTOM CRITERIA):
+Bắt buộc nhận xét đủ ${criteriaList.length} mục theo đúng thứ tự, kết hợp Summary, linh kiện/khối lệnh, xếp loại và ghi chú học viên (không gộp đoạn, mỗi mục ${lenInfo.desc}):
+${bulletTemplate}
 
+Ràng buộc chung:
+- ${commonConstraints}`;
+      }
+
+      const numbered = criteriaList.map((c, idx) => `${idx + 1}. ${c}`).join('\n');
       return `CHẾ ĐỘ TÙY CHỈNH TIÊU CHÍ (CUSTOM CRITERIA):
-Bắt buộc nhận xét đầy đủ 100% ${criteriaList.length} tiêu chí sau theo ĐÚNG THỨ TỰ, kết hợp dữ liệu từ Summary buổi học, linh kiện/khối lệnh, xếp loại (Giỏi/Khá/...) và ghi chú riêng của học viên:
+Bắt buộc nhận xét đầy đủ 100% ${criteriaList.length} tiêu chí sau theo ĐÚNG THỨ TỰ, kết hợp dữ liệu từ Summary buổi học, linh kiện/khối lệnh, xếp loại (Giỏi/Khá/...) và ghi chú riêng của học viên (mỗi ý ${lenInfo.desc}):
 ${numbered}
 
-${formatInstruction}
+Định dạng đầu ra BẮT BUỘC: Lồng ghép mượt mà tất cả các tiêu chí trên theo đúng thứ tự thành 1 đoạn văn liền mạch, tự nhiên, bám sát tên chủ đề và linh kiện/khối lệnh của buổi học.
 
 ${fewShotExample}
 
@@ -156,7 +172,8 @@ export function formatStyleSummaryLabel(styleConfig) {
     const criteria = parseCustomCriteria(cfg.customCriteria);
     if (criteria.length > 0) {
       const fmtLabel = cfg.outputFormat === 'bullets' ? 'Gạch đầu dòng' : 'Đoạn văn';
-      return `✨ Tiêu chí tùy chỉnh (${criteria.length} mục • ${fmtLabel})`;
+      const lenLabel = (ITEM_LENGTH_OPTIONS[cfg.itemLength] || ITEM_LENGTH_OPTIONS.balanced).label;
+      return `✨ Tiêu chí tùy chỉnh (${criteria.length} mục • ${fmtLabel} • ${lenLabel})`;
     }
   }
   const preset = COMMENT_PRESETS.find(p => p.id === cfg.presetId) || COMMENT_PRESETS[0];
@@ -165,7 +182,7 @@ export function formatStyleSummaryLabel(styleConfig) {
 
 export function getStyleSignature(styleConfig) {
   const cfg = normalizeStyleConfig(styleConfig);
-  return `${cfg.mode}|${cfg.presetId}|${cfg.customCriteria.trim()}|${cfg.outputFormat}`;
+  return `${cfg.mode}|${cfg.presetId}|${cfg.customCriteria.trim()}|${cfg.outputFormat}|${cfg.itemLength}`;
 }
 
 /**

@@ -739,7 +739,7 @@ function bindReviewEvents() {
   const btnRegenerateAi = document.getElementById('btn-review-regenerate-ai');
   if (btnRegenerateAi) {
     btnRegenerateAi.onclick = async () => {
-      await runReviewAiStreaming();
+      await runReviewAiStreaming({ forceAll: true });
     };
   }
 
@@ -772,7 +772,7 @@ function setStreamingButtonsState(streaming) {
   }
 }
 
-export async function runReviewAiStreaming({ cls = reviewClass, session = reviewSession, summary = reviewSummary, students = null } = {}) {
+export async function runReviewAiStreaming({ cls = reviewClass, session = reviewSession, summary = reviewSummary, students = null, forceAll = false } = {}) {
   if (isBatchRunning) {
     toast.warning('Đang có tiến trình lưu nhận xét chạy, vui lòng chờ hoàn tất.');
     return false;
@@ -807,11 +807,30 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
   const styleConfig = resolveStyleConfigForCourse(rawStyleConfig, classifyCourseGroup(classCode));
   const styleSig = getStyleSignature(styleConfig);
 
+  const targetIndices = [];
+  reviewStudents.forEach((st, idx) => {
+    const currentSig = `${st.rating || 'Khá'}|${st.note || ''}|${styleSig}`;
+    const hasValidComment = Boolean(st.comment && st.comment.trim());
+    if (forceAll || !hasValidComment || st._lastCommentSignature !== currentSig) {
+      targetIndices.push(idx);
+    }
+  });
+
+  if (targetIndices.length === 0) {
+    if (Number(reviewSession ? reviewSession.sessionNumber : null) === 14) {
+      await populateDefaultLettersForSession14();
+    }
+    renderReviewUI();
+    toast.success('Nhận xét của tất cả học viên đã khớp ghi chú & tiêu chí hiện tại (0 request AI).');
+    return true;
+  }
+
   isAiStreaming = true;
   userPickedStudentDuringStream = false;
   const activeEditor = document.getElementById('review-current-student-comment');
   if (activeEditor) activeEditor.classList.add('mh-ai-streaming-active');
-  reviewStudents.forEach((st) => {
+  targetIndices.forEach((idx) => {
+    const st = reviewStudents[idx];
     st.comment = '';
     if (st.saveStatus === 'saved' || st.saveStatus === 'error') {
       st.saveStatus = '';
@@ -824,7 +843,7 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
 
   const btnRegenerateAi = document.getElementById('btn-review-regenerate-ai');
   if (btnRegenerateAi) {
-    btnRegenerateAi.innerHTML = `${ICONS.loader(14)} AI đang viết (1/${reviewStudents.length})...`;
+    btnRegenerateAi.innerHTML = `${ICONS.loader(14)} AI đang viết (1/${targetIndices.length})...`;
   }
 
   try {
@@ -837,26 +856,28 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
         }
       },
       onStream: ({ batchId, comment }) => {
-        const targetIdx = typeof batchId === 'number' && reviewStudents[batchId] ? batchId : -1;
-        if (targetIdx < 0) return;
+        const realIdx = (typeof batchId === 'number' && batchId >= 0 && batchId < targetIndices.length)
+          ? targetIndices[batchId]
+          : -1;
+        if (realIdx < 0 || !reviewStudents[realIdx]) return;
 
-        reviewStudents[targetIdx].comment = comment;
-        if (!userPickedStudentDuringStream && selectedStudentIndex !== targetIdx) {
-          selectedStudentIndex = targetIdx;
+        reviewStudents[realIdx].comment = comment;
+        if (!userPickedStudentDuringStream && selectedStudentIndex !== realIdx) {
+          selectedStudentIndex = realIdx;
         }
 
         // Update active textarea & left list snippet smoothly
-        if (selectedStudentIndex === targetIdx) {
+        if (selectedStudentIndex === realIdx) {
           const nameEl = document.getElementById('review-current-student-name');
           const commentEditor = document.getElementById('review-current-student-comment');
-          if (nameEl) nameEl.textContent = `${reviewStudents[targetIdx].name} (Có mặt)`;
+          if (nameEl) nameEl.textContent = `${reviewStudents[realIdx].name} (Có mặt)`;
           if (commentEditor) {
             commentEditor.value = comment;
             commentEditor.scrollTop = commentEditor.scrollHeight;
           }
         }
 
-        const leftItem = document.querySelector(`.review-student-item[data-idx="${targetIdx}"]`);
+        const leftItem = document.querySelector(`.review-student-item[data-idx="${realIdx}"]`);
         if (leftItem) {
           const snippetEl = leftItem.querySelector('div > div:nth-child(2)');
           if (snippetEl) {
@@ -870,15 +891,18 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
         }
       },
       body: JSON.stringify({
-        students: reviewStudents.map((st, i) => ({
-          id: st.id,
-          studentId: st.studentId,
-          name: st.name,
-          attendance: st.attendance,
-          rating: st.rating,
-          note: st.note,
-          studentIndex: i
-        })),
+        students: targetIndices.map((realIdx) => {
+          const st = reviewStudents[realIdx];
+          return {
+            id: st.id,
+            studentId: st.studentId,
+            name: st.name,
+            attendance: st.attendance,
+            rating: st.rating,
+            note: st.note,
+            studentIndex: realIdx
+          };
+        }),
         lessonData: {
           classCode,
           courseName: reviewClass ? String(reviewClass.courseName || reviewClass.title || '') : '',
@@ -898,8 +922,11 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
       return false;
     }
 
-    data.results.forEach((item, idx) => {
-      const st = reviewStudents[idx] || reviewStudents.find(x => x.name === item.name);
+    data.results.forEach((item, pos) => {
+      const realIdx = targetIndices[pos];
+      const st = (realIdx !== undefined && reviewStudents[realIdx])
+        ? reviewStudents[realIdx]
+        : reviewStudents.find(x => x.name === item.name);
       if (st && item.comment) {
         st.comment = item.comment;
         st.generatedStyleSignature = styleSig;
@@ -913,7 +940,7 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     }
 
     saveCurrentDraft();
-    toast.success(`Đã tạo xong nhận xét AI cho ${reviewStudents.length} học viên.`);
+    toast.success(`Đã tạo xong nhận xét AI cho ${targetIndices.length}/${reviewStudents.length} học viên.`);
     return true;
   } catch (err) {
     toast.error(`Lỗi gọi Gemini AI: ${err.message}`, 7000);

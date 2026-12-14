@@ -14,7 +14,6 @@ import {
   loadAiConfig
 } from '../services/storageService.js';
 import {
-  COMMENT_PRESETS,
   CUSTOM_CRITERIA_TEMPLATES,
   DEFAULT_COMMENT_STYLE_CONFIG,
   loadCommentStyleConfig,
@@ -137,7 +136,16 @@ function populateGeminiModelOptions(models = [], preferredValue = null) {
 export async function initConfigTab() {
   await loadSavedConfigs();
   bindConfigEvents();
-  currentCommentStyleConfig = await loadCommentStyleConfig();
+  const loadedStyle = await loadCommentStyleConfig();
+  if (loadedStyle.mode !== 'custom' || !String(loadedStyle.customCriteria || '').trim()) {
+    currentCommentStyleConfig = await saveCommentStyleConfig({
+      ...loadedStyle,
+      mode: 'custom',
+      customCriteria: String(loadedStyle.customCriteria || '').trim() || CUSTOM_CRITERIA_TEMPLATES[0].criteria
+    });
+  } else {
+    currentCommentStyleConfig = loadedStyle;
+  }
   renderCommentStyleUI();
   bindCommentStyleEvents();
 }
@@ -543,71 +551,13 @@ function bindConfigEvents() {
 }
 
 function renderCommentStyleUI() {
-  const btnPreset = document.getElementById('btn-style-mode-preset');
-  const btnCustom = document.getElementById('btn-style-mode-custom');
-  const presetPanel = document.getElementById('style-preset-panel');
-  const customPanel = document.getElementById('style-custom-panel');
-  const presetGrid = document.getElementById('style-preset-cards');
   const templatesBox = document.getElementById('style-custom-templates');
   const criteriaArea = document.getElementById('cfg-style-custom-criteria');
   const radioPara = document.getElementById('cfg-style-output-paragraph');
   const radioBullets = document.getElementById('cfg-style-output-bullets');
-
-  const isCustom = currentCommentStyleConfig.mode === 'custom';
-  if (btnPreset) {
-    btnPreset.classList.toggle('active', !isCustom);
-    btnPreset.setAttribute('aria-selected', String(!isCustom));
-  }
-  if (btnCustom) {
-    btnCustom.classList.toggle('active', isCustom);
-    btnCustom.setAttribute('aria-selected', String(isCustom));
-  }
-  if (presetPanel) presetPanel.style.display = isCustom ? 'none' : 'block';
-  if (customPanel) customPanel.style.display = isCustom ? 'block' : 'none';
-
-  if (presetGrid) {
-    presetGrid.innerHTML = '';
-    COMMENT_PRESETS.forEach((preset) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `style-preset-card${currentCommentStyleConfig.presetId === preset.id ? ' active' : ''}`;
-      card.setAttribute('data-preset-id', preset.id);
-
-      const titleDiv = document.createElement('div');
-      titleDiv.className = 'style-preset-title';
-
-      const nameSpan = document.createElement('span');
-      nameSpan.textContent = preset.name;
-      titleDiv.appendChild(nameSpan);
-
-      if (preset.badge) {
-        const badgeSpan = document.createElement('span');
-        badgeSpan.className = 'tag tag-red';
-        badgeSpan.style.fontSize = '10px';
-        badgeSpan.style.padding = '1px 6px';
-        badgeSpan.textContent = preset.badge;
-        titleDiv.appendChild(badgeSpan);
-      }
-
-      const descDiv = document.createElement('div');
-      descDiv.className = 'style-preset-desc';
-      descDiv.textContent = preset.description;
-
-      card.appendChild(titleDiv);
-      card.appendChild(descDiv);
-      card.addEventListener('click', async () => {
-        currentCommentStyleConfig = await saveCommentStyleConfig({
-          ...currentCommentStyleConfig,
-          mode: 'preset',
-          presetId: preset.id
-        });
-        renderCommentStyleUI();
-        toast.success(`Đã chọn phong cách: ${preset.name}`);
-      });
-
-      presetGrid.appendChild(card);
-    });
-  }
+  const radioLenShort = document.getElementById('cfg-style-length-short');
+  const radioLenBalanced = document.getElementById('cfg-style-length-balanced');
+  const radioLenDetailed = document.getElementById('cfg-style-length-detailed');
 
   if (templatesBox) {
     templatesBox.innerHTML = '';
@@ -635,6 +585,11 @@ function renderCommentStyleUI() {
   }
   if (radioPara) radioPara.checked = currentCommentStyleConfig.outputFormat !== 'bullets';
   if (radioBullets) radioBullets.checked = currentCommentStyleConfig.outputFormat === 'bullets';
+
+  const len = currentCommentStyleConfig.itemLength || 'balanced';
+  if (radioLenShort) radioLenShort.checked = len === 'short';
+  if (radioLenBalanced) radioLenBalanced.checked = len !== 'short' && len !== 'detailed';
+  if (radioLenDetailed) radioLenDetailed.checked = len === 'detailed';
 }
 
 function showStyleSavedBadge() {
@@ -648,34 +603,13 @@ function bindCommentStyleEvents() {
   if (isCommentStyleBound) return;
   isCommentStyleBound = true;
 
-  const btnPreset = document.getElementById('btn-style-mode-preset');
-  const btnCustom = document.getElementById('btn-style-mode-custom');
   const criteriaArea = document.getElementById('cfg-style-custom-criteria');
   const radioPara = document.getElementById('cfg-style-output-paragraph');
   const radioBullets = document.getElementById('cfg-style-output-bullets');
+  const radioLenShort = document.getElementById('cfg-style-length-short');
+  const radioLenBalanced = document.getElementById('cfg-style-length-balanced');
+  const radioLenDetailed = document.getElementById('cfg-style-length-detailed');
   const btnSaveStyle = document.getElementById('btn-save-comment-style');
-
-  if (btnPreset) {
-    btnPreset.addEventListener('click', async () => {
-      currentCommentStyleConfig = await saveCommentStyleConfig({
-        ...currentCommentStyleConfig,
-        mode: 'preset'
-      });
-      renderCommentStyleUI();
-      showStyleSavedBadge();
-    });
-  }
-
-  if (btnCustom) {
-    btnCustom.addEventListener('click', async () => {
-      currentCommentStyleConfig = await saveCommentStyleConfig({
-        ...currentCommentStyleConfig,
-        mode: 'custom'
-      });
-      renderCommentStyleUI();
-      showStyleSavedBadge();
-    });
-  }
 
   if (criteriaArea) {
     const handleCriteriaSave = async () => {
@@ -703,6 +637,7 @@ function bindCommentStyleEvents() {
       if (!radio.checked) return;
       currentCommentStyleConfig = await saveCommentStyleConfig({
         ...currentCommentStyleConfig,
+        mode: 'custom',
         outputFormat: radio.value === 'bullets' ? 'bullets' : 'paragraph'
       });
       showStyleSavedBadge();
@@ -710,18 +645,37 @@ function bindCommentStyleEvents() {
     });
   });
 
+  [radioLenShort, radioLenBalanced, radioLenDetailed].forEach((radio) => {
+    if (!radio) return;
+    radio.addEventListener('change', async () => {
+      if (!radio.checked) return;
+      const val = (radio.value === 'short' || radio.value === 'detailed') ? radio.value : 'balanced';
+      currentCommentStyleConfig = await saveCommentStyleConfig({
+        ...currentCommentStyleConfig,
+        mode: 'custom',
+        itemLength: val
+      });
+      showStyleSavedBadge();
+    });
+  });
+
   if (btnSaveStyle) {
     btnSaveStyle.addEventListener('click', async () => {
       const latestCriteria = criteriaArea ? criteriaArea.value : currentCommentStyleConfig.customCriteria;
       const selectedFormat = (radioBullets && radioBullets.checked) ? 'bullets' : 'paragraph';
+      const selectedLength = (radioLenShort && radioLenShort.checked)
+        ? 'short'
+        : ((radioLenDetailed && radioLenDetailed.checked) ? 'detailed' : 'balanced');
       currentCommentStyleConfig = await saveCommentStyleConfig({
         ...currentCommentStyleConfig,
+        mode: 'custom',
         customCriteria: latestCriteria,
-        outputFormat: selectedFormat
+        outputFormat: selectedFormat,
+        itemLength: selectedLength
       });
       renderCommentStyleUI();
       showStyleSavedBadge();
-      toast.success('Đã lưu cấu hình phong cách nhận xét AI!');
+      toast.success('Đã lưu cấu hình tiêu chí nhận xét AI!');
     });
   }
 }

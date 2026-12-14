@@ -4564,6 +4564,58 @@ async function main() {
     assert.ok(!gradFormal.plainText.includes('GHI NHẬN CHUNG'));
   });
 
+  // 50. AI Quota Optimization: Flash Lite priority (500 RPD), Custom itemLength & 12-student batching
+  await runTest('AI Quota Optimization: Flash Lite models prioritized before 20-RPD Flash, compact custom prompts & 12-student batching', async () => {
+    const rawProviders = fs.readFileSync(path.join(ROOT, 'js/config/aiProviders.js'), 'utf8');
+    const providersUrl = `data:text/javascript;base64,${Buffer.from(rawProviders, 'utf8').toString('base64')}`;
+    const { AI_PROVIDERS } = await import(providersUrl);
+
+    const gemPriority = AI_PROVIDERS.gemini.priorityModels;
+    const idx35Lite = gemPriority.indexOf('gemini-3.5-flash-lite');
+    const idx31Lite = gemPriority.indexOf('gemini-3.1-flash-lite');
+    const idx25Lite = gemPriority.indexOf('gemini-2.5-flash-lite');
+    const idx38 = gemPriority.indexOf('gemini-3.8-flash');
+    const idx36 = gemPriority.indexOf('gemini-3.6-flash');
+    assert.ok(idx35Lite >= 0 && idx31Lite >= 0 && idx25Lite >= 0, 'All 3 Flash Lite models must be listed');
+    assert.ok(idx35Lite < idx38 && idx31Lite < idx38 && idx25Lite < idx38, 'All Flash Lite models must precede 20-RPD Flash models');
+    assert.ok(idx25Lite < idx36, 'All Flash Lite models must precede gemini-3.6-flash');
+
+    const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
+    const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
+    const { DEFAULT_COMMENT_STYLE_CONFIG, buildStylePrompt, getStyleSignature, formatStyleSummaryLabel } = await import(stylesUrl);
+
+    assert.strictEqual(DEFAULT_COMMENT_STYLE_CONFIG.mode, 'custom');
+    assert.strictEqual(DEFAULT_COMMENT_STYLE_CONFIG.itemLength, 'balanced');
+
+    const bulletsShort = buildStylePrompt({
+      mode: 'custom',
+      customCriteria: 'Thái độ, Lắp ráp, Lập trình, Nhóm, Cải thiện',
+      outputFormat: 'bullets',
+      itemLength: 'short'
+    }, 'ROB');
+    assert.ok(bulletsShort.includes('1 câu ngắn gọn'));
+    assert.ok(!bulletsShort.includes('Ví dụ văn phong chuẩn'), 'Bullets custom prompt should omit paragraph few-shot example to save tokens');
+    assert.strictEqual((bulletsShort.match(/Thái độ/g) || []).length, 1, 'Bullets prompt must list each criterion only once');
+
+    const sigShort = getStyleSignature({ mode: 'custom', customCriteria: 'A, B', outputFormat: 'bullets', itemLength: 'short' });
+    const sigDetailed = getStyleSignature({ mode: 'custom', customCriteria: 'A, B', outputFormat: 'bullets', itemLength: 'detailed' });
+    assert.notStrictEqual(sigShort, sigDetailed);
+    assert.ok(formatStyleSummaryLabel({ mode: 'custom', customCriteria: 'A, B', outputFormat: 'bullets', itemLength: 'short' }).includes('Ngắn gọn'));
+
+    const rawGemini = fs.readFileSync(path.join(ROOT, 'js/services/geminiClient.js'), 'utf8')
+      .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`)
+      .replace("from '../config/aiProviders.js'", `from '${providersUrl}'`);
+    const geminiUrl = `data:text/javascript;base64,${Buffer.from(rawGemini, 'utf8').toString('base64')}`;
+    const { geminiClient } = await import(geminiUrl);
+
+    const balanced5 = { mode: 'custom', customCriteria: 'A, B, C, D, E', outputFormat: 'bullets', itemLength: 'balanced' };
+    const detailed5 = { mode: 'custom', customCriteria: 'A, B, C, D, E', outputFormat: 'bullets', itemLength: 'detailed' };
+    assert.strictEqual(geminiClient._getAdaptiveChunkLimit(balanced5), 12);
+    assert.strictEqual(geminiClient._getAdaptiveChunkLimit(detailed5), 8);
+    assert.strictEqual(geminiClient._splitTasksBalanced(new Array(12).fill({}), balanced5).length, 1, '12 students in balanced custom mode must fit in 1 request');
+    assert.strictEqual(geminiClient._splitTasksBalanced(new Array(12).fill({}), detailed5).length, 2, '12 students in detailed 5-criteria mode split into 2 chunks');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
   if (failed > 0) process.exit(1);
 }

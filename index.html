@@ -189,26 +189,18 @@
             </div>
           </div>
 
-          <!-- Card C: Phong cách nhận xét AI (Preset Styles & Custom Criteria) -->
+          <!-- Card C: Tùy chỉnh tiêu chí nhận xét AI -->
           <div id="card-comment-style" class="card" style="margin-top: 18px;">
             <div class="card-header space-between">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E31E24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                <h3 style="margin: 0;">Phong cách nhận xét AI</h3>
+                <h3 style="margin: 0;">Tiêu chí nhận xét AI (Tùy chỉnh)</h3>
               </div>
-              <div class="style-mode-switch" role="tablist" aria-label="Chế độ phong cách nhận xét">
-                <button type="button" id="btn-style-mode-preset" class="style-mode-btn active" data-style-mode="preset" role="tab" aria-selected="true">Mẫu có sẵn</button>
-                <button type="button" id="btn-style-mode-custom" class="style-mode-btn" data-style-mode="custom" role="tab" aria-selected="false">Tùy chỉnh tiêu chí</button>
-              </div>
+              <span class="tag tag-green" style="font-size: 11px;">Tối ưu theo tiêu chí riêng</span>
             </div>
             <div class="card-body">
-              <!-- Khối Mẫu có sẵn (5 Preset Styles) -->
-              <div id="style-preset-panel">
-                <div id="style-preset-cards" class="style-preset-grid"></div>
-              </div>
-
               <!-- Khối Tùy chỉnh tiêu chí (Custom Criteria) -->
-              <div id="style-custom-panel" style="display: none;">
+              <div id="style-custom-panel">
                 <div class="style-templates-row">
                   <span class="text-muted" style="font-size: 12.5px; font-weight: 600;">Gợi ý nhanh:</span>
                   <div id="style-custom-templates" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
@@ -217,7 +209,7 @@
                   <label for="cfg-style-custom-criteria">Danh sách tiêu chí cần nhận xét (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
                   <textarea id="cfg-style-custom-criteria" class="form-control" rows="3" placeholder="VD: Thái độ học tập, Kỹ năng lắp ráp, Kỹ năng lập trình"></textarea>
                 </div>
-                <div class="style-output-format-row">
+                <div class="style-output-format-row" style="flex-wrap: wrap;">
                   <span style="font-size: 13px; font-weight: 600; color: #334155;">Kiểu xuất:</span>
                   <label class="style-radio-pill">
                     <input type="radio" id="cfg-style-output-paragraph" name="cfg-style-output-format" value="paragraph" checked>
@@ -228,11 +220,26 @@
                     <span>Gạch đầu dòng theo từng mục</span>
                   </label>
                 </div>
+                <div class="style-output-format-row" style="margin-top: 10px; flex-wrap: wrap;">
+                  <span style="font-size: 13px; font-weight: 600; color: #334155;">Độ dài mỗi mục:</span>
+                  <label class="style-radio-pill">
+                    <input type="radio" id="cfg-style-length-short" name="cfg-style-item-length" value="short">
+                    <span>Ngắn gọn (1 câu)</span>
+                  </label>
+                  <label class="style-radio-pill">
+                    <input type="radio" id="cfg-style-length-balanced" name="cfg-style-item-length" value="balanced" checked>
+                    <span>Vừa phải (1–2 câu)</span>
+                  </label>
+                  <label class="style-radio-pill">
+                    <input type="radio" id="cfg-style-length-detailed" name="cfg-style-item-length" value="detailed">
+                    <span>Chi tiết (2–3 câu)</span>
+                  </label>
+                </div>
               </div>
 
               <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
                 <span id="cfg-style-save-status" class="tag tag-green" style="display: none;">✓ Đã lưu</span>
-                <button type="button" id="btn-save-comment-style" class="btn btn-primary btn-sm">💾 Lưu cấu hình phong cách</button>
+                <button type="button" id="btn-save-comment-style" class="btn btn-primary btn-sm">💾 Lưu cấu hình tiêu chí</button>
               </div>
             </div>
           </div>
@@ -321,16 +328,12 @@
                 <span id="students-summary-preview" class="students-summary-preview">Chưa có tóm tắt buổi học (bấm để mở rộng)</span>
               </button>
               <button type="button" id="btn-students-quick-style" class="students-style-pill-btn">
-                <span id="students-style-summary" class="students-style-summary">✨ Phong cách AI: Chuẩn sư phạm</span>
+                <span id="students-style-summary" class="students-style-summary">✨ Tiêu chí tùy chỉnh (3 mục • Đoạn văn • Vừa phải)</span>
               </button>
             </div>
 
-            <!-- Popover Đổi nhanh Phong cách AI -->
+            <!-- Popover Đổi nhanh Tiêu chí nhận xét AI -->
             <div id="students-style-popover" class="students-style-popover students-style-popover-inline" style="display: none;">
-              <div class="students-style-popover-row">
-                <span class="text-muted" style="font-size: 12px; font-weight: 600;">Mẫu có sẵn:</span>
-                <div id="students-quick-presets" class="students-quick-chips"></div>
-              </div>
               <div class="students-style-popover-row">
                 <span class="text-muted" style="font-size: 12px; font-weight: 600;">Tiêu chí tùy chỉnh:</span>
                 <div id="students-quick-templates" class="students-quick-chips"></div>
@@ -340,6 +343,14 @@
                 <div class="students-quick-chips">
                   <button type="button" class="style-chip-btn" id="btn-students-fmt-paragraph" data-format="paragraph">Đoạn văn</button>
                   <button type="button" class="style-chip-btn" id="btn-students-fmt-bullets" data-format="bullets">Gạch đầu dòng</button>
+                </div>
+              </div>
+              <div class="students-style-popover-row" id="students-quick-length-row">
+                <span class="text-muted" style="font-size: 12px; font-weight: 600;">Độ dài mỗi mục:</span>
+                <div class="students-quick-chips">
+                  <button type="button" class="style-chip-btn" id="btn-students-len-short" data-length="short">Ngắn gọn</button>
+                  <button type="button" class="style-chip-btn" id="btn-students-len-balanced" data-length="balanced">Vừa phải</button>
+                  <button type="button" class="style-chip-btn" id="btn-students-len-detailed" data-length="detailed">Chi tiết</button>
                 </div>
               </div>
             </div>

@@ -13,7 +13,6 @@ import { setTeacherPointContext } from './teacherPoint.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest } from '../services/apiBridge.js';
 import {
-  COMMENT_PRESETS,
   CUSTOM_CRITERIA_TEMPLATES,
   DEFAULT_COMMENT_STYLE_CONFIG,
   loadCommentStyleConfig,
@@ -2022,35 +2021,16 @@ function bindStudentsEvents() {
 
 function renderStudentsQuickStyleUI() {
   const summaryEl = document.getElementById('students-style-summary');
-  const presetsEl = document.getElementById('students-quick-presets');
   const templatesEl = document.getElementById('students-quick-templates');
   const fmtRow = document.getElementById('students-quick-format-row');
   const btnPara = document.getElementById('btn-students-fmt-paragraph');
   const btnBullets = document.getElementById('btn-students-fmt-bullets');
+  const btnLenShort = document.getElementById('btn-students-len-short');
+  const btnLenBalanced = document.getElementById('btn-students-len-balanced');
+  const btnLenDetailed = document.getElementById('btn-students-len-detailed');
 
   if (summaryEl) {
     summaryEl.textContent = formatStyleSummaryLabel(currentStyleConfig);
-  }
-
-  if (presetsEl) {
-    presetsEl.innerHTML = '';
-    COMMENT_PRESETS.forEach((preset) => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      const isActive = currentStyleConfig.mode === 'preset' && currentStyleConfig.presetId === preset.id;
-      chip.className = `style-chip-btn${isActive ? ' active' : ''}`;
-      chip.textContent = preset.name;
-      chip.addEventListener('click', async () => {
-        currentStyleConfig = await saveCommentStyleConfig({
-          ...currentStyleConfig,
-          mode: 'preset',
-          presetId: preset.id
-        });
-        renderStudentsQuickStyleUI();
-        toast.success(`Đã đổi nhanh phong cách: ${preset.name}`);
-      });
-      presetsEl.appendChild(chip);
-    });
   }
 
   if (templatesEl) {
@@ -2075,7 +2055,7 @@ function renderStudentsQuickStyleUI() {
   }
 
   if (fmtRow) {
-    fmtRow.style.display = currentStyleConfig.mode === 'custom' ? 'flex' : 'none';
+    fmtRow.style.display = 'flex';
   }
   if (btnPara) {
     btnPara.classList.toggle('active', currentStyleConfig.outputFormat !== 'bullets');
@@ -2083,6 +2063,11 @@ function renderStudentsQuickStyleUI() {
   if (btnBullets) {
     btnBullets.classList.toggle('active', currentStyleConfig.outputFormat === 'bullets');
   }
+
+  const len = currentStyleConfig.itemLength || 'balanced';
+  if (btnLenShort) btnLenShort.classList.toggle('active', len === 'short');
+  if (btnLenBalanced) btnLenBalanced.classList.toggle('active', len !== 'short' && len !== 'detailed');
+  if (btnLenDetailed) btnLenDetailed.classList.toggle('active', len === 'detailed');
 }
 
 function bindStudentsQuickStyleEvents() {
@@ -2093,6 +2078,9 @@ function bindStudentsQuickStyleEvents() {
   const popover = document.getElementById('students-style-popover');
   const btnPara = document.getElementById('btn-students-fmt-paragraph');
   const btnBullets = document.getElementById('btn-students-fmt-bullets');
+  const btnLenShort = document.getElementById('btn-students-len-short');
+  const btnLenBalanced = document.getElementById('btn-students-len-balanced');
+  const btnLenDetailed = document.getElementById('btn-students-len-detailed');
 
   if (btnToggle && popover) {
     btnToggle.addEventListener('click', (e) => {
@@ -2107,6 +2095,7 @@ function bindStudentsQuickStyleEvents() {
     btnPara.addEventListener('click', async () => {
       currentStyleConfig = await saveCommentStyleConfig({
         ...currentStyleConfig,
+        mode: 'custom',
         outputFormat: 'paragraph'
       });
       renderStudentsQuickStyleUI();
@@ -2117,11 +2106,28 @@ function bindStudentsQuickStyleEvents() {
     btnBullets.addEventListener('click', async () => {
       currentStyleConfig = await saveCommentStyleConfig({
         ...currentStyleConfig,
+        mode: 'custom',
         outputFormat: 'bullets'
       });
       renderStudentsQuickStyleUI();
     });
   }
+
+  [
+    [btnLenShort, 'short'],
+    [btnLenBalanced, 'balanced'],
+    [btnLenDetailed, 'detailed']
+  ].forEach(([btn, lenVal]) => {
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      currentStyleConfig = await saveCommentStyleConfig({
+        ...currentStyleConfig,
+        mode: 'custom',
+        itemLength: lenVal
+      });
+      renderStudentsQuickStyleUI();
+    });
+  });
 }
 
 function openCheckpointCriteriaModal(studentIdx) {
