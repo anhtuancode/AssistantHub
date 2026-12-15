@@ -1,0 +1,73 @@
+# Privacy Policy — Tuấn Mèo Hub (MindX Teacher Assistant)
+
+**Effective Date / Ngày hiệu lực:** 2026-12-15
+
+This Privacy Policy describes how **Tuấn Mèo Hub — MindX Teacher Assistant** ("the Extension") handles information when you use it in Google Chrome.
+
+---
+
+## 1. Overview & No Developer Backend
+
+Tuấn Mèo Hub is a client-side productivity tool built for MindX teachers. The Extension **does not operate any developer-owned backend server**, **does not use analytics or tracking scripts**, and **does not sell, rent, or share user data with advertisers or data brokers**.
+
+---
+
+## 2. Data Stored Locally on Your Device
+
+All configuration, drafts, and temporary caches are stored **strictly locally** on your browser using `chrome.storage.local` and `localStorage` (the Extension does **not** use `chrome.storage.sync`):
+
+- **Teacher Profile & Preferences:** Teacher display name, short teacher greeting for Session 1, AI comment criteria preferences, and course homework page defaults.
+- **MindX LMS Credentials & Session Token:** Your LMS login email, locally encrypted password (encrypted on-device using Web Crypto AES-GCM), and active MindX LMS authentication token (used solely to authenticate direct API requests to MindX LMS on your behalf).
+- **User-Provided AI API Keys:** API keys you optionally enter for your chosen AI provider (Google Gemini, OpenAI, Groq, DeepSeek, or OpenRouter).
+- **Temporary Caches & Drafts:** Cached class/session lists (automatically expired after 30 minutes) and student feedback drafts (automatically removed after 7 days).
+
+---
+
+## 3. Direct Off-Device Transmissions (Only Upon User Action)
+
+The Extension only sends network requests directly from your browser when you trigger a corresponding feature:
+
+1. **MindX LMS (`lms.mindx.edu.vn`, `base.mindx.edu.vn`, `lms-api.mindx.edu.vn`, `base-api.mindx.edu.vn`)**
+   - **What is sent:** Your MindX LMS session token and the lesson summaries, ratings, scores, student comments, student work descriptions, or MindX letters you choose to load or save.
+   - **Purpose:** Reading your assigned classes/sessions/students and saving your feedback directly to MindX LMS.
+
+2. **AI Providers (User-Configured)**
+   - Supported endpoints:
+     - Google Gemini (`https://generativelanguage.googleapis.com/`) — [Google Privacy Policy](https://policies.google.com/privacy)
+     - OpenAI (`https://api.openai.com/`) — [OpenAI Privacy Policy](https://openai.com/policies/privacy-policy)
+     - Groq (`https://api.groq.com/`) — [Groq Privacy Policy](https://groq.com/privacy-policy/)
+     - DeepSeek (`https://api.deepseek.com/`) — [DeepSeek Privacy Policy](https://platform.deepseek.com/downloads/DeepSeek%20Privacy%20Policy.html)
+     - OpenRouter (`https://openrouter.ai/`) — [OpenRouter Privacy Policy](https://openrouter.ai/privacy)
+   - **What is sent:** Your API key, lesson topic/summary, rating tier (e.g., Good/Fair), and brief teacher notes to generate draft comments. **Student real names and personal identifiers are omitted from AI comment prompts** (students are referenced by anonymous numeric batch IDs and generic pronouns). For Zalo class-wide summary comments, only anonymized aggregate class tendencies are sent.
+
+3. **Teacher Point Survey (`docs.google.com`, `forms.gle`, `tinyurl.com`)**
+   - **What is sent:** Survey form responses you explicitly submit when completing a Robotics Teacher Point evaluation.
+
+---
+
+## 4. Data Retention & User Control
+
+- Cached class lists expire automatically after 30 minutes; lesson drafts expire automatically after 7 days.
+- You can clear or overwrite any saved credentials, API keys, or drafts at any time inside the Extension, via Chrome's Site/Extension Storage settings, or by uninstalling the Extension (which removes all `chrome.storage.local` data).
+
+---
+
+## 5. Changes to This Policy
+
+If the Extension's data handling changes in a future version, this Privacy Policy will be updated at the same URL with a revised Effective Date.
+
+---
+
+## 6. Contact
+
+If you have questions about this Privacy Policy, please contact:
+- **Email:** `nguyenanhtuan.forwork@gmail.com`
+- **Repository:** https://github.com/anhtuancode/AssistantHub
+
+---
+
+## Tóm tắt Tiếng Việt
+
+- **Không có máy chủ trung gian:** Toàn bộ cấu hình, mật khẩu đăng nhập LMS (được mã hóa AES-GCM cục bộ), API Key AI và bản nháp nhận xét chỉ lưu trên trình duyệt của bạn (`chrome.storage.local` / `localStorage`), không dùng `chrome.storage.sync`, không gắn công cụ theo dõi.
+- **Chỉ gửi dữ liệu khi bạn bấm thao tác:** Kết nối trực tiếp với MindX LMS để đọc/lưu nhận xét của lớp bạn phụ trách; gửi tóm tắt buổi học + xếp loại/ghi chú ẩn danh (không gửi họ tên thật học viên) tới nhà cung cấp AI bạn tự cấu hình; và gửi khảo sát Teacher Point khi bạn xác nhận gửi.
+- **Toàn quyền xóa dữ liệu:** Có thể xóa bộ nhớ extension hoặc gỡ cài đặt tiện ích bất cứ lúc nào.

@@ -2,9 +2,19 @@
   "manifest_version": 3,
   "name": "Tuấn Mèo Hub — MindX Teacher Assistant",
   "version": "1.0.0",
-  "description": "Trợ lý Giáo viên MindX: Tự động hóa nhận xét LMS, tạo nội dung AI đa nhà cung cấp, tra cứu 25 giáo trình, báo bài Zalo & Teacher Point.",
+  "description": "Trợ lý Giáo viên MindX: Tự động nhận xét LMS, tạo nhận xét AI, tra cứu giáo trình, báo bài Zalo & Teacher Point.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_title": "Mở Tuấn Mèo Hub — MindX Teacher Assistant"
+    "default_title": "Mở Tuấn Mèo Hub — MindX Teacher Assistant",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "background": {
     "service_worker": "extension/background.js"
@@ -16,7 +26,6 @@
     "webRequest"
   ],
   "host_permissions": [
-    "https://*.mindx.edu.vn/*",
     "https://lms.mindx.edu.vn/*",
     "https://base.mindx.edu.vn/*",
     "https://lms-api.mindx.edu.vn/*",
