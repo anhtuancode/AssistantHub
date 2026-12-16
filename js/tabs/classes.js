@@ -63,6 +63,39 @@ function escapeHtml(str) {
 }
 
 const COMPLETED_SUPPLY_KEY = 'mindx_completed_supply_sessions';
+const COMPLETED_COMMENT_KEY = 'mindx_completed_comment_sessions';
+const CLASSES_SORT_MODE_KEY = 'mindx_classes_sort_mode';
+export const SORT_MODE_WEEKLY = 'weekly';
+export const SORT_MODE_URGENT = 'urgent';
+
+const WEEKDAY_GROUP_NAMES = {
+  1: 'Thứ 2',
+  2: 'Thứ 3',
+  3: 'Thứ 4',
+  4: 'Thứ 5',
+  5: 'Thứ 6',
+  6: 'Thứ 7',
+  7: 'Chủ Nhật',
+  99: 'Chưa có lịch cụ thể'
+};
+
+function getSavedClassesSortMode() {
+  try {
+    if (typeof localStorage === 'undefined') return SORT_MODE_WEEKLY;
+    const raw = localStorage.getItem(CLASSES_SORT_MODE_KEY);
+    return raw === SORT_MODE_URGENT ? SORT_MODE_URGENT : SORT_MODE_WEEKLY;
+  } catch (_) {
+    return SORT_MODE_WEEKLY;
+  }
+}
+
+function saveClassesSortMode(mode) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CLASSES_SORT_MODE_KEY, mode === SORT_MODE_URGENT ? SORT_MODE_URGENT : SORT_MODE_WEEKLY);
+    }
+  } catch (_) {}
+}
 
 function getCompletedSupplyKeys() {
   try {
@@ -73,6 +106,182 @@ function getCompletedSupplyKeys() {
   } catch (_) {
     return new Set();
   }
+}
+
+function getCompletedCommentMap() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(COMPLETED_COMMENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function reconcileCompletedCommentsWithSync(classes = [], syncTimeMs = Date.now()) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const map = getCompletedCommentMap();
+    let changed = false;
+    for (const cls of classes) {
+      const cs = cls?.commentStatus;
+      if (!cs || (cs.state !== 'pending' && cs.state !== 'overdue') || !cs.sessionNumber) continue;
+      const code = String(cls.classCode || cls.code || '').trim();
+      const key = `${code}_B${cs.sessionNumber}`;
+      if (key in map && Number(map[key]) < syncTimeMs) {
+        delete map[key];
+        changed = true;
+      }
+    }
+    if (changed) {
+      localStorage.setItem(COMPLETED_COMMENT_KEY, JSON.stringify(map));
+    }
+  } catch (_) {}
+}
+
+function formatDurationShortVi(ms) {
+  const safeMs = Math.max(0, Number(ms) || 0);
+  if (safeMs < 60 * 60 * 1000) {
+    return `${Math.max(1, Math.ceil(safeMs / 60000))}p`;
+  }
+  const hours = Math.floor(safeMs / 3600000);
+  if (hours < 24) {
+    const mins = Math.floor((safeMs % 3600000) / 60000);
+    return (hours < 3 && mins > 0) ? `${hours}h${mins}p` : `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  return `${days} ngày`;
+}
+
+export function getEffectiveClassCommentStatus(cls, nowMs = Date.now(), completedMap = null) {
+  const cs = cls && cls.commentStatus ? cls.commentStatus : null;
+  if (!cs || !cs.state || cs.state === 'none') {
+    return { state: 'none', sessionNumber: null, deadlineMs: null, endMs: null, needsComment: false, badgeText: '', badgeClass: '' };
+  }
+  const code = String(cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : '') || '').trim();
+  const sNum = cs.sessionNumber;
+  const doneMap = completedMap || getCompletedCommentMap();
+  const localKey = (code && sNum) ? `${code}_B${sNum}` : '';
+
+  if ((cs.state === 'pending' || cs.state === 'overdue') && localKey && Number.isFinite(Number(doneMap[localKey]))) {
+    const savedTs = Number(doneMap[localKey]);
+    if (!cs.endMs || savedTs >= cs.endMs) {
+      return {
+        ...cs,
+        state: 'done',
+        needsComment: false,
+        badgeText: `✓ Đã fill B${sNum}`,
+        badgeClass: 'tag-green'
+      };
+    }
+  }
+
+  if (cs.state === 'pending' || cs.state === 'overdue') {
+    const deadlineMs = Number(cs.deadlineMs || (cs.endMs ? cs.endMs + 24 * 60 * 60 * 1000 : 0));
+    const remainingMs = deadlineMs ? (deadlineMs - nowMs) : 0;
+    const missingSuffix = cs.missingCount > 0 ? ` (${cs.missingCount} HV)` : '';
+    if (remainingMs > 0) {
+      return {
+        ...cs,
+        state: 'pending',
+        needsComment: true,
+        badgeText: `● Chưa fill B${sNum}${missingSuffix} • còn ${formatDurationShortVi(remainingMs)}`,
+        badgeClass: 'tag-red'
+      };
+    }
+    return {
+      ...cs,
+      state: 'overdue',
+      needsComment: true,
+      badgeText: `● Chưa fill B${sNum}${missingSuffix} • quá ${formatDurationShortVi(Math.abs(remainingMs))}`,
+      badgeClass: 'tag-red'
+    };
+  }
+
+  if (cs.state === 'done') {
+    return {
+      ...cs,
+      needsComment: false,
+      badgeText: `✓ Đã fill B${sNum}`,
+      badgeClass: 'tag-green'
+    };
+  }
+
+  if (cs.state === 'ongoing') {
+    return {
+      ...cs,
+      needsComment: false,
+      badgeText: `● Đang học B${sNum}`,
+      badgeClass: 'tag-blue'
+    };
+  }
+
+  if (cs.state === 'upcoming') {
+    return {
+      ...cs,
+      needsComment: false,
+      badgeText: `Sắp tới B${sNum}`,
+      badgeClass: 'tag-gray'
+    };
+  }
+
+  return { ...cs, needsComment: false, badgeText: '', badgeClass: '' };
+}
+
+function getSortCodeFallback(cls) {
+  return String(cls?.classCode || cls?.code || cls?.title || '').trim();
+}
+
+export function compareClassesWeekly(aEntry, bEntry) {
+  const a = aEntry?.cls || aEntry || {};
+  const b = bEntry?.cls || bEntry || {};
+  const aDay = Number.isFinite(Number(a.weekdayOrder)) ? Number(a.weekdayOrder) : 99;
+  const bDay = Number.isFinite(Number(b.weekdayOrder)) ? Number(b.weekdayOrder) : 99;
+  if (aDay !== bDay) return aDay - bDay;
+
+  const aStart = Number.isFinite(Number(a.startMinutes)) ? Number(a.startMinutes) : 9999;
+  const bStart = Number.isFinite(Number(b.startMinutes)) ? Number(b.startMinutes) : 9999;
+  if (aStart !== bStart) return aStart - bStart;
+
+  const aEnd = Number.isFinite(Number(a.endMinutes)) ? Number(a.endMinutes) : 9999;
+  const bEnd = Number.isFinite(Number(b.endMinutes)) ? Number(b.endMinutes) : 9999;
+  if (aEnd !== bEnd) return aEnd - bEnd;
+
+  return getSortCodeFallback(a).localeCompare(getSortCodeFallback(b), 'vi');
+}
+
+function getUrgentBucket(eff) {
+  if (eff.state === 'pending') return 0;
+  if (eff.state === 'overdue') return 1;
+  if (eff.state === 'ongoing') return 2;
+  return 3;
+}
+
+export function sortClassesEntries(entries = [], mode = SORT_MODE_WEEKLY, nowMs = Date.now(), completedMap = null) {
+  const doneMap = completedMap || getCompletedCommentMap();
+  const enriched = entries.map((entry) => {
+    const cls = entry?.cls ? entry.cls : entry;
+    const origIdx = typeof entry?.origIdx === 'number' ? entry.origIdx : 0;
+    const eff = entry?.effComment || getEffectiveClassCommentStatus(cls, nowMs, doneMap);
+    return { cls, origIdx, effComment: eff };
+  });
+
+  if (mode !== SORT_MODE_URGENT) {
+    return enriched.toSorted(compareClassesWeekly);
+  }
+
+  return enriched.toSorted((a, b) => {
+    const bA = getUrgentBucket(a.effComment);
+    const bB = getUrgentBucket(b.effComment);
+    if (bA !== bB) return bA - bB;
+    if (bA === 0 || bA === 1) {
+      const dA = Number(a.effComment.deadlineMs || Number.MAX_SAFE_INTEGER);
+      const dB = Number(b.effComment.deadlineMs || Number.MAX_SAFE_INTEGER);
+      if (dA !== dB) return dA - dB;
+    }
+    return compareClassesWeekly(a, b);
+  });
 }
 
 export function isSupplyClassCompleted(cls) {
@@ -102,6 +311,26 @@ export async function initClassesTab() {
   renderSessionsList();
   updateClassesCacheStatusUI();
   updateRefreshSessionsBtnUI();
+  updateSortToolbarUI();
+}
+
+function hasNativeFocusGroup() {
+  return typeof HTMLElement !== 'undefined' && ('focusGroup' in HTMLElement.prototype);
+}
+
+function updateSortToolbarUI() {
+  const toolbar = document.getElementById('classes-sort-toolbar');
+  if (!toolbar) return;
+  const activeMode = getSavedClassesSortMode();
+  const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
+  buttons.forEach((btn, idx) => {
+    const mode = btn.getAttribute('data-sort-mode');
+    const isPressed = mode === activeMode;
+    btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+    if (!hasNativeFocusGroup()) {
+      btn.tabIndex = isPressed ? 0 : (activeMode ? -1 : (idx === 0 ? 0 : -1));
+    }
+  });
 }
 
 function bindClassesEvents() {
@@ -120,6 +349,40 @@ function bindClassesEvents() {
         handleSelectClass(selectedClass, { forceRefresh: true });
       }
     });
+  }
+
+  const toolbar = document.getElementById('classes-sort-toolbar');
+  if (toolbar) {
+    const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-sort-mode');
+        saveClassesSortMode(mode);
+        updateSortToolbarUI();
+        renderClassesList();
+      });
+    });
+
+    if (!hasNativeFocusGroup() && buttons.length > 0) {
+      toolbar.addEventListener('focusin', ({ target }) => {
+        if (buttons.includes(target)) {
+          buttons.forEach(b => { b.tabIndex = b === target ? 0 : -1; });
+        }
+      });
+      toolbar.addEventListener('keydown', (e) => {
+        const currentIdx = buttons.indexOf(document.activeElement);
+        if (currentIdx === -1) return;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % buttons.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + buttons.length) % buttons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = buttons.length - 1;
+        if (nextIdx !== -1) {
+          e.preventDefault();
+          buttons[nextIdx].focus();
+        }
+      });
+    }
   }
 }
 
@@ -149,8 +412,10 @@ async function handleSyncClasses() {
     const data = await apiRequest('/api/automation/classes?status=running&forceRefresh=1', { forceRefresh: true });
 
     if (data.success && Array.isArray(data.classes)) {
+      const syncTs = data.updatedAt || Date.now();
+      reconcileCompletedCommentsWithSync(data.classes, syncTs);
       loadedClasses = data.classes;
-      classesCacheInfo = { fromCache: false, updatedAt: data.updatedAt || Date.now() };
+      classesCacheInfo = { fromCache: false, updatedAt: syncTs };
       renderClassesList();
       updateClassesCacheStatusUI();
       toast.success(`Đã đồng bộ ${data.classes.length} lớp học từ MindX LMS.`);
@@ -169,6 +434,103 @@ async function handleSyncClasses() {
       btnSync.innerHTML = `${ICONS.refresh(16)} Quét danh sách lớp từ LMS`;
     }
   }
+}
+
+function renderClassCardHtml(entry, selectedId) {
+  const { cls, origIdx, effComment } = entry;
+  const currentId = getClassUniqueId(cls);
+  const isSelected = Boolean(selectedId) && selectedId === currentId;
+  const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${origIdx + 1}`));
+  const stLower = String(cls.statusText || '').toLowerCase();
+  const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
+  const finishedBadge = isFinished
+    ? '<span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px;">Đã kết thúc</span>'
+    : '';
+  const supplySessionsText = Array.isArray(cls.supplySessions) && cls.supplySessions.length > 0
+    ? ` • Buổi ${cls.supplySessions.join(', ')}`
+    : '';
+  const supplyBadge = cls.isSupply
+    ? `<span class="tag tag-yellow" style="font-size: 10px; padding: 1px 6px;">Dạy thay (Supply${escapeHtml(supplySessionsText)})</span>`
+    : '';
+  const scheduleBadge = cls.scheduleLabel
+    ? `<span class="tag tag-gray" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${escapeHtml(cls.scheduleLabel)}</span>`
+    : '';
+  const commentBadge = effComment && effComment.badgeText
+    ? `<span class="tag ${escapeHtml(effComment.badgeClass || 'tag-gray')}" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${escapeHtml(effComment.badgeText)}</span>`
+    : '';
+  const unfilledClass = effComment && effComment.needsComment ? 'class-card-unfilled' : '';
+  const hasBadges = Boolean(scheduleBadge || commentBadge || supplyBadge || finishedBadge);
+
+  return `
+    <div class="class-card-item ${unfilledClass} ${isSelected ? 'selected' : ''}" data-class-idx="${origIdx}">
+      <div style="min-width: 0; flex: 1;">
+        <div class="class-card-title">${escapeHtml(cls.title)}</div>
+        <div class="class-card-sub">Mã: ${escapeHtml(code)}${cls.cells && cls.cells[2] ? ` | ${escapeHtml(cls.cells[2])}` : ''}</div>
+        ${hasBadges ? `<div class="class-card-badges">${scheduleBadge}${commentBadge}${supplyBadge}${finishedBadge}</div>` : ''}
+      </div>
+      <div>
+        <button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm btn-select-class" data-class-idx="${origIdx}" ${isLoadingSessions ? 'disabled' : ''} style="white-space: nowrap;">
+          ${isSelected ? (isLoadingSessions ? '⏳ Đang tải...' : 'Đang chọn') : 'Chọn lớp'}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function buildGroupedClassesHtml(sortedEntries, sortMode, selectedId) {
+  if (sortMode === SORT_MODE_URGENT) {
+    const needFill = sortedEntries.filter(e => e.effComment.needsComment);
+    const others = sortedEntries.filter(e => !e.effComment.needsComment);
+    const parts = [];
+    if (needFill.length > 0) {
+      parts.push(`
+        <div class="classes-group-divider">
+          <span style="color: #E31E24;">Cần fill nhận xét (${needFill.length})</span>
+          <span class="classes-group-meta">Ưu tiên hạn 24h</span>
+        </div>
+      `);
+      parts.push(...needFill.map(e => renderClassCardHtml(e, selectedId)));
+    }
+    if (others.length > 0) {
+      parts.push(`
+        <div class="classes-group-divider">
+          <span>Đã fill / Lịch học khác (${others.length})</span>
+          <span class="classes-group-meta">Theo T2 → CN</span>
+        </div>
+      `);
+      parts.push(...others.map(e => renderClassCardHtml(e, selectedId)));
+    }
+    return parts.join('');
+  }
+
+  const parts = [];
+  let i = 0;
+  while (i < sortedEntries.length) {
+    const dayKey = Number.isFinite(Number(sortedEntries[i].cls.weekdayOrder))
+      ? Number(sortedEntries[i].cls.weekdayOrder)
+      : 99;
+    const group = [];
+    while (
+      i < sortedEntries.length &&
+      (Number.isFinite(Number(sortedEntries[i].cls.weekdayOrder)) ? Number(sortedEntries[i].cls.weekdayOrder) : 99) === dayKey
+    ) {
+      group.push(sortedEntries[i]);
+      i++;
+    }
+    const dayTitle = WEEKDAY_GROUP_NAMES[dayKey] || 'Khác';
+    const unfilledCount = group.filter(e => e.effComment.needsComment).length;
+    const rightMeta = unfilledCount > 0
+      ? `<span class="classes-group-meta" style="color: #E31E24;">${group.length} lớp • ${unfilledCount} chưa fill</span>`
+      : `<span class="classes-group-meta">${group.length} lớp</span>`;
+    parts.push(`
+      <div class="classes-group-divider">
+        <span>${escapeHtml(dayTitle)}</span>
+        ${rightMeta}
+      </div>
+    `);
+    parts.push(...group.map(e => renderClassCardHtml(e, selectedId)));
+  }
+  return parts.join('');
 }
 
 function renderClassesList() {
@@ -195,38 +557,12 @@ function renderClassesList() {
     return;
   }
 
+  const nowMs = Date.now();
+  const sortMode = getSavedClassesSortMode();
+  const sortedEntries = sortClassesEntries(visibleEntries, sortMode, nowMs);
   const selectedId = getClassUniqueId(selectedClass);
 
-  container.innerHTML = visibleEntries.map(({ cls, origIdx }) => {
-    const currentId = getClassUniqueId(cls);
-    const isSelected = Boolean(selectedId) && selectedId === currentId;
-    const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${origIdx + 1}`));
-    const stLower = String(cls.statusText || '').toLowerCase();
-    const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
-    const finishedBadge = isFinished
-      ? ' <span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;">Đã kết thúc</span>'
-      : '';
-    const supplySessionsText = Array.isArray(cls.supplySessions) && cls.supplySessions.length > 0
-      ? ` • Buổi ${cls.supplySessions.join(', ')}`
-      : '';
-    const supplyBadge = cls.isSupply
-      ? ` <span class="tag tag-yellow" style="font-size: 10px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;">Dạy thay (Supply${escapeHtml(supplySessionsText)})</span>`
-      : '';
-
-    return `
-      <div class="class-card-item ${isSelected ? 'selected' : ''}" data-class-idx="${origIdx}">
-        <div style="min-width: 0; flex: 1;">
-          <div class="class-card-title">${escapeHtml(cls.title)}${supplyBadge}${finishedBadge}</div>
-          <div class="class-card-sub">Mã: ${escapeHtml(code)} ${cls.cells && cls.cells[2] ? `| ${escapeHtml(cls.cells[2])}` : ''}</div>
-        </div>
-        <div>
-          <button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm btn-select-class" data-class-idx="${origIdx}" ${isLoadingSessions ? 'disabled' : ''} style="white-space: nowrap;">
-            ${isSelected ? (isLoadingSessions ? '⏳ Đang tải...' : 'Đang chọn') : 'Chọn lớp'}
-          </button>
-        </div>
-      </div>
-    `;
-  }).join('');
+  container.innerHTML = buildGroupedClassesHtml(sortedEntries, sortMode, selectedId);
 
   // Gắn sự kiện Chọn lớp
   container.querySelectorAll('.btn-select-class').forEach(btn => {

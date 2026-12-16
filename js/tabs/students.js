@@ -645,11 +645,39 @@ export function markSessionSavedToLms(studentsList = null) {
   }
   saveCurrentDraft({ status: 'saved', savedAt: Date.now() });
 
+  const code = String(currentClass?.classCode || currentClass?.code || '').trim();
+  const sNum = parseInt(currentSession?.sessionNumber, 10);
+
+  // Ghi nhận buổi học đã fill đủ nhận xét (để tab Lớp & Buổi học cập nhật badge xanh ngay lập tức)
+  if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
+    try {
+      const targetStudents = (Array.isArray(studentsList) && studentsList.length > 0) ? studentsList : currentStudents;
+      const nonAbsent = Array.isArray(targetStudents)
+        ? targetStudents.filter(s => String(s?.attendance || '').toUpperCase() !== 'ABSENT')
+        : [];
+      const allNonAbsentCommented = nonAbsent.length > 0 && nonAbsent.every(
+        s => (s?.comment && String(s.comment).trim().length > 0) || s?.saveStatus === 'saved'
+      );
+      if (allNonAbsentCommented) {
+        const doneKey = 'mindx_completed_comment_sessions';
+        const now = Date.now();
+        const rawDone = localStorage.getItem(doneKey);
+        const parsedDone = rawDone ? JSON.parse(rawDone) : {};
+        const doneMap = (parsedDone && typeof parsedDone === 'object' && !Array.isArray(parsedDone)) ? parsedDone : {};
+        doneMap[`${code}_B${sNum}`] = now;
+        const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+        const cleaned = {};
+        for (const [k, ts] of Object.entries(doneMap)) {
+          if (Number.isFinite(ts) && (now - ts) <= maxAgeMs) cleaned[k] = ts;
+        }
+        localStorage.setItem(doneKey, JSON.stringify(cleaned));
+      }
+    } catch (_) {}
+  }
+
   // Nếu là lớp dạy thay (Supply), đánh dấu buổi này đã nhận xét xong để tự ẩn khỏi Lớp & Buổi học
   if (currentClass && currentClass.isSupply && currentSession && currentSession.sessionNumber) {
     try {
-      const code = String(currentClass.classCode || currentClass.code || '').trim();
-      const sNum = parseInt(currentSession.sessionNumber, 10);
       if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
         const key = 'mindx_completed_supply_sessions';
         const raw = localStorage.getItem(key);

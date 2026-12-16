@@ -1404,6 +1404,388 @@
 
   const FINISHED_CLASS_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
+  const DAY_24H_MS = 24 * 60 * 60 * 1000;
+  const WEEKDAY_LABELS_VI = {
+    1: 'Thứ 2',
+    2: 'Thứ 3',
+    3: 'Thứ 4',
+    4: 'Thứ 5',
+    5: 'Thứ 6',
+    6: 'Thứ 7',
+    7: 'CN'
+  };
+
+  function getViWeekdayOrder(dateObj) {
+    if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return 99;
+    const d = dateObj.getDay();
+    return d === 0 ? 7 : d;
+  }
+
+  function formatMinutesHHMM(mins) {
+    if (!Number.isFinite(mins)) return '';
+    const norm = ((Math.round(mins) % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(norm / 60)).padStart(2, '0');
+    const mm = String(norm % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function parseDateInput(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      const d = new Date(raw);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const str = String(raw).trim();
+    if (!str) return null;
+    const ymdMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymdMatch) {
+      const d = new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]));
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(str);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  function parseTimeClockValue(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return null;
+      return {
+        hours: d.getHours(),
+        minutes: d.getMinutes(),
+        seconds: d.getSeconds(),
+        minutesOfDay: d.getHours() * 60 + d.getMinutes(),
+        dateObj: d,
+        isClockOnly: false,
+        isEpochAnchor: d.getFullYear() < 2000
+      };
+    }
+    const str = String(raw).trim();
+    if (!str) return null;
+    const hm = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (hm) {
+      const hours = Number(hm[1]);
+      const minutes = Number(hm[2]);
+      const seconds = hm[3] ? Number(hm[3]) : 0;
+      if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+        return {
+          hours,
+          minutes,
+          seconds,
+          minutesOfDay: hours * 60 + minutes,
+          dateObj: null,
+          isClockOnly: true,
+          isEpochAnchor: false
+        };
+      }
+    }
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return null;
+    return {
+      hours: d.getHours(),
+      minutes: d.getMinutes(),
+      seconds: d.getSeconds(),
+      minutesOfDay: d.getHours() * 60 + d.getMinutes(),
+      dateObj: d,
+      isClockOnly: false,
+      isEpochAnchor: d.getFullYear() < 2000
+    };
+  }
+
+  function resolveSettingTimingFallback(scheduleSettings = [], targetWeekday = 99) {
+    const list = Array.isArray(scheduleSettings) ? scheduleSettings.filter(Boolean) : [];
+    if (list.length === 0) return null;
+    if (targetWeekday !== 99) {
+      const exact = list.find((item) => {
+        const d = parseDateInput(item.date || item.startTime);
+        return d && d.getFullYear() >= 2000 && getViWeekdayOrder(d) === targetWeekday;
+      });
+      if (exact) return exact;
+    }
+    return list[0];
+  }
+
+  function resolveSlotTiming(slot = {}, scheduleSettings = [], defaultHour = 2) {
+    const dateObj = parseDateInput(slot?.date);
+    const dateWeekday = dateObj && dateObj.getFullYear() >= 2000 ? getViWeekdayOrder(dateObj) : 99;
+    const settingFallback = resolveSettingTimingFallback(scheduleSettings, dateWeekday);
+
+    const startParsed = parseTimeClockValue(slot?.startTime ?? settingFallback?.startTime);
+    const endParsed = parseTimeClockValue(slot?.endTime ?? settingFallback?.endTime);
+
+    const rawDateStr = slot?.date ? String(slot.date).trim() : '';
+    const dateIsMidnightPlaceholder =
+      /^\d{4}-\d{2}-\d{2}$/.test(rawDateStr) ||
+      /T00:00:00(?:\.000)?Z$/i.test(rawDateStr);
+
+    let startDate = null;
+    let hasExplicitTime = false;
+    let startMinutes = null;
+
+    if (startParsed) {
+      hasExplicitTime = true;
+      startMinutes = startParsed.minutesOfDay;
+      if (!startParsed.isClockOnly && !startParsed.isEpochAnchor && startParsed.dateObj) {
+        startDate = startParsed.dateObj;
+      } else if (dateObj) {
+        startDate = new Date(
+          dateObj.getFullYear(),
+          dateObj.getMonth(),
+          dateObj.getDate(),
+          startParsed.hours,
+          startParsed.minutes,
+          startParsed.seconds || 0,
+          0
+        );
+      }
+    } else if (dateObj) {
+      startDate = dateObj;
+      if (!dateIsMidnightPlaceholder && !(dateObj.getHours() === 0 && dateObj.getMinutes() === 0)) {
+        hasExplicitTime = true;
+        startMinutes = dateObj.getHours() * 60 + dateObj.getMinutes();
+      }
+    }
+
+    const durationHour = Number(slot?.sessionHour) > 0
+      ? Number(slot.sessionHour)
+      : (Number(defaultHour) > 0 ? Number(defaultHour) : 2);
+    const durationMs = Math.round(durationHour * 60) * 60 * 1000;
+
+    let endDate = null;
+    let endMinutes = null;
+    if (endParsed) {
+      endMinutes = endParsed.minutesOfDay;
+      if (!endParsed.isClockOnly && !endParsed.isEpochAnchor && endParsed.dateObj) {
+        endDate = endParsed.dateObj;
+      } else if (startDate || dateObj) {
+        const base = startDate || dateObj;
+        endDate = new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate(),
+          endParsed.hours,
+          endParsed.minutes,
+          endParsed.seconds || 0,
+          0
+        );
+      }
+    } else if (startDate && hasExplicitTime) {
+      endDate = new Date(startDate.getTime() + durationMs);
+      endMinutes = (startMinutes + Math.round(durationHour * 60)) % 1440;
+    } else if (dateObj) {
+      endDate = new Date(
+        dateObj.getFullYear(),
+        dateObj.getMonth(),
+        dateObj.getDate(),
+        23,
+        59,
+        59,
+        999
+      );
+    }
+
+    const startMs = startDate && !Number.isNaN(startDate.getTime()) ? startDate.getTime() : NaN;
+    let endMs = endDate && !Number.isNaN(endDate.getTime()) ? endDate.getTime() : NaN;
+    if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs <= startMs)) {
+      endMs = startMs + durationMs;
+    }
+
+    const weekdayBase = startDate || dateObj || (settingFallback ? parseDateInput(settingFallback.date || settingFallback.startTime) : null);
+    const weekdayOrder = weekdayBase && weekdayBase.getFullYear() >= 2000
+      ? getViWeekdayOrder(weekdayBase)
+      : 99;
+    const weekdayLabel = WEEKDAY_LABELS_VI[weekdayOrder] || '';
+    const timeRangeText = hasExplicitTime && Number.isFinite(startMinutes)
+      ? `${formatMinutesHHMM(startMinutes)}${Number.isFinite(endMinutes) ? `–${formatMinutesHHMM(endMinutes)}` : ''}`
+      : '';
+    const scheduleLabel = [weekdayLabel, timeRangeText].filter(Boolean).join(' • ');
+
+    return {
+      weekdayOrder,
+      weekdayLabel,
+      startMinutes: Number.isFinite(startMinutes) ? startMinutes : 9999,
+      endMinutes: Number.isFinite(endMinutes) ? endMinutes : 9999,
+      hasExplicitTime,
+      timeRangeText,
+      scheduleLabel,
+      startMs,
+      endMs
+    };
+  }
+
+  function getSlotCommentStats(slot = {}) {
+    const att = Array.isArray(slot?.studentAttendance) ? slot.studentAttendance : [];
+    const totalCount = att.length;
+    if (totalCount === 0) {
+      return { hasAttendance: false, totalCount: 0, nonAbsentCount: 0, commentedCount: 0, missingCount: 0, isDone: false };
+    }
+    const nonAbsent = att.filter(a => String(a?.status || '').toUpperCase() !== 'ABSENT');
+    const commentedCount = nonAbsent.filter(a => a && a.comment && String(a.comment).trim().length > 0).length;
+    const missingCount = Math.max(0, nonAbsent.length - commentedCount);
+    return {
+      hasAttendance: true,
+      totalCount,
+      nonAbsentCount: nonAbsent.length,
+      commentedCount,
+      missingCount,
+      isDone: missingCount === 0
+    };
+  }
+
+  function analyzeClassScheduleAndDeadline(cls = {}, roleInfo = {}, nowMs = Date.now()) {
+    const rawSlots = Array.isArray(cls?.slots) ? cls.slots : [];
+    const settings = Array.isArray(cls?.scheduleSettings) ? cls.scheduleSettings : [];
+    const normalized = sortAndNormalizeSlots(rawSlots).map(({ slot, sessionNumber }) => ({
+      slot,
+      sessionNumber,
+      timing: resolveSlotTiming(slot, settings, cls?.sessionHour),
+      stats: getSlotCommentStats(slot)
+    }));
+
+    const isSupply = Boolean(roleInfo && roleInfo.isSupply);
+    const supplySet = new Set(
+      isSupply && Array.isArray(roleInfo.supplySessions)
+        ? roleInfo.supplySessions.map(n => Number(n))
+        : []
+    );
+    const scopedSlots = (isSupply && supplySet.size > 0)
+      ? normalized.filter(item => supplySet.has(Number(item.sessionNumber)))
+      : normalized;
+
+    const hasEnrolledStudents = Array.isArray(cls?.students)
+      ? cls.students.some(s => s && s.activeInClass !== false)
+      : false;
+
+    const recentWindowStart = nowMs - FINISHED_CLASS_GRACE_MS;
+    const undonePendingInWindow = [];
+    const undoneOverdueInWindow = [];
+    let latestFinishedSlot = null;
+    let ongoingSlot = null;
+    let nextUpcomingSlot = null;
+
+    for (const item of scopedSlots) {
+      const { startMs, endMs } = item.timing;
+      if (!Number.isFinite(endMs)) continue;
+
+      if (Number.isFinite(startMs) && startMs <= nowMs && nowMs < endMs) {
+        if (!ongoingSlot || endMs < ongoingSlot.timing.endMs) {
+          ongoingSlot = item;
+        }
+        continue;
+      }
+
+      if (endMs <= nowMs) {
+        if (!latestFinishedSlot || endMs >= latestFinishedSlot.timing.endMs) {
+          latestFinishedSlot = item;
+        }
+        if (endMs >= recentWindowStart) {
+          const needsComment = item.stats.hasAttendance
+            ? !item.stats.isDone
+            : hasEnrolledStudents;
+          if (needsComment) {
+            const deadlineMs = endMs + DAY_24H_MS;
+            const entry = { ...item, deadlineMs };
+            if (deadlineMs > nowMs) {
+              undonePendingInWindow.push(entry);
+            } else {
+              undoneOverdueInWindow.push(entry);
+            }
+          }
+        }
+      } else if (!nextUpcomingSlot || endMs < nextUpcomingSlot.timing.endMs) {
+        nextUpcomingSlot = item;
+      }
+    }
+
+    undonePendingInWindow.sort((a, b) => a.deadlineMs - b.deadlineMs);
+    undoneOverdueInWindow.sort((a, b) => b.timing.endMs - a.timing.endMs);
+
+    let commentStatus = {
+      state: 'none',
+      sessionNumber: null,
+      endMs: null,
+      deadlineMs: null,
+      missingCount: 0,
+      nonAbsentCount: 0
+    };
+
+    if (undonePendingInWindow.length > 0) {
+      const target = undonePendingInWindow[0];
+      commentStatus = {
+        state: 'pending',
+        sessionNumber: target.sessionNumber,
+        endMs: target.timing.endMs,
+        deadlineMs: target.deadlineMs,
+        missingCount: target.stats.missingCount,
+        nonAbsentCount: target.stats.nonAbsentCount
+      };
+    } else if (undoneOverdueInWindow.length > 0) {
+      const target = undoneOverdueInWindow[0];
+      commentStatus = {
+        state: 'overdue',
+        sessionNumber: target.sessionNumber,
+        endMs: target.timing.endMs,
+        deadlineMs: target.deadlineMs,
+        missingCount: target.stats.missingCount,
+        nonAbsentCount: target.stats.nonAbsentCount
+      };
+    } else if (ongoingSlot) {
+      commentStatus = {
+        state: 'ongoing',
+        sessionNumber: ongoingSlot.sessionNumber,
+        endMs: ongoingSlot.timing.endMs,
+        deadlineMs: ongoingSlot.timing.endMs + DAY_24H_MS,
+        missingCount: 0,
+        nonAbsentCount: ongoingSlot.stats.nonAbsentCount
+      };
+    } else if (latestFinishedSlot && latestFinishedSlot.stats.hasAttendance && latestFinishedSlot.stats.isDone) {
+      commentStatus = {
+        state: 'done',
+        sessionNumber: latestFinishedSlot.sessionNumber,
+        endMs: latestFinishedSlot.timing.endMs,
+        deadlineMs: latestFinishedSlot.timing.endMs + DAY_24H_MS,
+        missingCount: 0,
+        nonAbsentCount: latestFinishedSlot.stats.nonAbsentCount
+      };
+    } else if (nextUpcomingSlot) {
+      commentStatus = {
+        state: 'upcoming',
+        sessionNumber: nextUpcomingSlot.sessionNumber,
+        endMs: nextUpcomingSlot.timing.endMs,
+        deadlineMs: null,
+        missingCount: 0,
+        nonAbsentCount: 0
+      };
+    }
+
+    const activeSlot =
+      undonePendingInWindow[0] ||
+      ongoingSlot ||
+      undoneOverdueInWindow[0] ||
+      latestFinishedSlot ||
+      nextUpcomingSlot ||
+      scopedSlots[scopedSlots.length - 1] ||
+      null;
+
+    let scheduleTiming = activeSlot ? activeSlot.timing : resolveSlotTiming({}, settings, cls?.sessionHour);
+    if (!scheduleTiming || (scheduleTiming.weekdayOrder === 99 && scheduleTiming.startMinutes === 9999)) {
+      const fallback = resolveSlotTiming({}, settings, cls?.sessionHour);
+      if (fallback) scheduleTiming = fallback;
+    }
+
+    return {
+      weekdayOrder: scheduleTiming.weekdayOrder,
+      weekdayLabel: scheduleTiming.weekdayLabel,
+      startMinutes: scheduleTiming.startMinutes,
+      endMinutes: scheduleTiming.endMinutes,
+      timeRangeText: scheduleTiming.timeRangeText,
+      scheduleLabel: scheduleTiming.scheduleLabel,
+      commentStatus
+    };
+  }
+
   function resolveClassFinishTimeMs(cls = {}) {
     if (cls && cls.endDate) {
       const parsed = Date.parse(cls.endDate);
@@ -1572,6 +1954,7 @@
       const statusText = String(cls.status || '').trim();
       const finishTimeMs = resolveClassFinishTimeMs(cls);
       const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs);
+      const scheduleInfo = analyzeClassScheduleAndDeadline(cls, roleInfo, nowMs);
 
       return {
         id: cls.id,
@@ -1584,9 +1967,16 @@
         isLec: roleInfo.isLec,
         supplySessions: roleInfo.supplySessions,
         isSupplyCompleted: roleInfo.isSupplyCompleted,
+        weekdayOrder: scheduleInfo.weekdayOrder,
+        weekdayLabel: scheduleInfo.weekdayLabel,
+        startMinutes: scheduleInfo.startMinutes,
+        endMinutes: scheduleInfo.endMinutes,
+        timeRangeText: scheduleInfo.timeRangeText,
+        scheduleLabel: scheduleInfo.scheduleLabel,
+        commentStatus: scheduleInfo.commentStatus,
         title: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
         className: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
-        scheduleText: `Mã: ${cleanCode}`,
+        scheduleText: scheduleInfo.scheduleLabel ? `${scheduleInfo.scheduleLabel} | Mã: ${cleanCode}` : `Mã: ${cleanCode}`,
         statusText,
         endDate: cls.endDate || (Number.isNaN(finishTimeMs) ? null : new Date(finishTimeMs).toISOString()),
         _rawFinishTimeMs: finishTimeMs,
@@ -3230,6 +3620,7 @@
     getValidAuth,
     refreshTokenFromBaseApi,
     analyzeClassTeacherRole,
+    analyzeClassScheduleAndDeadline,
     scanClasses,
     selectClassAndScanSessions,
     getCachedSessionsFromContext,

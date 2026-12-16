@@ -10,7 +10,7 @@ import { curriculumService } from './curriculum.js';
 export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
-const CLASSES_CACHE_SCHEMA = 2;
+const CLASSES_CACHE_SCHEMA = 3;
 
 async function storageGet(key) {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
