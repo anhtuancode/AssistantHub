@@ -1026,8 +1026,15 @@ export function evaluateStudentSheetValues(studentName, tabName, rows = [], curr
   const feasibility = getCell(2, 4);
 
   let featureCount = 0;
+  let featuresDoneCount = 0;
   for (let r = 22; r < 38; r++) {
-    if (getCell(r, 0) || getCell(r, 1)) featureCount++;
+    if (getCell(r, 0) || getCell(r, 1)) {
+      featureCount++;
+      const fRating = getCell(r, 4);
+      if (fRating === 'Đạt' || fRating === 'Tốt') {
+        featuresDoneCount++;
+      }
+    }
   }
 
   const timeline = [];
@@ -1046,40 +1053,37 @@ export function evaluateStudentSheetValues(studentName, tabName, rows = [], curr
     });
   }
 
-  const issues = [];
-  if (!topic) issues.push('Chưa nhập Chủ đề sản phẩm');
-  if (!reason || reason.length < 15) issues.push('Lý do chọn đề tài còn trống hoặc quá ngắn (<15 ký tự)');
-  if (featureCount === 0) issues.push('Chưa liệt kê trang/tính năng sản phẩm');
+  const doneCount = timeline.filter(t => t.rating === 'Đạt' || t.rating === 'Tốt').length;
+  const hasAnyNeedsWork = timeline.some(t => t.rating === 'Làm chưa tốt');
+  const completionPct = timeline.length > 0
+    ? Math.round((doneCount / timeline.length) * 100)
+    : 0;
 
   const targetIdx = Math.max(0, (parseInt(currentSession, 10) || startSession) - startSession);
   const currentEntry = timeline[targetIdx] || timeline[timeline.length - 1] || null;
+
+  const issues = [];
+  if (!topic) issues.push('Chưa nhập Chủ đề sản phẩm');
+  if (featureCount === 0) issues.push('Chưa liệt kê tính năng sản phẩm');
+
   if (currentEntry) {
-    if (!currentEntry.content) {
-      issues.push(`Chưa cập nhật nội dung ${currentEntry.label}`);
-    } else if (currentEntry.content.length < 15) {
-      issues.push(`Nội dung ${currentEntry.label} còn sơ sài`);
-    }
     if (currentEntry.rating === 'Làm chưa tốt') {
       issues.push(`${currentEntry.label} đang đánh giá "Làm chưa tốt"`);
+    } else if (currentEntry.rating === 'Chưa làm') {
+      issues.push(`Chưa hoàn thành nhiệm vụ ${currentEntry.label}`);
     }
   }
 
-  const hasAnyNeedsWork = timeline.some(t => t.rating === 'Làm chưa tốt');
   if (hasAnyNeedsWork && !issues.some(i => i.includes('Làm chưa tốt'))) {
     issues.push('Có buổi đang đánh giá "Làm chưa tốt"');
   }
 
   let status = 'good';
-  if (!topic && featureCount === 0 && (!currentEntry || !currentEntry.content)) {
+  if (!topic && featureCount === 0 && doneCount === 0 && !hasAnyNeedsWork) {
     status = 'not_started';
   } else if (issues.length > 0) {
     status = 'needs_work';
   }
-
-  const doneCount = timeline.filter(t => t.rating === 'Đạt' || t.rating === 'Tốt').length;
-  const completionPct = timeline.length > 0
-    ? Math.round((doneCount / timeline.length) * 100)
-    : 0;
 
   return {
     studentName,
@@ -1088,6 +1092,7 @@ export function evaluateStudentSheetValues(studentName, tabName, rows = [], curr
     reason,
     feasibility,
     featureCount,
+    featuresDoneCount,
     timeline,
     currentEntry,
     status,
@@ -1160,6 +1165,28 @@ export function buildZaloReminderText(classCode, evaluatedList = [], spreadsheet
     lines.push(`\nLink file tiến độ lớp: ${spreadsheetUrl}`);
   }
   return lines.join('\n');
+}
+
+/**
+ * Tạo ghi chú ngắn về tiến độ Sản phẩm cuối khóa cho từng học viên
+ * để đẩy sang tab Học viên (làm đầu vào cho AI viết nhận xét).
+ */
+export function buildStudentProgressNote(item) {
+  if (!item) return '';
+  const topicText = item.topic ? `"${item.topic}"` : 'chưa chốt chủ đề';
+  const featText = item.featureCount > 0
+    ? `hoàn thiện ${item.featuresDoneCount || 0}/${item.featureCount} tính năng`
+    : 'chưa liệt kê tính năng';
+  const sessionLabel = item.currentEntry ? item.currentEntry.label : 'Buổi hiện tại';
+
+  if (item.status === 'not_started') {
+    return `Tiến độ SPCK: Chưa cập nhật chủ đề, tính năng và nhiệm vụ ${sessionLabel} trên file theo dõi (0%).`;
+  }
+  if (item.status === 'good') {
+    return `Tiến độ SPCK (${topicText}): Đạt tiến độ ${sessionLabel} (${item.completionPct}% lộ trình, ${featText}).`;
+  }
+  const reasonText = item.issues && item.issues.length > 0 ? item.issues.join('; ') : 'cần bổ sung thêm';
+  return `Tiến độ SPCK (${topicText}): Cần cố gắng thêm (${item.completionPct}% lộ trình, ${featText}) — ${reasonText}.`;
 }
 
 /**

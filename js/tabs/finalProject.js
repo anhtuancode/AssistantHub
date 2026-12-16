@@ -4,6 +4,8 @@
  * Giao diện 2 cột gọn gàng: Trái chọn lớp -> Phải tạo Google Sheet & chấm tiến độ tự động.
  */
 
+import { switchTab } from '../main.js';
+import { setSelectedClassAndSession } from './students.js';
 import { toast, showConfirm } from '../services/toast.js';
 import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
 import {
@@ -20,7 +22,8 @@ import {
   deleteClassSheetAndMeta,
   cleanupExpiredClassSheets,
   syncAndEvaluateFinalProject,
-  buildZaloReminderText
+  buildZaloReminderText,
+  buildStudentProgressNote
 } from '../services/googleSheetsClient.js';
 
 let fpClass = null;
@@ -444,12 +447,16 @@ function renderEvaluationsTable() {
       : '';
     const sttStr = String(idx + 1).padStart(2, '0');
 
+    const featText = item.featureCount > 0
+      ? `${item.featuresDoneCount || 0}/${item.featureCount} tính năng`
+      : '0 tính năng';
+
     return `
       <tr>
         <td class="text-muted">${sttStr}</td>
         <td><strong>${escapeHtml(item.studentName)}</strong></td>
         <td>${item.topic ? escapeHtml(item.topic) : '<span class="text-muted" style="font-style: italic;">Chưa đăng ký chủ đề</span>'}</td>
-        <td>${item.featureCount} tính năng</td>
+        <td>${featText}</td>
         <td><span class="tag tag-blue" style="font-size: 11px;">${sessionBadgeText}</span></td>
         <td>
           <div style="display: flex; align-items: center; gap: 6px;">
@@ -563,6 +570,55 @@ async function handleCopyReminder() {
   }
 }
 
+async function handlePushToComments() {
+  const classCode = getClassCodeFromClass(fpClass);
+  const sessionNumber = fpSession && fpSession.sessionNumber != null ? parseInt(fpSession.sessionNumber, 10) : null;
+  if (!classCode || !sessionNumber) {
+    toast.warning('Vui lòng chọn lớp ở cột bên trái trước.');
+    return;
+  }
+  if (fpEvaluations.length === 0) {
+    toast.warning('Hãy bấm "↻ Đồng bộ & Chấm" trước để lấy dữ liệu phân tích tiến độ.');
+    return;
+  }
+
+  const noteByName = new Map();
+  fpEvaluations.forEach(item => {
+    noteByName.set(String(item.studentName || '').trim().toLowerCase(), buildStudentProgressNote(item));
+  });
+
+  const draftKey = `mindx_session_draft_${classCode}_${sessionNumber}`;
+  let draft = {};
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (raw) draft = JSON.parse(raw) || {};
+  } catch (_) {}
+
+  const baseStudents = Array.isArray(draft.students) && draft.students.length > 0
+    ? draft.students
+    : fpStudents.map((s, idx) => ({ id: s.id || `st-${idx}`, name: s.name, note: '' }));
+
+  const updatedStudents = baseStudents.map(st => {
+    const key = String(st.name || st.studentName || '').trim().toLowerCase();
+    const fpNote = noteByName.get(key);
+    if (!fpNote) return st;
+    return { ...st, note: fpNote };
+  });
+
+  try {
+    localStorage.setItem(draftKey, JSON.stringify({
+      ...draft,
+      status: draft.status || 'draft',
+      updatedAt: Date.now(),
+      students: updatedStudents
+    }));
+  } catch (_) {}
+
+  toast.success(`Đã đẩy ghi chú tiến độ SPCK cho ${fpEvaluations.length} bạn sang tab Học viên!`);
+  setSelectedClassAndSession(fpClass, fpSession);
+  switchTab('tab-students');
+}
+
 function bindFinalProjectEvents() {
   if (fpEventsBound) return;
   fpEventsBound = true;
@@ -652,6 +708,9 @@ function bindFinalProjectEvents() {
 
   const reminderBtn = document.getElementById('btn-fp-copy-reminder');
   if (reminderBtn) reminderBtn.addEventListener('click', handleCopyReminder);
+
+  const pushCommentsBtn = document.getElementById('btn-fp-push-comments');
+  if (pushCommentsBtn) pushCommentsBtn.addEventListener('click', handlePushToComments);
 
   const filterGroup = document.getElementById('fp-filter-group');
   if (filterGroup) {
