@@ -289,7 +289,11 @@ export async function apiRequest(endpoint, options = {}) {
       return normalizeApiResponse(res, 'background');
     }
     if (path === '/api/automation/classes/select' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_SELECT_CLASS', body), 'background');
+      const res = await sendToBackground('API_SELECT_CLASS', body);
+      if (res && res.success && Array.isArray(res.sessions) && body && body.classId) {
+        await setCachedSessions(body.classId, res.sessions, Date.now());
+      }
+      return normalizeApiResponse(res, 'background');
     }
     if (path === '/api/automation/sessions' && method === 'GET') {
       const classId = url.searchParams.get('classId') || '';

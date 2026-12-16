@@ -9,7 +9,7 @@ import { initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js
 import { initReviewTab } from './tabs/review.js';
 import { initCurriculumTab } from './tabs/curriculum.js';
 import { initZaloTab } from './tabs/zalo.js';
-import { initTeacherPointTab } from './tabs/teacherPoint.js';
+import { initTeacherPointTab, preloadTeacherPointClasses } from './tabs/teacherPoint.js';
 import { initFinalProjectTab, preloadFinalProjectClasses } from './tabs/finalProject.js';
 import { apiRequest } from './services/apiBridge.js';
 
@@ -111,6 +111,7 @@ export function switchTab(tabId, params = null) {
 document.addEventListener('DOMContentLoaded', () => {
   cleanupExpiredSessionDrafts();
   preloadFinalProjectClasses();
+  preloadTeacherPointClasses();
 
   // Gắn sự kiện chuyển tab trên Sidebar
   document.querySelectorAll('.nav-btn').forEach(btn => {

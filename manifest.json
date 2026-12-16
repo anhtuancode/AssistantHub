@@ -29,8 +29,7 @@
   "oauth2": {
     "client_id": "463678744722-inuci6gd39vcemgncrtjtfi4b3km1unk.apps.googleusercontent.com",
     "scopes": [
-      "https://www.googleapis.com/auth/drive.file",
-      "https://www.googleapis.com/auth/spreadsheets"
+      "https://www.googleapis.com/auth/drive.file"
     ]
   },
   "host_permissions": [

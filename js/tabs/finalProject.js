@@ -83,11 +83,13 @@ function updateSidebarFpBadge() {
 export async function preloadFinalProjectClasses() {
   if (fpHasAutoScanned || fpIsScanning) return;
   fpHasAutoScanned = true;
-  await loadClassesFromCacheForFilter();
+  const allCached = await loadClassesFromCacheForFilter();
   renderFilteredClassesList();
   updateSidebarFpBadge();
-  // Tự động quét mới từ LMS luôn khi mở extension
-  handleScanLmsClasses({ silent: true });
+  // Chỉ quét LMS nếu cache hết hạn (>30 phút) hoặc còn lớp C4K chưa có cache buổi học
+  if (!allCached) {
+    handleScanLmsClasses({ silent: true, forceRefresh: false });
+  }
 }
 
 export async function initFinalProjectTab() {
@@ -105,18 +107,27 @@ export async function initFinalProjectTab() {
 }
 
 async function loadClassesFromCacheForFilter() {
-  const cached = await getCachedClasses(24 * 60 * 60 * 1000);
-  const classes = cached && Array.isArray(cached.classes) ? cached.classes : [];
-  const sheetsMap = await loadSavedSheetsMap();
+  const cached = await getCachedClasses();
+  const classes = cached && Array.isArray(cached.classes) ? cached.classes : null;
+  if (!classes || classes.length === 0) {
+    fpScannedClasses = [];
+    return false;
+  }
 
+  const sheetsMap = await loadSavedSheetsMap();
   const items = [];
+  let missingSessions = false;
+
   for (const cls of classes) {
     const courseCode = extractC4KCourseCode(cls);
     if (!courseCode) continue;
     const classId = cls.classId || cls.id || cls.link || getClassCodeFromClass(cls);
-    const sessCache = await getCachedSessions(classId, 24 * 60 * 60 * 1000);
+    const sessCache = await getCachedSessions(classId);
     const sessions = sessCache && Array.isArray(sessCache.sessions) ? sessCache.sessions : [];
-    if (sessions.length === 0) continue;
+    if (sessions.length === 0) {
+      missingSessions = true;
+      continue;
+    }
     const info = analyzeClassSessionProgress(cls, sessions, 10);
     items.push({
       cls,
@@ -126,6 +137,7 @@ async function loadClassesFromCacheForFilter() {
     });
   }
   fpScannedClasses = items;
+  return !missingSessions;
 }
 
 function renderClassesSkeleton() {
@@ -172,7 +184,7 @@ function renderEvalLoadingState(isLoading, message = 'Đang đồng bộ & chấ
   }
 }
 
-async function handleScanLmsClasses({ silent = false } = {}) {
+async function handleScanLmsClasses({ silent = false, forceRefresh = false } = {}) {
   if (fpIsScanning) return;
   fpIsScanning = true;
 
@@ -192,7 +204,10 @@ async function handleScanLmsClasses({ silent = false } = {}) {
 
   try {
     let classes = [];
-    const res = await apiRequest('/api/automation/classes?status=running&forceRefresh=1', { forceRefresh: true });
+    const endpoint = forceRefresh
+      ? '/api/automation/classes?status=running&forceRefresh=1'
+      : '/api/automation/classes?status=running';
+    const res = await apiRequest(endpoint, forceRefresh ? { forceRefresh: true } : {});
     if (res && res.success && Array.isArray(res.classes)) {
       classes = res.classes;
       if (classes.length > 0) {
@@ -219,19 +234,23 @@ async function handleScanLmsClasses({ silent = false } = {}) {
       }
 
       let sessions = [];
-      const cachedSess = await getCachedSessions(classId);
+      const cachedSess = forceRefresh ? null : await getCachedSessions(classId);
       if (cachedSess && Array.isArray(cachedSess.sessions) && cachedSess.sessions.length > 0) {
         sessions = cachedSess.sessions;
       } else {
         try {
-          await apiRequest('/api/automation/classes/select', {
+          const selRes = await apiRequest('/api/automation/classes/select', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ classId, classCode })
           });
-          const sessRes = await apiRequest(`/api/automation/sessions?classId=${encodeURIComponent(classId)}`);
-          if (sessRes && sessRes.success && Array.isArray(sessRes.sessions)) {
-            sessions = sessRes.sessions;
+          if (selRes && Array.isArray(selRes.sessions) && selRes.sessions.length > 0) {
+            sessions = selRes.sessions;
+          } else {
+            const sessRes = await apiRequest(`/api/automation/sessions?classId=${encodeURIComponent(classId)}`);
+            if (sessRes && sessRes.success && Array.isArray(sessRes.sessions)) {
+              sessions = sessRes.sessions;
+            }
           }
         } catch (_) {}
       }
@@ -432,6 +451,9 @@ async function refreshAuthStatusUI() {
 async function refreshSheetStateUI() {
   const classCode = getClassCodeFromClass(fpClass);
   const meta = await getClassSheetMeta(classCode);
+
+  const autoBadge = document.getElementById('fp-auto-sync-badge');
+  if (autoBadge) autoBadge.style.display = fpEvaluations.length > 0 ? 'inline-block' : 'none';
 
   const createBox = document.getElementById('fp-create-sheet-box');
   const sheetInfoBox = document.getElementById('fp-sheet-info-box');
@@ -673,6 +695,8 @@ function autoSyncDraftAndZaloReminder(classCode, sessionNumber, evaluations = []
       updatedAt: Date.now(),
       students: updatedStudents
     }));
+    const autoBadge = document.getElementById('fp-auto-sync-badge');
+    if (autoBadge) autoBadge.style.display = 'inline-block';
   } catch (_) {}
 }
 
@@ -747,7 +771,7 @@ function bindFinalProjectEvents() {
 
   const scanBtn = document.getElementById('btn-fp-scan-classes');
   if (scanBtn) {
-    scanBtn.addEventListener('click', () => handleScanLmsClasses({ silent: false }));
+    scanBtn.addEventListener('click', () => handleScanLmsClasses({ silent: false, forceRefresh: true }));
   }
 
   const classesListEl = document.getElementById('fp-classes-list');
