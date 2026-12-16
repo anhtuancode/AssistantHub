@@ -103,12 +103,15 @@
     return record;
   }
 
-  async function saveTeacherId(teacherId) {
+  async function saveTeacherId(teacherId, extraProfile = {}) {
     if (!teacherId) return;
     const area = getSessionStorageArea();
     const existing = await getStoredAuth();
     if (!existing || !area) return;
     existing.teacherId = teacherId;
+    if (extraProfile.email) existing.email = extraProfile.email;
+    if (extraProfile.username) existing.username = extraProfile.username;
+    if (extraProfile.fullName) existing.fullName = extraProfile.fullName;
     await area.set({ [JWT_SESSION_KEY]: existing }).catch(() => {});
   }
 
@@ -338,7 +341,13 @@
       );
       const info = data?.users?.findInfoInRoleById?.info;
       const teacherId = (info && (info.id || info._id)) || null;
-      if (teacherId) await saveTeacherId(teacherId);
+      if (teacherId) {
+        await saveTeacherId(teacherId, {
+          email: info.email || '',
+          username: info.username || '',
+          fullName: info.fullName || ''
+        });
+      }
       return teacherId;
     } catch (_) {
       return null;
@@ -1432,22 +1441,31 @@
   function isCurrentTeacherMatch(teacherObj, authInfo = {}) {
     if (!teacherObj || typeof teacherObj !== 'object') return false;
     const tId = String(teacherObj.id || teacherObj._id || '').trim();
+    const tUserRef = String(teacherObj.user || '').trim();
     const myTeacherId = String(authInfo.teacherId || '').trim();
     const myUserId = String(authInfo.userId || '').trim();
     if (tId && ((myTeacherId && tId === myTeacherId) || (myUserId && tId === myUserId))) {
+      return true;
+    }
+    if (tUserRef && ((myUserId && tUserRef === myUserId) || (myTeacherId && tUserRef === myTeacherId))) {
       return true;
     }
     const myEmail = String(authInfo.email || '').trim().toLowerCase();
     const tEmail = String(teacherObj.email || '').trim().toLowerCase();
     if (myEmail && tEmail && myEmail === tEmail) return true;
 
-    const myLocal = myEmail.includes('@') ? myEmail.split('@')[0] : myEmail;
+    const myUsername = String(authInfo.username || '').trim().toLowerCase();
+    const myLocal = myUsername || (myEmail.includes('@') ? myEmail.split('@')[0] : myEmail);
     const tUser = String(teacherObj.username || '').trim().toLowerCase();
     if (myLocal && tUser && myLocal === tUser) return true;
+
+    const myFullName = String(authInfo.fullName || '').trim().toLowerCase();
+    const tFullName = String(teacherObj.fullName || '').trim().toLowerCase();
+    if (myFullName && tFullName && myFullName === tFullName) return true;
     return false;
   }
 
-  function analyzeClassTeacherRole(cls, authInfo = {}) {
+  function analyzeClassTeacherRole(cls, authInfo = {}, nowMs = Date.now()) {
     const defaultResult = { isSupply: false, isLec: true, supplySessions: [], isSupplyCompleted: false };
     if (!cls || typeof cls !== 'object') return defaultResult;
 
@@ -1468,6 +1486,7 @@
       const normalized = sortAndNormalizeSlots(rawSlots);
       for (const { slot, sessionNumber } of normalized) {
         const slotTeachers = Array.isArray(slot && slot.teachers) ? slot.teachers : [];
+        let matchedSlotRole = null;
         for (const entry of slotTeachers) {
           if (!entry || !isCurrentTeacherMatch(entry.teacher, authInfo)) continue;
           matchedCount++;
@@ -1475,8 +1494,19 @@
           if (roleStr.includes('LEC')) {
             hasLec = true;
           } else {
-            assignedSlots.push({ sessionNumber, slot, roleStr });
+            matchedSlotRole = roleStr;
           }
+        }
+        // Fallback nếu slot.teachers không có nhưng teacherAttendance có mặt mình
+        if (!matchedSlotRole && !hasLec && Array.isArray(slot && slot.teacherAttendance)) {
+          const attMatch = slot.teacherAttendance.some(ta => ta && isCurrentTeacherMatch(ta.teacher, authInfo));
+          if (attMatch) {
+            matchedCount++;
+            matchedSlotRole = 'SUPPLY';
+          }
+        }
+        if (matchedSlotRole !== null) {
+          assignedSlots.push({ sessionNumber, slot, roleStr: matchedSlotRole });
         }
       }
     }
@@ -1487,7 +1517,15 @@
 
     // Không có vai trò LEC ở lớp/buổi nào -> lớp dạy thay (Supply / non-LEC)
     const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
-    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(x => isSlotCommentDone(x.slot));
+    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(({ slot }) => {
+      if (isSlotCommentDone(slot)) return true;
+      const slotTime = slot && (slot.date || slot.startTime) ? new Date(slot.date || slot.startTime).getTime() : 0;
+      // Buổi dạy thay đã qua hơn 7 ngày -> tự động xem như đã xong / hết hạn
+      if (Number.isFinite(slotTime) && slotTime > 0 && (nowMs - slotTime) > FINISHED_CLASS_GRACE_MS) {
+        return true;
+      }
+      return false;
+    });
     return {
       isSupply: true,
       isLec: false,
@@ -1500,7 +1538,15 @@
     const auth = await getValidAuth();
     const queries = getQueries();
     const teacherId = await resolveTeacherId(auth);
-    const teacherAuthInfo = { teacherId, userId: auth.userId, email: auth.email };
+    const freshAuth = (await getStoredAuth()) || auth;
+    const teacherAuthInfo = {
+      teacherId,
+      userId: freshAuth.userId || auth.userId,
+      email: freshAuth.email || auth.email,
+      username: freshAuth.username || '',
+      fullName: freshAuth.fullName || ''
+    };
+    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
 
     const variables = {
       pageIndex: 0,
@@ -1525,7 +1571,7 @@
       const teacherName = cls.teachers?.[0]?.teacher?.fullName || cls.teachers?.[0]?.teacher?.username || '';
       const statusText = String(cls.status || '').trim();
       const finishTimeMs = resolveClassFinishTimeMs(cls);
-      const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo);
+      const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs);
 
       return {
         id: cls.id,
@@ -1549,7 +1595,6 @@
       };
     });
 
-    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
     const filtered = mapped.filter((c) => {
       if (!status || status === 'all') return true;
       const s = (c.statusText || '').toLowerCase();

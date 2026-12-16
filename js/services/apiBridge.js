@@ -10,6 +10,7 @@ import { curriculumService } from './curriculum.js';
 export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
+const CLASSES_CACHE_SCHEMA = 2;
 
 async function storageGet(key) {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -29,6 +30,7 @@ export async function getCachedClasses(ttlMs = CACHE_TTL_MS) {
   try {
     const entry = await storageGet(CLASSES_CACHE_KEY);
     if (!entry || !Array.isArray(entry.classes) || !entry.updatedAt) return null;
+    if (entry.schemaVersion !== CLASSES_CACHE_SCHEMA) return null;
     if (Date.now() - entry.updatedAt >= ttlMs) return null;
     return { classes: entry.classes, updatedAt: entry.updatedAt };
   } catch (_) {
@@ -38,7 +40,7 @@ export async function getCachedClasses(ttlMs = CACHE_TTL_MS) {
 
 export async function setCachedClasses(classes, updatedAt = Date.now()) {
   try {
-    await storageSet(CLASSES_CACHE_KEY, { classes, updatedAt });
+    await storageSet(CLASSES_CACHE_KEY, { classes, updatedAt, schemaVersion: CLASSES_CACHE_SCHEMA });
   } catch (_) {}
 }
 
