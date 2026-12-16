@@ -644,6 +644,22 @@ export function markSessionSavedToLms(studentsList = null) {
     currentStudents = studentsList;
   }
   saveCurrentDraft({ status: 'saved', savedAt: Date.now() });
+
+  // Nếu là lớp dạy thay (Supply), đánh dấu buổi này đã nhận xét xong để tự ẩn khỏi Lớp & Buổi học
+  if (currentClass && currentClass.isSupply && currentSession && currentSession.sessionNumber) {
+    try {
+      const code = String(currentClass.classCode || currentClass.code || '').trim();
+      const sNum = parseInt(currentSession.sessionNumber, 10);
+      if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
+        const key = 'mindx_completed_supply_sessions';
+        const raw = localStorage.getItem(key);
+        const list = raw ? JSON.parse(raw) : [];
+        const set = new Set(Array.isArray(list) ? list : []);
+        set.add(`${code}_B${sNum}`);
+        localStorage.setItem(key, JSON.stringify(Array.from(set)));
+      }
+    } catch (_) {}
+  }
 }
 
 export function syncStudentStatusesToDraft(studentsList = null) {

@@ -118,8 +118,10 @@ export function checkTeacherPointEligibility(cls, session) {
   const sessionNumber = session ? parseInt(session.sessionNumber, 10) : null;
   const isRob = classCode.toUpperCase().includes('ROB');
   const isTargetSession = sessionNumber === 4 || sessionNumber === 8;
+  const isSupply = Boolean(cls && cls.isSupply);
   return {
-    eligible: isRob && isTargetSession,
+    eligible: isRob && isTargetSession && !isSupply,
+    isSupply,
     classCode,
     sessionNumber
   };
@@ -183,6 +185,7 @@ async function loadRobClassesFromCache() {
   const items = [];
   let missingSessions = false;
   for (const cls of classes) {
+    if (cls && cls.isSupply) continue;
     const classCode = getClassCode(cls);
     if (!classCode.toUpperCase().includes('ROB')) continue;
     const classId = cls.classId || cls.id || cls.link || classCode;
@@ -307,7 +310,7 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
       ? res.classes
       : ((await getCachedClasses(24 * 60 * 60 * 1000))?.classes || []);
 
-    const robClasses = classes.filter(c => getClassCode(c).toUpperCase().includes('ROB'));
+    const robClasses = classes.filter(c => c && !c.isSupply && getClassCode(c).toUpperCase().includes('ROB'));
     const tpHistory = await loadTpHistory();
     const scanned = [];
 
@@ -450,14 +453,18 @@ export async function initTeacherPointTab() {
   const lockedReason = document.getElementById('tp-locked-reason');
   const eligibleBadge = document.getElementById('tp-eligible-badge');
 
-  const { eligible, classCode, sessionNumber } = checkTeacherPointEligibility(tpClass, tpSession);
+  const { eligible, isSupply, classCode, sessionNumber } = checkTeacherPointEligibility(tpClass, tpSession);
 
   if (!eligible) {
     if (lockedBox) lockedBox.style.display = 'block';
     if (activeBox) activeBox.style.display = 'none';
     if (lockedReason) {
-      const currentLabel = `${classCode || 'Chưa chọn lớp'} — ${sessionNumber ? `Buổi ${sessionNumber}` : 'Chưa chọn buổi'}`;
-      lockedReason.innerHTML = `Phiếu khảo sát Teacher Point chỉ áp dụng cho khối lớp <strong>Robotics (ROB)</strong> tại <strong>Buổi 4</strong> và <strong>Buổi 8</strong>. (Hiện tại: <strong>${escapeHtml(currentLabel)}</strong>).`;
+      if (isSupply) {
+        lockedReason.innerHTML = `Lớp <strong>${escapeHtml(classCode)}</strong> là lớp dạy thay (<strong>Supply</strong>) — giáo viên chủ nhiệm (LEC) sẽ phụ trách phiếu khảo sát Teacher Point.`;
+      } else {
+        const currentLabel = `${classCode || 'Chưa chọn lớp'} — ${sessionNumber ? `Buổi ${sessionNumber}` : 'Chưa chọn buổi'}`;
+        lockedReason.innerHTML = `Phiếu khảo sát Teacher Point chỉ áp dụng cho khối lớp <strong>Robotics (ROB)</strong> tại <strong>Buổi 4</strong> và <strong>Buổi 8</strong>. (Hiện tại: <strong>${escapeHtml(currentLabel)}</strong>).`;
+      }
     }
     return;
   }

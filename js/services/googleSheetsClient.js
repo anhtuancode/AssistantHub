@@ -241,12 +241,15 @@ export function checkFinalProjectEligibility(cls, session) {
     ? parseInt(session.sessionNumber, 10)
     : null;
 
-  const isC4K = Boolean(courseCode) && !NON_FINAL_PROJECT_C4K.has(courseCode);
+  const isSupply = Boolean(cls && cls.isSupply);
+  const isC4K = Boolean(courseCode) && !NON_FINAL_PROJECT_C4K.has(courseCode) && !isSupply;
   const isTargetSession = Number.isFinite(sessionNumber) && sessionNumber >= 10 && sessionNumber <= 14;
 
   let reason = '';
   if (!classCode) {
     reason = 'Chưa chọn lớp và buổi học.';
+  } else if (isSupply) {
+    reason = `Lớp ${classCode} là lớp dạy thay (Supply) — giáo viên chủ nhiệm (LEC) phụ trách sản phẩm cuối khóa.`;
   } else if (!courseCode) {
     reason = `Lớp ${classCode} không thuộc khối Coding (C4K).`;
   } else if (NON_FINAL_PROJECT_C4K.has(courseCode)) {
@@ -273,6 +276,9 @@ export function checkFinalProjectEligibility(cls, session) {
 export function analyzeClassSessionProgress(cls, sessions = [], minSession = 10) {
   const classCode = getClassCodeFromClass(cls);
   const courseCode = extractC4KCourseCode(cls);
+  if (cls && cls.isSupply) {
+    return { isC4K: false, courseCode: null, classCode, currentSession: 0, isAtLeast10: false, targetSessionObj: null };
+  }
   if (!courseCode || NON_FINAL_PROJECT_C4K.has(courseCode)) {
     return { isC4K: false, courseCode: null, classCode, currentSession: 0, isAtLeast10: false, targetSessionObj: null };
   }

@@ -1419,10 +1419,88 @@
     return (nowMs - finishMs) <= FINISHED_CLASS_GRACE_MS;
   }
 
+  function isSlotCommentDone(slot) {
+    const att = Array.isArray(slot && slot.studentAttendance) ? slot.studentAttendance : [];
+    if (att.length === 0) return false;
+    const nonAbsent = att.filter(a => String(a && a.status || '').toUpperCase() !== 'ABSENT');
+    if (nonAbsent.length > 0) {
+      return nonAbsent.every(a => a && a.comment && String(a.comment).trim().length > 0);
+    }
+    return att.some(a => a && a.comment && String(a.comment).trim().length > 0);
+  }
+
+  function isCurrentTeacherMatch(teacherObj, authInfo = {}) {
+    if (!teacherObj || typeof teacherObj !== 'object') return false;
+    const tId = String(teacherObj.id || teacherObj._id || '').trim();
+    const myTeacherId = String(authInfo.teacherId || '').trim();
+    const myUserId = String(authInfo.userId || '').trim();
+    if (tId && ((myTeacherId && tId === myTeacherId) || (myUserId && tId === myUserId))) {
+      return true;
+    }
+    const myEmail = String(authInfo.email || '').trim().toLowerCase();
+    const tEmail = String(teacherObj.email || '').trim().toLowerCase();
+    if (myEmail && tEmail && myEmail === tEmail) return true;
+
+    const myLocal = myEmail.includes('@') ? myEmail.split('@')[0] : myEmail;
+    const tUser = String(teacherObj.username || '').trim().toLowerCase();
+    if (myLocal && tUser && myLocal === tUser) return true;
+    return false;
+  }
+
+  function analyzeClassTeacherRole(cls, authInfo = {}) {
+    const defaultResult = { isSupply: false, isLec: true, supplySessions: [], isSupplyCompleted: false };
+    if (!cls || typeof cls !== 'object') return defaultResult;
+
+    let matchedCount = 0;
+    let hasLec = false;
+    const assignedSlots = [];
+
+    const classTeachers = Array.isArray(cls.teachers) ? cls.teachers : [];
+    for (const entry of classTeachers) {
+      if (!entry || !isCurrentTeacherMatch(entry.teacher, authInfo)) continue;
+      matchedCount++;
+      const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim().toUpperCase();
+      if (roleStr.includes('LEC')) hasLec = true;
+    }
+
+    const rawSlots = Array.isArray(cls.slots) ? cls.slots : [];
+    if (rawSlots.length > 0) {
+      const normalized = sortAndNormalizeSlots(rawSlots);
+      for (const { slot, sessionNumber } of normalized) {
+        const slotTeachers = Array.isArray(slot && slot.teachers) ? slot.teachers : [];
+        for (const entry of slotTeachers) {
+          if (!entry || !isCurrentTeacherMatch(entry.teacher, authInfo)) continue;
+          matchedCount++;
+          const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim().toUpperCase();
+          if (roleStr.includes('LEC')) {
+            hasLec = true;
+          } else {
+            assignedSlots.push({ sessionNumber, slot, roleStr });
+          }
+        }
+      }
+    }
+
+    if (matchedCount === 0 || hasLec) {
+      return defaultResult;
+    }
+
+    // Không có vai trò LEC ở lớp/buổi nào -> lớp dạy thay (Supply / non-LEC)
+    const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
+    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(x => isSlotCommentDone(x.slot));
+    return {
+      isSupply: true,
+      isLec: false,
+      supplySessions: uniqueSessions,
+      isSupplyCompleted
+    };
+  }
+
   async function scanClasses({ status = 'running', search = '', now = Date.now() } = {}) {
     const auth = await getValidAuth();
     const queries = getQueries();
     const teacherId = await resolveTeacherId(auth);
+    const teacherAuthInfo = { teacherId, userId: auth.userId, email: auth.email };
 
     const variables = {
       pageIndex: 0,
@@ -1447,6 +1525,7 @@
       const teacherName = cls.teachers?.[0]?.teacher?.fullName || cls.teachers?.[0]?.teacher?.username || '';
       const statusText = String(cls.status || '').trim();
       const finishTimeMs = resolveClassFinishTimeMs(cls);
+      const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo);
 
       return {
         id: cls.id,
@@ -1455,6 +1534,10 @@
         classCode: cleanCode,
         courseName,
         teacherName,
+        isSupply: roleInfo.isSupply,
+        isLec: roleInfo.isLec,
+        supplySessions: roleInfo.supplySessions,
+        isSupplyCompleted: roleInfo.isSupplyCompleted,
         title: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
         className: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
         scheduleText: `Mã: ${cleanCode}`,
@@ -3101,6 +3184,7 @@
     getStoredAuth,
     getValidAuth,
     refreshTokenFromBaseApi,
+    analyzeClassTeacherRole,
     scanClasses,
     selectClassAndScanSessions,
     getCachedSessionsFromContext,

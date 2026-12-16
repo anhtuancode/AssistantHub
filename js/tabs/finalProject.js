@@ -119,6 +119,7 @@ async function loadClassesFromCacheForFilter() {
   let missingSessions = false;
 
   for (const cls of classes) {
+    if (cls && cls.isSupply) continue;
     const courseCode = extractC4KCourseCode(cls);
     if (!courseCode) continue;
     const classId = cls.classId || cls.id || cls.link || getClassCodeFromClass(cls);
@@ -221,7 +222,7 @@ async function handleScanLmsClasses({ silent = false, forceRefresh = false } = {
       classes = (cached && cached.classes) || [];
     }
 
-    const c4kClasses = classes.filter(c => Boolean(extractC4KCourseCode(c)));
+    const c4kClasses = classes.filter(c => c && !c.isSupply && Boolean(extractC4KCourseCode(c)));
     const sheetsMap = await loadSavedSheetsMap();
     const scanned = [];
 

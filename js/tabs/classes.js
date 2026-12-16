@@ -62,6 +62,29 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+const COMPLETED_SUPPLY_KEY = 'mindx_completed_supply_sessions';
+
+function getCompletedSupplyKeys() {
+  try {
+    if (typeof localStorage === 'undefined') return new Set();
+    const raw = localStorage.getItem(COMPLETED_SUPPLY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+export function isSupplyClassCompleted(cls) {
+  if (!cls || !cls.isSupply) return false;
+  if (cls.isSupplyCompleted) return true;
+  const code = String(cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : '') || '').trim();
+  const sessions = Array.isArray(cls.supplySessions) ? cls.supplySessions : [];
+  if (!code || sessions.length === 0) return false;
+  const doneSet = getCompletedSupplyKeys();
+  return sessions.every(sNum => doneSet.has(`${code}_B${sNum}`));
+}
+
 export async function initClassesTab() {
   bindClassesEvents();
   if (loadedClasses.length === 0) {
@@ -70,6 +93,10 @@ export async function initClassesTab() {
       loadedClasses = cached.classes;
       classesCacheInfo = { fromCache: true, updatedAt: cached.updatedAt };
     }
+  }
+  if (selectedClass && isSupplyClassCompleted(selectedClass)) {
+    selectedClass = null;
+    selectedSessions = [];
   }
   renderClassesList();
   renderSessionsList();
@@ -149,11 +176,15 @@ function renderClassesList() {
   const countEl = document.getElementById('classes-count-badge');
   if (!container) return;
 
+  const visibleEntries = loadedClasses
+    .map((cls, origIdx) => ({ cls, origIdx }))
+    .filter(({ cls }) => !isSupplyClassCompleted(cls));
+
   if (countEl) {
-    countEl.textContent = loadedClasses.length;
+    countEl.textContent = visibleEntries.length;
   }
 
-  if (loadedClasses.length === 0) {
+  if (visibleEntries.length === 0) {
     container.innerHTML = `
       <div style="text-align: center; padding: 40px 20px; color: #64748B; background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 12px;">
         <div style="color: #94A3B8; margin-bottom: 10px; display: flex; justify-content: center;">${ICONS.folderOpen(30)}</div>
@@ -166,24 +197,30 @@ function renderClassesList() {
 
   const selectedId = getClassUniqueId(selectedClass);
 
-  container.innerHTML = loadedClasses.map((cls, idx) => {
+  container.innerHTML = visibleEntries.map(({ cls, origIdx }) => {
     const currentId = getClassUniqueId(cls);
     const isSelected = Boolean(selectedId) && selectedId === currentId;
-    const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${idx + 1}`));
+    const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${origIdx + 1}`));
     const stLower = String(cls.statusText || '').toLowerCase();
     const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
     const finishedBadge = isFinished
       ? ' <span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;">Đã kết thúc</span>'
       : '';
+    const supplySessionsText = Array.isArray(cls.supplySessions) && cls.supplySessions.length > 0
+      ? ` • Buổi ${cls.supplySessions.join(', ')}`
+      : '';
+    const supplyBadge = cls.isSupply
+      ? ` <span class="tag tag-yellow" style="font-size: 10px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;">Dạy thay (Supply${escapeHtml(supplySessionsText)})</span>`
+      : '';
 
     return `
-      <div class="class-card-item ${isSelected ? 'selected' : ''}" data-class-idx="${idx}">
+      <div class="class-card-item ${isSelected ? 'selected' : ''}" data-class-idx="${origIdx}">
         <div style="min-width: 0; flex: 1;">
-          <div class="class-card-title">${escapeHtml(cls.title)}${finishedBadge}</div>
+          <div class="class-card-title">${escapeHtml(cls.title)}${supplyBadge}${finishedBadge}</div>
           <div class="class-card-sub">Mã: ${escapeHtml(code)} ${cls.cells && cls.cells[2] ? `| ${escapeHtml(cls.cells[2])}` : ''}</div>
         </div>
         <div>
-          <button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm btn-select-class" data-class-idx="${idx}" ${isLoadingSessions ? 'disabled' : ''} style="white-space: nowrap;">
+          <button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm btn-select-class" data-class-idx="${origIdx}" ${isLoadingSessions ? 'disabled' : ''} style="white-space: nowrap;">
             ${isSelected ? (isLoadingSessions ? '⏳ Đang tải...' : 'Đang chọn') : 'Chọn lớp'}
           </button>
         </div>
@@ -352,20 +389,33 @@ function renderSessionsList() {
     return;
   }
 
+  const supplySet = new Set(
+    selectedClass && selectedClass.isSupply && Array.isArray(selectedClass.supplySessions)
+      ? selectedClass.supplySessions.map(n => Number(n))
+      : []
+  );
+
   container.innerHTML = selectedSessions.map((sess, idx) => {
     const isAvailable = sess.isAvailable !== false;
+    const isMySupplySession = supplySet.has(Number(sess.sessionNumber));
     const statusBadge = isAvailable
       ? '<span class="tag tag-green" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>'
       : `<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">${ICONS.lock(11)} Chưa diễn ra</span>`;
+    const supplySessionBadge = isMySupplySession
+      ? '<span class="tag tag-yellow" style="font-size: 11px; margin-left: 6px;">★ Bạn dạy thay (Supply)</span>'
+      : '';
+    const highlightStyle = isMySupplySession
+      ? 'style="border-color: #F59E0B; background: #FFFBEB;"'
+      : '';
 
     return `
-      <div class="session-card-item ${isAvailable ? '' : 'session-disabled'}" data-session-idx="${idx}">
+      <div class="session-card-item ${isAvailable ? '' : 'session-disabled'}" data-session-idx="${idx}" ${highlightStyle}>
         <div>
-          <div class="session-card-title">${escapeHtml(sess.title || `Buổi ${sess.sessionNumber}`)} ${statusBadge}</div>
+          <div class="session-card-title">${escapeHtml(sess.title || `Buổi ${sess.sessionNumber}`)} ${statusBadge}${supplySessionBadge}</div>
           <div class="session-card-sub">${escapeHtml(sess.subtext || (isAvailable ? `Buổi ${sess.sessionNumber} | Sẵn sàng điểm danh & nhận xét` : `Buổi ${sess.sessionNumber} | Chưa diễn ra`))}</div>
         </div>
         <div>
-          <button type="button" class="btn btn-secondary btn-sm btn-view-session" data-session-idx="${idx}" ${isAvailable ? '' : 'disabled title="Buổi học chưa diễn ra"'}>
+          <button type="button" class="btn ${isMySupplySession && isAvailable ? 'btn-primary' : 'btn-secondary'} btn-sm btn-view-session" data-session-idx="${idx}" ${isAvailable ? '' : 'disabled title="Buổi học chưa diễn ra"'}>
             ${isAvailable ? 'Xem' : 'Khóa'}
           </button>
         </div>
