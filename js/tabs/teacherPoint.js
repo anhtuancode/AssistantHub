@@ -9,6 +9,7 @@ import { ICONS } from '../services/icons.js';
 import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
 
 const DEFAULT_TP_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfyK41x_vyFztgjU1sTgJGLiHE1yvf7mmHuUQe5gUQDLQcO_Q/viewform';
+const STORAGE_KEY_TP_HISTORY = 'mindx_tp_submitted_history';
 
 let tpClass = null;
 let tpSession = null;
@@ -18,6 +19,84 @@ let tpRobScannedClasses = [];
 let tpIsScanning = false;
 let tpHasAutoScanned = false;
 let tpEventsBound = false;
+
+export function getTpHistoryKey(classCode, sessionNumber) {
+  return `${String(classCode || '').trim()}_B${parseInt(sessionNumber, 10) || 0}`;
+}
+
+export async function loadTpHistory() {
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      const res = await chrome.storage.local.get(STORAGE_KEY_TP_HISTORY);
+      return (res && res[STORAGE_KEY_TP_HISTORY]) || {};
+    }
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_TP_HISTORY);
+      return raw ? JSON.parse(raw) : {};
+    }
+  } catch (_) {}
+  return {};
+}
+
+export async function saveTpHistoryEntry(classCode, sessionNumber, entry) {
+  if (!classCode || !sessionNumber) return;
+  const map = await loadTpHistory();
+  map[getTpHistoryKey(classCode, sessionNumber)] = entry;
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      await chrome.storage.local.set({ [STORAGE_KEY_TP_HISTORY]: map });
+    } else if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_TP_HISTORY, JSON.stringify(map));
+    }
+  } catch (_) {}
+}
+
+/**
+ * Tìm các buổi B4/B8 hiện tại hoặc bị quên (chưa gửi TP) của 1 lớp ROB
+ */
+export function findEligibleOrMissedRobSessions(sessions = [], classCode = '', tpHistory = {}) {
+  if (!Array.isArray(sessions) || sessions.length === 0) return [];
+  if (!String(classCode || '').toUpperCase().includes('ROB')) return [];
+
+  const available = sessions
+    .filter(s => s && s.isAvailable !== false && Number.isFinite(parseInt(s.sessionNumber, 10)))
+    .sort((a, b) => parseInt(a.sessionNumber, 10) - parseInt(b.sessionNumber, 10));
+  if (available.length === 0) return [];
+
+  const latestNum = parseInt(available[available.length - 1].sessionNumber, 10);
+  const matches = [];
+
+  for (const sNum of [8, 4]) {
+    const sessObj = available.find(s => parseInt(s.sessionNumber, 10) === sNum);
+    if (!sessObj) continue;
+    const hKey = getTpHistoryKey(classCode, sNum);
+    const historyEntry = tpHistory[hKey] || null;
+    const isSent = Boolean(historyEntry && historyEntry.sentCount > 0);
+    const isLmsCompleted = Boolean(sessObj.isCompleted);
+
+    if (sNum === latestNum) {
+      matches.push({
+        sessionNumber: sNum,
+        targetSessionObj: sessObj,
+        isCurrent: true,
+        isMissed: false,
+        tpHistory: historyEntry,
+        isLmsCompleted
+      });
+    } else if (sNum < latestNum && !isSent && (latestNum - sNum <= 2 || !isLmsCompleted)) {
+      matches.push({
+        sessionNumber: sNum,
+        targetSessionObj: sessObj,
+        isCurrent: false,
+        isMissed: true,
+        tpHistory: null,
+        isLmsCompleted
+      });
+    }
+  }
+
+  return matches;
+}
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -65,35 +144,31 @@ export function setTeacherPointContext(cls, session, students = []) {
 function updateSidebarReminderBadge() {
   const badge = document.getElementById('sidebar-tp-badge');
   if (!badge) return;
-  const { eligible, sessionNumber } = checkTeacherPointEligibility(tpClass, tpSession);
-  if (eligible) {
-    badge.textContent = `Buổi ${sessionNumber}`;
+
+  const targetList = tpRobScannedClasses.filter(x => x.isTargetSession);
+  const pendingCount = targetList.filter(x => !x.tpHistory || x.tpHistory.sentCount === 0).length;
+
+  if (pendingCount > 0) {
+    badge.className = 'tag tag-red';
+    badge.textContent = `${pendingCount} chưa gửi`;
     badge.style.display = 'inline-block';
     return;
   }
-  const eligibleRobCount = tpRobScannedClasses.filter(x => x.isTargetSession).length;
-  if (eligibleRobCount > 0) {
-    badge.textContent = `${eligibleRobCount} lớp`;
+  if (targetList.length > 0) {
+    badge.className = 'tag tag-green';
+    badge.textContent = '✓ Đủ';
+    badge.style.display = 'inline-block';
+    return;
+  }
+
+  const { eligible, sessionNumber } = checkTeacherPointEligibility(tpClass, tpSession);
+  if (eligible) {
+    badge.className = 'tag tag-red';
+    badge.textContent = `Buổi ${sessionNumber}`;
     badge.style.display = 'inline-block';
   } else {
     badge.style.display = 'none';
   }
-}
-
-function getLatestAvailableSession(sessions = []) {
-  let latestNum = 0;
-  let latestObj = null;
-  if (!Array.isArray(sessions)) return { currentSession: 0, targetSessionObj: null };
-  const sorted = [...sessions].sort((a, b) => (Number(a.sessionNumber) || 0) - (Number(b.sessionNumber) || 0));
-  for (const s of sorted) {
-    const sNum = parseInt(s.sessionNumber, 10);
-    if (!Number.isFinite(sNum)) continue;
-    if (s.isAvailable !== false && sNum >= latestNum) {
-      latestNum = sNum;
-      latestObj = s;
-    }
-  }
-  return { currentSession: latestNum, targetSessionObj: latestObj };
 }
 
 async function loadRobClassesFromCache() {
@@ -104,6 +179,7 @@ async function loadRobClassesFromCache() {
     return false;
   }
 
+  const tpHistory = await loadTpHistory();
   const items = [];
   let missingSessions = false;
   for (const cls of classes) {
@@ -116,15 +192,25 @@ async function loadRobClassesFromCache() {
       missingSessions = true;
       continue;
     }
-    const { currentSession, targetSessionObj } = getLatestAvailableSession(sessions);
-    items.push({
-      cls,
-      classId,
-      classCode,
-      currentSession,
-      targetSessionObj,
-      isTargetSession: currentSession === 4 || currentSession === 8
-    });
+    const matches = findEligibleOrMissedRobSessions(sessions, classCode, tpHistory);
+    if (matches.length === 0) {
+      items.push({ cls, classId, classCode, currentSession: 0, isTargetSession: false });
+    } else {
+      matches.forEach(m => {
+        items.push({
+          key: getTpHistoryKey(classCode, m.sessionNumber),
+          cls,
+          classId,
+          classCode,
+          currentSession: m.sessionNumber,
+          targetSessionObj: m.targetSessionObj,
+          isMissed: m.isMissed,
+          tpHistory: m.tpHistory,
+          isLmsCompleted: m.isLmsCompleted,
+          isTargetSession: true
+        });
+      });
+    }
   }
   tpRobScannedClasses = items;
   return !missingSessions;
@@ -166,12 +252,29 @@ function renderTpRobClassesList() {
   }
 
   const activeCode = getClassCode(tpClass);
+  const activeSession = tpSession ? parseInt(tpSession.sessionNumber, 10) : 0;
   container.innerHTML = eligibleList.map(item => {
-    const isSelected = activeCode && activeCode === item.classCode;
+    const isSelected = activeCode && activeCode === item.classCode && activeSession === item.currentSession;
+    const sessionTag = item.isMissed
+      ? `<span class="tag tag-yellow" style="font-size: 10.5px; padding: 1px 6px;">Quên B${item.currentSession}</span>`
+      : `<span class="tag tag-red" style="font-size: 10.5px; padding: 1px 6px;">Buổi ${item.currentSession}</span>`;
+    const tpStatusLine = (item.tpHistory && item.tpHistory.sentCount > 0)
+      ? `<span style="font-size: 11px; color: #16A34A; font-weight: 600;">● Đã gửi (${item.tpHistory.sentCount}/${item.tpHistory.totalCount})</span>`
+      : `<span style="font-size: 11px; color: #DC2626; font-weight: 600;">● Chưa gửi TP</span>`;
+    const lmsStatusLine = item.isLmsCompleted
+      ? `<span style="font-size: 10.5px; color: #059669;">✓ Đã nhận xét LMS</span>`
+      : `<span style="font-size: 10.5px; color: #D97706;">○ Chưa nhận xét LMS</span>`;
+
     return `
-      <button type="button" data-tp-select-class="${escapeHtml(item.classCode)}" style="width: 100%; text-align: left; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1.5px solid ${isSelected ? '#E31E24' : '#E2E8F0'}; background: ${isSelected ? '#FEF2F2' : '#FFFFFF'}; border-radius: 10px;">
-        <strong style="font-size: 12.5px; color: #0F172A;">${escapeHtml(item.classCode)}</strong>
-        <span class="tag tag-red" style="font-size: 10.5px; padding: 1px 6px;">Buổi ${item.currentSession}</span>
+      <button type="button" data-tp-select-key="${escapeHtml(item.key)}" data-tp-select-class="${escapeHtml(item.classCode)}" style="width: 100%; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border: 1.5px solid ${isSelected ? '#E31E24' : '#E2E8F0'}; background: ${isSelected ? '#FEF2F2' : '#FFFFFF'}; border-radius: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+          <strong style="font-size: 12.5px; color: #0F172A;">${escapeHtml(item.classCode)}</strong>
+          ${sessionTag}
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; flex-wrap: wrap;">
+          ${tpStatusLine}
+          ${lmsStatusLine}
+        </div>
       </button>
     `;
   }).join('');
@@ -205,6 +308,7 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
       : ((await getCachedClasses(24 * 60 * 60 * 1000))?.classes || []);
 
     const robClasses = classes.filter(c => getClassCode(c).toUpperCase().includes('ROB'));
+    const tpHistory = await loadTpHistory();
     const scanned = [];
 
     for (let i = 0; i < robClasses.length; i++) {
@@ -235,15 +339,25 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
         } catch (_) {}
       }
 
-      const { currentSession, targetSessionObj } = getLatestAvailableSession(sessions);
-      scanned.push({
-        cls,
-        classId,
-        classCode,
-        currentSession,
-        targetSessionObj,
-        isTargetSession: currentSession === 4 || currentSession === 8
-      });
+      const matches = findEligibleOrMissedRobSessions(sessions, classCode, tpHistory);
+      if (matches.length === 0) {
+        scanned.push({ cls, classId, classCode, currentSession: 0, isTargetSession: false });
+      } else {
+        matches.forEach(m => {
+          scanned.push({
+            key: getTpHistoryKey(classCode, m.sessionNumber),
+            cls,
+            classId,
+            classCode,
+            currentSession: m.sessionNumber,
+            targetSessionObj: m.targetSessionObj,
+            isMissed: m.isMissed,
+            tpHistory: m.tpHistory,
+            isLmsCompleted: m.isLmsCompleted,
+            isTargetSession: true
+          });
+        });
+      }
     }
 
     tpRobScannedClasses = scanned;
@@ -270,14 +384,14 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
   }
 }
 
-async function handleSelectRobClass(classCode) {
-  const item = tpRobScannedClasses.find(x => x.classCode === classCode);
+async function handleSelectRobClass(selectKey) {
+  const item = tpRobScannedClasses.find(x => x.key === selectKey || x.classCode === selectKey);
   if (!item) return;
 
   const statusEl = document.getElementById('tp-rob-status');
   if (statusEl) {
     statusEl.style.display = 'block';
-    statusEl.textContent = `Đang nạp ${classCode} (Buổi ${item.currentSession})...`;
+    statusEl.textContent = `Đang nạp ${item.classCode} (Buổi ${item.currentSession})...`;
   }
 
   try {
@@ -303,11 +417,11 @@ async function handleSelectRobClass(classCode) {
       statusEl.style.display = 'none';
       statusEl.textContent = '';
     }
-    toast.success(`Đã nạp ${students.length} học viên lớp ${classCode} (Buổi ${item.currentSession})!`);
+    toast.success(`Đã nạp ${students.length} học viên lớp ${item.classCode} (Buổi ${item.currentSession})!`);
     await initTeacherPointTab();
   } catch (err) {
     if (statusEl) statusEl.textContent = err.message || 'Lỗi tải học viên.';
-    toast.error(err.message || `Không thể tải lớp ${classCode}.`);
+    toast.error(err.message || `Không thể tải lớp ${item.classCode}.`);
   }
 }
 
@@ -352,6 +466,40 @@ export async function initTeacherPointTab() {
   if (activeBox) activeBox.style.display = 'block';
   if (eligibleBadge) {
     eligibleBadge.textContent = `Đủ điều kiện — ${classCode} (Buổi ${sessionNumber})`;
+  }
+
+  const lmsBadge = document.getElementById('tp-lms-status-badge');
+  const scannedMatch = tpRobScannedClasses.find(x => x.classCode === classCode && x.currentSession === sessionNumber);
+  const isLmsDone = Boolean((tpSession && tpSession.isCompleted) || (scannedMatch && scannedMatch.isLmsCompleted));
+  if (lmsBadge) {
+    lmsBadge.style.display = 'inline-block';
+    lmsBadge.className = isLmsDone ? 'tag tag-green' : 'tag tag-yellow';
+    lmsBadge.textContent = isLmsDone ? '✓ Đã nhận xét LMS' : '○ Chưa nhận xét LMS';
+  }
+
+  const tpHistory = await loadTpHistory();
+  const hEntry = tpHistory[getTpHistoryKey(classCode, sessionNumber)] || null;
+  const submittedBanner = document.getElementById('tp-submitted-banner');
+  if (submittedBanner) {
+    if (hEntry && hEntry.sentCount > 0) {
+      const timeLabel = hEntry.submittedAt
+        ? new Date(hEntry.submittedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+        : '';
+      submittedBanner.textContent = `✓ Đã gửi Teacher Point Buổi ${sessionNumber} cho ${hEntry.sentCount}/${hEntry.totalCount} học viên${timeLabel ? ` (lúc ${timeLabel})` : ''}. Bạn có thể tick thêm học viên nếu cần gửi bổ sung.`;
+      submittedBanner.style.display = 'block';
+    } else {
+      submittedBanner.style.display = 'none';
+    }
+  }
+
+  if (hEntry && Array.isArray(hEntry.sentNames) && hEntry.sentNames.length > 0) {
+    const sentSet = new Set(hEntry.sentNames.map(n => String(n).trim().toLowerCase()));
+    tpStudents.forEach(st => {
+      if (st.tpStatus === 'pending' && sentSet.has(String(st.name || '').trim().toLowerCase())) {
+        st.tpStatus = 'sent';
+        st.selected = false;
+      }
+    });
   }
 
   const formUrlInp = document.getElementById('input-tp-form-url');
@@ -458,8 +606,8 @@ function bindTeacherPointEvents() {
       robList.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-tp-select-class]');
         if (!btn) return;
-        const code = btn.getAttribute('data-tp-select-class');
-        if (code) handleSelectRobClass(code);
+        const key = btn.getAttribute('data-tp-select-key') || btn.getAttribute('data-tp-select-class');
+        if (key) handleSelectRobClass(key);
       });
     }
   }
@@ -556,6 +704,42 @@ function bindTeacherPointEvents() {
 
       updateTpProgress(true, `Hoàn tất ${sentCount}/${targets.length} học viên!`, 100);
       btnSubmitAll.disabled = false;
+
+      if (sentCount > 0) {
+        const prevMap = await loadTpHistory();
+        const hKey = getTpHistoryKey(classCode, sessionNumber);
+        const prevSent = (prevMap[hKey] && Array.isArray(prevMap[hKey].sentNames)) ? prevMap[hKey].sentNames : [];
+        const allSentNames = Array.from(new Set([
+          ...prevSent,
+          ...tpStudents.filter(s => s.tpStatus === 'sent').map(s => s.name)
+        ]));
+        const totalPresent = tpStudents.filter(s => s.attendance !== 'ABSENT').length || tpStudents.length;
+        const nextEntry = {
+          classCode,
+          sessionNumber,
+          sentCount: allSentNames.length,
+          totalCount: totalPresent,
+          sentNames: allSentNames,
+          submittedAt: Date.now()
+        };
+        await saveTpHistoryEntry(classCode, sessionNumber, nextEntry);
+
+        const matchItem = tpRobScannedClasses.find(x => x.classCode === classCode && x.currentSession === sessionNumber);
+        if (matchItem) {
+          matchItem.tpHistory = nextEntry;
+          matchItem.isMissed = false;
+        }
+        renderTpRobClassesList();
+        updateSidebarReminderBadge();
+
+        const submittedBanner = document.getElementById('tp-submitted-banner');
+        if (submittedBanner) {
+          const timeLabel = new Date(nextEntry.submittedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+          submittedBanner.textContent = `✓ Đã gửi Teacher Point Buổi ${sessionNumber} cho ${nextEntry.sentCount}/${nextEntry.totalCount} học viên (lúc ${timeLabel}).`;
+          submittedBanner.style.display = 'block';
+        }
+      }
+
       if (errCount === 0) {
         toast.success(`Đã gửi Teacher Point thành công cho ${sentCount}/${targets.length} học viên.`);
       } else {

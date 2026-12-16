@@ -320,6 +320,10 @@ function renderFilteredClassesList() {
     const sheetDot = item.hasSheet
       ? '<span style="font-size: 11px; color: #16A34A; font-weight: 600;">● Đã có Sheet</span>'
       : '<span style="font-size: 11px; color: #94A3B8;">● Chưa tạo</span>';
+    const isLmsDone = Boolean(item.targetSessionObj && item.targetSessionObj.isCompleted);
+    const lmsTag = isLmsDone
+      ? '<span style="font-size: 10.5px; color: #059669;">✓ Đã NX LMS</span>'
+      : '<span style="font-size: 10.5px; color: #D97706;">○ Chưa NX LMS</span>';
 
     return `
       <button type="button" class="fp-class-card" data-fp-select-class="${escapeHtml(item.classCode)}" style="width: 100%; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1.5px solid ${isSelected ? '#E31E24' : '#E2E8F0'}; background: ${isSelected ? '#FEF2F2' : '#FFFFFF'}; border-radius: 10px; transition: all 0.15s ease;">
@@ -327,9 +331,12 @@ function renderFilteredClassesList() {
           <strong style="font-size: 13px; color: #0F172A;">${escapeHtml(item.classCode)}</strong>
           <span class="tag tag-red" style="font-size: 10.5px; padding: 1px 6px;">Buổi ${item.currentSession}</span>
         </div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
           <span class="tag tag-blue" style="font-size: 10.5px; padding: 1px 6px;">${escapeHtml(item.courseCode)}</span>
           ${sheetDot}
+        </div>
+        <div style="display: flex; justify-content: flex-end;">
+          ${lmsTag}
         </div>
       </button>
     `;
