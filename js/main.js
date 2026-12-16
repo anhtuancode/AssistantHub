@@ -10,6 +10,7 @@ import { initReviewTab } from './tabs/review.js';
 import { initCurriculumTab } from './tabs/curriculum.js';
 import { initZaloTab } from './tabs/zalo.js';
 import { initTeacherPointTab } from './tabs/teacherPoint.js';
+import { initFinalProjectTab, preloadFinalProjectClasses } from './tabs/finalProject.js';
 import { apiRequest } from './services/apiBridge.js';
 
 let activeTab = 'tab-config';
@@ -42,6 +43,10 @@ const TAB_METADATA = {
   'tab-teacher-point': {
     title: 'Teacher Point (Khảo sát Robotics)',
     subtitle: 'Gửi nhanh phiếu khảo sát Teacher Point cho khối Robotics (ROB) tại Buổi 4 và Buổi 8.'
+  },
+  'tab-final-project': {
+    title: 'Tiến độ sản phẩm cuối khóa',
+    subtitle: 'Tự động lọc các lớp C4K từ Buổi 10 trở đi, tạo Google Sheet lớp và chấm lọc tiến độ học viên.'
   }
 };
 
@@ -98,11 +103,14 @@ export function switchTab(tabId, params = null) {
     );
   } else if (tabId === 'tab-teacher-point') {
     initTeacherPointTab();
+  } else if (tabId === 'tab-final-project') {
+    initFinalProjectTab();
   }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   cleanupExpiredSessionDrafts();
+  preloadFinalProjectClasses();
 
   // Gắn sự kiện chuyển tab trên Sidebar
   document.querySelectorAll('.nav-btn').forEach(btn => {

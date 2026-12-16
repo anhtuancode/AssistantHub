@@ -10,6 +10,7 @@ import { curriculumService } from '../services/curriculum.js';
 import { toast } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
 import { setTeacherPointContext } from './teacherPoint.js';
+import { setFinalProjectContext } from './finalProject.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest } from '../services/apiBridge.js';
 import {
@@ -832,6 +833,7 @@ export function setSelectedClassAndSession(cls, session) {
   if (summaryBox) summaryBox.value = '';
   updateSummaryPreview('');
   setTeacherPointContext(cls, session, []);
+  setFinalProjectContext(cls, session, []);
   updateHeaderInfo();
   syncStyleConfigForActiveClass();
   loadSessionDataFromLms();
@@ -1202,6 +1204,7 @@ async function loadStudentsForSession() {
       await handleSessionExpiredIfAny(res);
       currentStudents = [];
       setTeacherPointContext(currentClass, currentSession, []);
+      setFinalProjectContext(currentClass, currentSession, []);
       renderStudentsErrorBanner({
         code: (res && res.code) || 'API_ERROR',
         message: (res && (res.message || res.error)) || 'Không thể tải danh sách học viên từ MindX LMS.'
@@ -1212,6 +1215,7 @@ async function loadStudentsForSession() {
     console.warn('[Students] Lỗi nạp học viên:', err);
     currentStudents = [];
     setTeacherPointContext(currentClass, currentSession, []);
+    setFinalProjectContext(currentClass, currentSession, []);
     renderStudentsErrorBanner({
       code: (err && err.code) || 'NETWORK_ERROR',
       message: (err && err.message) || 'Lỗi kết nối khi tải danh sách học viên.'
@@ -1221,6 +1225,7 @@ async function loadStudentsForSession() {
 
   if (countBadge) countBadge.textContent = currentStudents.length;
   setTeacherPointContext(currentClass, currentSession, currentStudents);
+  setFinalProjectContext(currentClass, currentSession, currentStudents);
   renderStudentsTable();
 }
 

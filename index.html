@@ -54,6 +54,11 @@
           <span class="label">Teacher Point</span>
           <span id="sidebar-tp-badge" class="tag tag-red" style="display: none; font-size: 10px; padding: 1px 6px;"></span>
         </button>
+        <button class="nav-btn" data-tab="tab-final-project">
+          <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+          <span class="label">Tiến độ sản phẩm cuối khóa</span>
+          <span id="sidebar-fp-badge" class="tag tag-blue" style="display: none; font-size: 10px; padding: 1px 6px;"></span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -834,6 +839,119 @@
                     </thead>
                     <tbody id="tp-students-tbody"></tbody>
                   </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================
+             PAGE 8: TIẾN ĐỘ SẢN PHẨM CUỐI KHÓA (C4K)
+             ======================================================== -->
+        <section id="tab-final-project" class="tab-pane">
+          <!-- Thanh trạng thái Google Drive góc trên -->
+          <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px;">
+            <span id="fp-auth-status-badge" class="tag tag-yellow">Đang kiểm tra...</span>
+            <button type="button" id="btn-fp-google-connect" class="btn btn-primary btn-sm">Kết nối Google Drive</button>
+            <button type="button" id="btn-fp-google-disconnect" class="btn btn-secondary btn-sm" style="display: none;" title="Ngắt kết nối Google">Ngắt kết nối</button>
+          </div>
+
+          <div id="fp-oauth-placeholder-warn" style="display: none; margin-bottom: 10px; padding: 10px 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; color: #991B1B; font-size: 12px;">
+            <strong>Lưu ý:</strong> Chưa cấu hình Google OAuth Client ID trong <code>manifest.json</code>.
+          </div>
+
+          <div style="display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start;">
+            <!-- Cột trái: Danh sách lớp C4K đang ở Buổi >= 10 -->
+            <div class="card" style="position: sticky; top: 12px;">
+              <div class="card-header space-between" style="padding: 10px 14px;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <h3 style="margin: 0; font-size: 14px;">Lớp Buổi ≥ 10</h3>
+                  <span id="fp-classes-count-badge" class="tag tag-blue">0</span>
+                </div>
+                <button type="button" id="btn-fp-scan-classes" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 12px;" title="Quét lại lớp từ LMS">
+                  ↻
+                </button>
+              </div>
+              <div class="card-body" style="padding: 10px;">
+                <div id="fp-scan-status" class="text-muted" style="display: none; font-size: 11px; margin-bottom: 8px;"></div>
+                <div id="fp-classes-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto;"></div>
+              </div>
+            </div>
+
+            <!-- Cột phải: Không gian thực hành của lớp đang chọn -->
+            <div>
+              <div id="fp-no-class-prompt" class="card" style="padding: 42px 24px; text-align: center;">
+                <h3 style="margin: 0 0 6px 0; font-size: 15.5px; color: #0F172A;">Chọn một lớp ở cột bên trái</h3>
+                <p class="text-muted" style="margin: 0; font-size: 12.5px;">
+                  Chỉ hiển thị các lớp <strong>C4K</strong> đang ở <strong>Buổi 10 trở đi</strong>.
+                </p>
+              </div>
+
+              <div id="fp-workspace-box" style="display: none;">
+                <!-- Card 1: Google Sheet Sản phẩm lớp (gọn 1 dòng) -->
+                <div class="card" style="margin-bottom: 14px;">
+                  <div class="card-header space-between" style="padding: 12px 16px; flex-wrap: wrap; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                      <h3 style="margin: 0; font-size: 14.5px;">1. Google Sheet lớp</h3>
+                      <span id="fp-eligible-badge" class="tag tag-green">-</span>
+                    </div>
+                    <div id="fp-create-sheet-box">
+                      <button type="button" id="btn-fp-create-sheet" class="btn btn-primary btn-sm">
+                        Tạo Google Sheet (Buổi 10–13)
+                      </button>
+                    </div>
+                    <div id="fp-sheet-info-box" style="display: none;">
+                      <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                        <a id="fp-sheet-url-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration: none;">Mở Sheet</a>
+                        <button type="button" id="btn-fp-copy-link" class="btn btn-secondary btn-sm">Copy Link</button>
+                        <button type="button" id="btn-fp-reset-sheet" class="btn btn-secondary btn-sm">Đổi Sheet</button>
+                        <button type="button" id="btn-fp-sync-eval" class="btn btn-primary btn-sm">↻ Đồng bộ &amp; Chấm</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 2: Theo dõi & Chấm tự động -->
+                <div class="card">
+                  <div class="card-header space-between" style="padding: 12px 16px; flex-wrap: wrap; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                      <h3 style="margin: 0; font-size: 14.5px;">2. Tiến độ học viên</h3>
+                      <span class="tag tag-blue">Tổng: <strong id="fp-kpi-total">0</strong></span>
+                      <span class="tag tag-green">Đạt: <strong id="fp-kpi-good">0</strong></span>
+                      <span class="tag tag-yellow">Chưa tốt: <strong id="fp-kpi-needs">0</strong></span>
+                      <span class="tag tag-red">Chưa làm: <strong id="fp-kpi-not-started">0</strong></span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                      <div id="fp-filter-group" style="display: flex; gap: 4px;">
+                        <button type="button" class="btn btn-primary btn-sm active" data-fp-filter="all">Tất cả</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="not_started">Chưa làm</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="needs_work">Chưa tốt</button>
+                        <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="good">Đạt</button>
+                      </div>
+                      <button type="button" id="btn-fp-copy-reminder" class="btn btn-secondary btn-sm">Copy nhắc Zalo</button>
+                    </div>
+                  </div>
+                  <div class="card-body" style="padding: 12px 16px;">
+                    <div id="fp-empty-eval-box" class="text-muted" style="text-align: center; padding: 20px; font-size: 12.5px;">
+                      Chưa có dữ liệu. Bấm <strong>"↻ Đồng bộ &amp; Chấm"</strong> để tải tiến độ.
+                    </div>
+                    <div style="overflow-x: auto;">
+                      <table class="students-table">
+                        <thead>
+                          <tr>
+                            <th style="width: 44px; white-space: nowrap;">STT</th>
+                            <th style="white-space: nowrap;">HỌ VÀ TÊN</th>
+                            <th style="white-space: nowrap;">CHỦ ĐỀ SẢN PHẨM</th>
+                            <th style="width: 100px; white-space: nowrap;">TÍNH NĂNG</th>
+                            <th style="width: 85px; white-space: nowrap;">BUỔI</th>
+                            <th style="width: 130px; white-space: nowrap;">TIẾN ĐỘ</th>
+                            <th style="white-space: nowrap;">TRẠNG THÁI</th>
+                          </tr>
+                        </thead>
+                        <tbody id="fp-students-tbody"></tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

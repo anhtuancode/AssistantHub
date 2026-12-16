@@ -2806,6 +2806,7 @@ async function main() {
     const rawToast = `data:text/javascript;base64,${Buffer.from('export const toast = {};', 'utf8').toString('base64')}`;
     const rawGuard = `data:text/javascript;base64,${Buffer.from('export function handleSessionExpiredIfAny() {}', 'utf8').toString('base64')}`;
     const rawTp = `data:text/javascript;base64,${Buffer.from('export function setTeacherPointContext() {}', 'utf8').toString('base64')}`;
+    const rawFp = `data:text/javascript;base64,${Buffer.from('export function setFinalProjectContext() {}', 'utf8').toString('base64')}`;
     const rawIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = {};', 'utf8').toString('base64')}`;
     const rawBridge = `data:text/javascript;base64,${Buffer.from('export function apiRequest() {}', 'utf8').toString('base64')}`;
     const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
@@ -2819,6 +2820,7 @@ async function main() {
       .replace("from '../services/toast.js'", `from '${rawToast}'`)
       .replace("from '../services/sessionGuard.js'", `from '${rawGuard}'`)
       .replace("from './teacherPoint.js'", `from '${rawTp}'`)
+      .replace("from './finalProject.js'", `from '${rawFp}'`)
       .replace("from '../services/icons.js'", `from '${rawIcons}'`)
       .replace("from '../services/apiBridge.js'", `from '${rawBridge}'`)
       .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`);
@@ -3478,6 +3480,7 @@ async function main() {
     const rawToast = `data:text/javascript;base64,${Buffer.from('export const toast = {};', 'utf8').toString('base64')}`;
     const rawGuard = `data:text/javascript;base64,${Buffer.from('export function handleSessionExpiredIfAny() {}', 'utf8').toString('base64')}`;
     const rawTp = `data:text/javascript;base64,${Buffer.from('export function setTeacherPointContext() {}', 'utf8').toString('base64')}`;
+    const rawFp = `data:text/javascript;base64,${Buffer.from('export function setFinalProjectContext() {}', 'utf8').toString('base64')}`;
     const rawIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = {};', 'utf8').toString('base64')}`;
     const rawBridge = `data:text/javascript;base64,${Buffer.from('export function apiRequest() {}', 'utf8').toString('base64')}`;
     const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
@@ -3490,6 +3493,7 @@ async function main() {
       .replace("from '../services/toast.js'", `from '${rawToast}'`)
       .replace("from '../services/sessionGuard.js'", `from '${rawGuard}'`)
       .replace("from './teacherPoint.js'", `from '${rawTp}'`)
+      .replace("from './finalProject.js'", `from '${rawFp}'`)
       .replace("from '../services/icons.js'", `from '${rawIcons}'`)
       .replace("from '../services/apiBridge.js'", `from '${rawBridge}'`)
       .replace("from '../config/commentStyles.js'", `from '${stylesUrl}'`);

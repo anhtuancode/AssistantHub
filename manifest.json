@@ -23,8 +23,16 @@
     "tabs",
     "scripting",
     "storage",
-    "webRequest"
+    "webRequest",
+    "identity"
   ],
+  "oauth2": {
+    "client_id": "463678744722-inuci6gd39vcemgncrtjtfi4b3km1unk.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/spreadsheets"
+    ]
+  },
   "host_permissions": [
     "https://lms.mindx.edu.vn/*",
     "https://base.mindx.edu.vn/*",
@@ -37,7 +45,9 @@
     "https://openrouter.ai/*",
     "https://docs.google.com/*",
     "https://forms.gle/*",
-    "https://tinyurl.com/*"
+    "https://tinyurl.com/*",
+    "https://sheets.googleapis.com/*",
+    "https://www.googleapis.com/*"
   ],
   "content_scripts": [
     {
