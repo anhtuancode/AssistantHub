@@ -128,6 +128,50 @@ async function loadClassesFromCacheForFilter() {
   fpScannedClasses = items;
 }
 
+function renderClassesSkeleton() {
+  const container = document.getElementById('fp-classes-list');
+  if (!container) return;
+  container.innerHTML = `
+    <div class="mh-loading-bar"></div>
+    ${Array.from({ length: 4 }, () => `
+      <div class="mh-skeleton-card">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+          <div class="mh-skeleton mh-skeleton-line" style="width: 65%;"></div>
+          <div class="mh-skeleton mh-skeleton-line" style="width: 40%; height: 10px;"></div>
+        </div>
+        <div class="mh-skeleton mh-skeleton-pill" style="width: 56px;"></div>
+      </div>
+    `).join('')}
+  `;
+}
+
+function renderEvalLoadingState(isLoading, message = 'Đang đồng bộ & chấm tiến độ từ Google Sheet...') {
+  const tbody = document.getElementById('fp-students-tbody');
+  const emptyBox = document.getElementById('fp-empty-eval-box');
+  if (!isLoading) return;
+  if (emptyBox) emptyBox.style.display = 'none';
+  if (tbody) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="padding: 18px 14px;">
+          <div class="mh-loading-bar"></div>
+          <div style="font-size: 12.5px; color: #64748B; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+            <span class="mh-spinner" style="color: #E31E24;"></span>
+            <span>${escapeHtml(message)}</span>
+          </div>
+          ${Array.from({ length: 4 }, () => `
+            <div class="mh-skeleton-card" style="margin-bottom: 6px;">
+              <div class="mh-skeleton mh-skeleton-line" style="width: 24%;"></div>
+              <div class="mh-skeleton mh-skeleton-line" style="width: 30%;"></div>
+              <div class="mh-skeleton mh-skeleton-pill" style="width: 80px;"></div>
+            </div>
+          `).join('')}
+        </td>
+      </tr>
+    `;
+  }
+}
+
 async function handleScanLmsClasses({ silent = false } = {}) {
   if (fpIsScanning) return;
   fpIsScanning = true;
@@ -141,6 +185,9 @@ async function handleScanLmsClasses({ silent = false } = {}) {
   if (statusEl) {
     statusEl.style.display = 'block';
     statusEl.textContent = 'Đang quét lớp từ LMS...';
+  }
+  if (fpScannedClasses.length === 0) {
+    renderClassesSkeleton();
   }
 
   try {
@@ -280,6 +327,15 @@ async function handleSelectFilteredClass(classCode) {
     statusEl.textContent = `Đang tải ${classCode}...`;
   }
 
+  // Mở khung workspace ngay để hiển thị trang load skeleton giống các tab khác
+  const emptyPrompt = document.getElementById('fp-no-class-prompt');
+  const workspaceBox = document.getElementById('fp-workspace-box');
+  const activeBadge = document.getElementById('fp-eligible-badge');
+  if (emptyPrompt) emptyPrompt.style.display = 'none';
+  if (workspaceBox) workspaceBox.style.display = 'block';
+  if (activeBadge) activeBadge.textContent = `${classCode} • Đang tải...`;
+  renderEvalLoadingState(true, `Đang tải danh sách học viên lớp ${classCode}...`);
+
   try {
     await apiRequest('/api/automation/classes/select', {
       method: 'POST',
@@ -307,7 +363,6 @@ async function handleSelectFilteredClass(classCode) {
       statusEl.style.display = 'none';
       statusEl.textContent = '';
     }
-    toast.success(`Đã nạp ${students.length} học viên lớp ${classCode}!`);
     renderFilteredClassesList();
     await refreshWorkspaceUI();
   } catch (err) {
@@ -338,6 +393,12 @@ async function refreshWorkspaceUI() {
   }
 
   await refreshSheetStateUI();
+
+  // Nếu lớp đã có Sheet và chưa đồng bộ phiên này -> tự động đồng bộ & hiển thị luôn
+  const meta = await getClassSheetMeta(classCode);
+  if (meta && meta.spreadsheetId && fpEvaluations.length === 0) {
+    await handleSyncAndEvaluate({ silent: true });
+  }
 }
 
 async function refreshAuthStatusUI() {
@@ -516,13 +577,13 @@ async function handleCreateSheet() {
   }
 }
 
-async function handleSyncAndEvaluate() {
+async function handleSyncAndEvaluate({ silent = false } = {}) {
   const classCode = getClassCodeFromClass(fpClass);
   const meta = await getClassSheetMeta(classCode);
   const btn = document.getElementById('btn-fp-sync-eval');
 
   if (!meta || !meta.spreadsheetId) {
-    toast.warning('Lớp này chưa có Google Sheet. Hãy tạo mới trước.');
+    if (!silent) toast.warning('Lớp này chưa có Google Sheet. Hãy tạo mới trước.');
     return;
   }
 
@@ -530,6 +591,7 @@ async function handleSyncAndEvaluate() {
     btn.disabled = true;
     btn.textContent = 'Đang đồng bộ...';
   }
+  renderEvalLoadingState(true, 'Đang đồng bộ & chấm tiến độ từ Google Sheet...');
   try {
     const currentSession = fpSession ? parseInt(fpSession.sessionNumber, 10) : meta.startSession;
     fpEvaluations = await syncAndEvaluateFinalProject({
@@ -541,17 +603,77 @@ async function handleSyncAndEvaluate() {
     });
     renderEvaluationsTable();
 
+    // Tự động đẩy ghi chú tiến độ sang Nhận xét (draft) & lưu nhắc nhở Zalo ngay khi xem tiến độ
+    autoSyncDraftAndZaloReminder(classCode, currentSession, fpEvaluations, meta.spreadsheetUrl || '');
+
     const notStarted = fpEvaluations.filter(s => s.status === 'not_started').length;
     const needsWork = fpEvaluations.filter(s => s.status === 'needs_work').length;
-    toast.success(`Đã chấm ${fpEvaluations.length} bạn: ${notStarted} chưa làm, ${needsWork} làm chưa tốt.`);
+    if (!silent) {
+      toast.success(`Đã chấm ${fpEvaluations.length} bạn & tự động cập nhật Nhận xét/Zalo (${notStarted} chưa làm, ${needsWork} chưa tốt).`);
+    }
   } catch (err) {
-    toast.error(err.message || 'Không thể đồng bộ Google Sheet.');
+    renderEvaluationsTable();
+    if (!silent) toast.error(err.message || 'Không thể đồng bộ Google Sheet.');
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Đồng bộ & Chấm tiến độ';
+      btn.textContent = '↻ Đồng bộ & Chấm';
     }
   }
+}
+
+function autoSyncDraftAndZaloReminder(classCode, sessionNumber, evaluations = [], spreadsheetUrl = '') {
+  if (!classCode || !Array.isArray(evaluations) || evaluations.length === 0) return;
+
+  // 1. Tự động lưu tin nhắn nhắc nhở Zalo cho lớp
+  try {
+    const reminderText = buildZaloReminderText(classCode, evaluations, spreadsheetUrl);
+    localStorage.setItem(`mindx_fp_zalo_reminder_${classCode}`, JSON.stringify({
+      classCode,
+      sessionNumber,
+      text: reminderText,
+      spreadsheetUrl,
+      updatedAt: Date.now()
+    }));
+  } catch (_) {}
+
+  // 2. Tự động đồng bộ ghi chú tiến độ SPCK sang bản nháp tab Học viên
+  if (!sessionNumber) return;
+  const noteByName = new Map();
+  evaluations.forEach(item => {
+    noteByName.set(String(item.studentName || '').trim().toLowerCase(), buildStudentProgressNote(item));
+  });
+
+  const draftKey = `mindx_session_draft_${classCode}_${sessionNumber}`;
+  let draft = {};
+  try {
+    const raw = localStorage.getItem(draftKey);
+    if (raw) draft = JSON.parse(raw) || {};
+  } catch (_) {}
+
+  const baseStudents = Array.isArray(draft.students) && draft.students.length > 0
+    ? draft.students
+    : fpStudents.map((s, idx) => ({ id: s.id || `st-${idx}`, name: s.name, note: '' }));
+
+  const updatedStudents = baseStudents.map(st => {
+    const key = String(st.name || st.studentName || '').trim().toLowerCase();
+    const fpNote = noteByName.get(key);
+    if (!fpNote) return st;
+    const existingNote = String(st.note || '').trim();
+    if (!existingNote || existingNote.startsWith('Tiến độ SPCK')) {
+      return { ...st, note: fpNote };
+    }
+    return st;
+  });
+
+  try {
+    localStorage.setItem(draftKey, JSON.stringify({
+      ...draft,
+      status: draft.status || 'draft',
+      updatedAt: Date.now(),
+      students: updatedStudents
+    }));
+  } catch (_) {}
 }
 
 async function handleCopyReminder() {
@@ -671,7 +793,7 @@ function bindFinalProjectEvents() {
   if (createBtn) createBtn.addEventListener('click', handleCreateSheet);
 
   const syncBtn = document.getElementById('btn-fp-sync-eval');
-  if (syncBtn) syncBtn.addEventListener('click', handleSyncAndEvaluate);
+  if (syncBtn) syncBtn.addEventListener('click', () => handleSyncAndEvaluate({ silent: false }));
 
   const copyLinkBtn = document.getElementById('btn-fp-copy-link');
   if (copyLinkBtn) {

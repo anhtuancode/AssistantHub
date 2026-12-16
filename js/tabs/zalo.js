@@ -1066,6 +1066,19 @@ export function buildCodingHomeworkContent({
   }
   const cpReviewNum = sNum === 4 ? 1 : 2;
 
+  let fpReminderLines = [];
+  if (sNum >= 10 && sNum <= 13 && resolvedClassCode && typeof localStorage !== 'undefined') {
+    try {
+      const rawFp = localStorage.getItem(`mindx_fp_zalo_reminder_${resolvedClassCode}`);
+      if (rawFp) {
+        const parsedFp = JSON.parse(rawFp);
+        if (parsedFp && parsedFp.text && (!parsedFp.updatedAt || (Date.now() - parsedFp.updatedAt < 7 * 86400 * 1000))) {
+          fpReminderLines = String(parsedFp.text).split('\n').map(l => l.trimEnd()).filter(Boolean);
+        }
+      }
+    } catch (_) {}
+  }
+
   const hwRichLines = [
     `<p style="${ZALO_P}"><span style="${ZALO_RED}">📌 BÀI TẬP VỀ NHÀ BUỔI ${sNum} (${escapeHtml(resolvedClassCode)}):</span></p>`,
     homeworkMainRich,
@@ -1078,6 +1091,10 @@ export function buildCodingHomeworkContent({
       `<p style="${ZALO_P}"><span style="${ZALO_RED}">📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sNum + 1}):</span></p>`,
       `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:</span></p>`,
       ...checkpointReviewItems.map(item => `<p style="${ZALO_P}"><span style="${ZALO_TEXT}">  • ${escapeHtml(item)}</span></p>`)
+    ] : []),
+    ...(fpReminderLines.length > 0 ? [
+      `<p style="${ZALO_P}"><br></p>`,
+      ...fpReminderLines.map((line, i) => `<p style="${ZALO_P}"><span style="${i === 0 ? ZALO_RED : ZALO_TEXT}">${escapeHtml(line)}</span></p>`)
     ] : [])
   ];
   const richHtml = hwRichLines.join('');
@@ -1095,6 +1112,10 @@ export function buildCodingHomeworkContent({
     hwPlainLines.push(`📝 ÔN TẬP KIỂM TRA CHECKPOINT ${cpReviewNum} (BUỔI ${sNum + 1}):`);
     hwPlainLines.push('Các con ôn lại kiến thức trọng tâm các buổi sau để chuẩn bị cho bài kiểm tra:');
     checkpointReviewItems.forEach(item => hwPlainLines.push(`  • ${item}`));
+  }
+  if (fpReminderLines.length > 0) {
+    hwPlainLines.push('');
+    fpReminderLines.forEach(line => hwPlainLines.push(line));
   }
   const plainText = hwPlainLines.join('\n').replace(/\n{3,}/g, '\n\n');
 
