@@ -173,10 +173,7 @@ export async function loadSavedSheetsMap() {
   return {};
 }
 
-export async function saveClassSheetMeta(classCode, meta) {
-  if (!classCode) return;
-  const map = await loadSavedSheetsMap();
-  map[classCode] = meta;
+async function persistSavedSheetsMap(map) {
   try {
     const area = getStorageArea();
     if (area) {
@@ -185,6 +182,17 @@ export async function saveClassSheetMeta(classCode, meta) {
       localStorage.setItem(STORAGE_KEY_FP_SHEETS, JSON.stringify(map));
     }
   } catch (_) {}
+}
+
+export async function saveClassSheetMeta(classCode, meta) {
+  if (!classCode) return;
+  const map = await loadSavedSheetsMap();
+  if (!meta) {
+    delete map[classCode];
+  } else {
+    map[classCode] = meta;
+  }
+  await persistSavedSheetsMap(map);
 }
 
 export async function getClassSheetMeta(classCode) {
@@ -626,6 +634,12 @@ export async function createFinalProjectSpreadsheet({
   }
 
   const token = await getGoogleAuthToken(true);
+  // Đảm bảo 1 lớp chỉ có 1 Sheet duy nhất: xóa Sheet cũ trên Drive nếu đã tồn tại
+  const prevMeta = await getClassSheetMeta(classCode);
+  if (prevMeta && prevMeta.spreadsheetId) {
+    await deleteGoogleDriveFile(prevMeta.spreadsheetId, { token }).catch(() => {});
+  }
+
   const sStart = 10;
   const sEnd = 13;
   const totalSessions = sEnd - sStart + 1;
@@ -1146,4 +1160,86 @@ export function buildZaloReminderText(classCode, evaluatedList = [], spreadsheet
     lines.push(`\nLink file tiến độ lớp: ${spreadsheetUrl}`);
   }
   return lines.join('\n');
+}
+
+/**
+ * Xóa vĩnh viễn 1 file trên Google Drive (dùng khi đổi Sheet hoặc dọn lớp đã kết thúc > 7 ngày)
+ */
+export async function deleteGoogleDriveFile(fileId, { interactive = true, token: existingToken = null } = {}) {
+  if (!fileId) return false;
+  const token = existingToken || await getGoogleAuthToken(interactive);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, {
+    method: 'DELETE',
+    headers: { 'Authorization': `Bearer ${token}` }
+  });
+  if (res.status === 404) return true; // Đã bị xóa thủ công trước đó
+  if (!res.ok) {
+    let msg = `Google Drive Delete HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson && errJson.error && errJson.error.message) msg = errJson.error.message;
+    } catch (_) {}
+    throw new Error(msg);
+  }
+  return true;
+}
+
+/**
+ * Xóa Sheet cũ của lớp trên Google Drive và gỡ khỏi bộ nhớ cục bộ (1 lớp chỉ có 1 Sheet)
+ */
+export async function deleteClassSheetAndMeta(classCode, { interactive = true } = {}) {
+  if (!classCode) return false;
+  const meta = await getClassSheetMeta(classCode);
+  if (meta && meta.spreadsheetId) {
+    await deleteGoogleDriveFile(meta.spreadsheetId, { interactive });
+  }
+  await saveClassSheetMeta(classCode, null);
+  return true;
+}
+
+/**
+ * Đồng bộ vòng đời Sheet theo danh sách lớp đang còn hiệu lực ở Lớp & Buổi học:
+ * Những lớp đã bị xóa khỏi LMS sau 1 tuần (không còn trong activeClasses) sẽ tự xóa luôn Sheet trên Drive.
+ */
+export async function cleanupExpiredClassSheets(activeClasses = []) {
+  if (!Array.isArray(activeClasses) || activeClasses.length === 0) {
+    return { deletedCodes: [] };
+  }
+  const activeCodes = new Set(
+    activeClasses.map(c => getClassCodeFromClass(c)).filter(Boolean)
+  );
+  if (activeCodes.size === 0) {
+    return { deletedCodes: [] };
+  }
+
+  const savedMap = await loadSavedSheetsMap();
+  const expiredCodes = Object.keys(savedMap).filter(code => !activeCodes.has(code));
+  if (expiredCodes.length === 0) {
+    return { deletedCodes: [] };
+  }
+
+  let token = null;
+  try {
+    token = await getGoogleAuthToken(false);
+  } catch (_) {
+    return { deletedCodes: [] };
+  }
+  if (!token) return { deletedCodes: [] };
+
+  const deletedCodes = [];
+  for (const code of expiredCodes) {
+    const meta = savedMap[code];
+    try {
+      if (meta && meta.spreadsheetId) {
+        await deleteGoogleDriveFile(meta.spreadsheetId, { interactive: false, token });
+      }
+      delete savedMap[code];
+      deletedCodes.push(code);
+    } catch (_) {}
+  }
+
+  if (deletedCodes.length > 0) {
+    await persistSavedSheetsMap(savedMap);
+  }
+  return { deletedCodes };
 }

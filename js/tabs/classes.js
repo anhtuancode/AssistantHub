@@ -9,6 +9,7 @@ import { toast } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
+import { cleanupExpiredClassSheets } from '../services/googleSheetsClient.js';
 
 let loadedClasses = [];
 let selectedClass = null;
@@ -126,6 +127,9 @@ async function handleSyncClasses() {
       renderClassesList();
       updateClassesCacheStatusUI();
       toast.success(`Đã đồng bộ ${data.classes.length} lớp học từ MindX LMS.`);
+      if (data.classes.length > 0) {
+        cleanupExpiredClassSheets(data.classes).catch(() => {});
+      }
     } else {
       if (await handleSessionExpiredIfAny(data)) return;
       toast.error(`Không thể quét danh sách lớp từ LMS: ${data.error || 'Vui lòng kiểm tra đăng nhập LMS ở trang Cấu hình.'}`);

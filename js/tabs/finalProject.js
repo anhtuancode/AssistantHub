@@ -16,8 +16,9 @@ import {
   disconnectGoogleAuth,
   loadSavedSheetsMap,
   getClassSheetMeta,
-  saveClassSheetMeta,
   createFinalProjectSpreadsheet,
+  deleteClassSheetAndMeta,
+  cleanupExpiredClassSheets,
   syncAndEvaluateFinalProject,
   buildZaloReminderText
 } from '../services/googleSheetsClient.js';
@@ -144,6 +145,12 @@ async function handleScanLmsClasses({ silent = false } = {}) {
     const res = await apiRequest('/api/automation/classes?status=running&forceRefresh=1', { forceRefresh: true });
     if (res && res.success && Array.isArray(res.classes)) {
       classes = res.classes;
+      if (classes.length > 0) {
+        const cleaned = await cleanupExpiredClassSheets(classes).catch(() => ({ deletedCodes: [] }));
+        if (!silent && cleaned.deletedCodes && cleaned.deletedCodes.length > 0) {
+          toast.info(`Đã tự động xóa ${cleaned.deletedCodes.length} Sheet của lớp đã kết thúc > 1 tuần.`);
+        }
+      }
     } else {
       const cached = await getCachedClasses(24 * 60 * 60 * 1000);
       classes = (cached && cached.classes) || [];
@@ -626,9 +633,15 @@ function bindFinalProjectEvents() {
   if (resetSheetBtn) {
     resetSheetBtn.addEventListener('click', async () => {
       const classCode = getClassCodeFromClass(fpClass);
-      const ok = await showConfirm(`Gỡ liên kết Google Sheet hiện tại của lớp ${classCode} để tạo mới? (File cũ trên Drive vẫn được giữ nguyên)`);
+      const ok = await showConfirm(`Xóa Sheet cũ của lớp ${classCode} trên Google Drive để tạo lại Sheet mới?`);
       if (!ok) return;
-      await saveClassSheetMeta(classCode, null);
+      try {
+        await deleteClassSheetAndMeta(classCode, { interactive: true });
+        toast.success(`Đã xóa Sheet cũ của lớp ${classCode} trên Drive.`);
+      } catch (err) {
+        toast.error(err.message || 'Không thể xóa Sheet cũ trên Drive.');
+        return;
+      }
       const matched = fpScannedClasses.find(x => x.classCode === classCode);
       if (matched) matched.hasSheet = false;
       fpEvaluations = [];
