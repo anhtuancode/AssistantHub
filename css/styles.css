@@ -1056,7 +1056,7 @@ textarea.form-control {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: calc(100vh - 270px);
+  max-height: calc(100vh - 175px);
   overflow-y: auto;
   padding-right: 4px;
 }

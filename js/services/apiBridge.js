@@ -10,8 +10,9 @@ import { curriculumService } from './curriculum.js';
 export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
-const CLASSES_CACHE_SCHEMA = 5;
+const CLASSES_CACHE_SCHEMA = 6;
 const SESSIONS_CACHE_SCHEMA = 2;
+const inFlightClassesRequests = new Map();
 
 async function storageGet(key) {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -265,8 +266,14 @@ export async function apiRequest(endpoint, options = {}) {
         url.searchParams.get('forceRefresh') === '1' ||
         url.searchParams.get('forceRefresh') === 'true' ||
         options.forceRefresh === true;
+      const statusParam = url.searchParams.get('status') || 'running';
+      const searchParam = url.searchParams.get('search') || '';
+      const reqKey = `${statusParam}::${searchParam}`;
 
       if (!forceRefresh) {
+        if (inFlightClassesRequests.has(reqKey)) {
+          return await inFlightClassesRequests.get(reqKey);
+        }
         const cached = await getCachedClasses();
         if (cached) {
           return normalizeApiResponse({
@@ -278,19 +285,34 @@ export async function apiRequest(endpoint, options = {}) {
         }
       }
 
-      const res = await runViaPort('API_SYNC_CLASSES', {
-        status: url.searchParams.get('status') || 'running',
-        search: url.searchParams.get('search') || ''
-      }, {
-        onProgress: options.onProgress,
-        signal: options.signal
-      });
-      if (res && res.success && Array.isArray(res.classes)) {
-        const updatedAt = Date.now();
-        await setCachedClasses(res.classes, updatedAt);
-        return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
+      if (inFlightClassesRequests.has(reqKey) && !options.onProgress) {
+        return await inFlightClassesRequests.get(reqKey);
       }
-      return normalizeApiResponse(res, 'background');
+
+      const fetchPromise = (async () => {
+        const res = await runViaPort('API_SYNC_CLASSES', {
+          status: statusParam,
+          search: searchParam
+        }, {
+          onProgress: options.onProgress,
+          signal: options.signal
+        });
+        if (res && res.success && Array.isArray(res.classes)) {
+          const updatedAt = Date.now();
+          await setCachedClasses(res.classes, updatedAt);
+          return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
+        }
+        return normalizeApiResponse(res, 'background');
+      })();
+
+      inFlightClassesRequests.set(reqKey, fetchPromise);
+      try {
+        return await fetchPromise;
+      } finally {
+        if (inFlightClassesRequests.get(reqKey) === fetchPromise) {
+          inFlightClassesRequests.delete(reqKey);
+        }
+      }
     }
     if (path === '/api/automation/classes/select' && method === 'POST') {
       const res = await sendToBackground('API_SELECT_CLASS', body);

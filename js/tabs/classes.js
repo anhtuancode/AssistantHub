@@ -20,6 +20,8 @@ let classesCacheInfo = null;
 let sessionsCacheInfo = null;
 let lastLmsSelectedClassId = null;
 let isClassesEventsBound = false;
+let isClassesScanning = false;
+let hasAutoSyncedClasses = false;
 
 function formatCacheTime(ts) {
   if (!ts) return '';
@@ -312,6 +314,23 @@ export function isSupplyClassCompleted(cls) {
   return sessions.every(sNum => doneSet.has(`${code}_B${sNum}`));
 }
 
+export async function preloadClassesTab() {
+  if (hasAutoSyncedClasses || isClassesScanning) return;
+  hasAutoSyncedClasses = true;
+
+  if (loadedClasses.length === 0) {
+    const cached = await getCachedClasses();
+    if (cached && Array.isArray(cached.classes)) {
+      loadedClasses = cached.classes;
+      classesCacheInfo = { fromCache: true, updatedAt: cached.updatedAt };
+      renderClassesList();
+      updateClassesCacheStatusUI();
+    }
+  }
+
+  await handleSyncClasses({ silent: true });
+}
+
 export async function initClassesTab() {
   bindClassesEvents();
   if (loadedClasses.length === 0) {
@@ -329,6 +348,10 @@ export async function initClassesTab() {
   renderSessionsList();
   updateClassesCacheStatusUI();
   updateRefreshSessionsBtnUI();
+
+  if (!hasAutoSyncedClasses && !isClassesScanning) {
+    preloadClassesTab();
+  }
 }
 
 function bindClassesEvents() {
@@ -337,7 +360,7 @@ function bindClassesEvents() {
 
   const btnSync = document.getElementById('btn-sync-classes');
   if (btnSync) {
-    btnSync.addEventListener('click', handleSyncClasses);
+    btnSync.addEventListener('click', () => handleSyncClasses({ silent: false }));
   }
 
   const btnRefreshSessions = document.getElementById('btn-refresh-sessions');
@@ -385,14 +408,17 @@ function bindClassesEvents() {
   }
 }
 
-async function handleSyncClasses() {
+async function handleSyncClasses({ silent = false } = {}) {
+  if (isClassesScanning) return;
+  isClassesScanning = true;
+
   const btnSync = document.getElementById('btn-sync-classes');
   const container = document.getElementById('classes-list-cards');
   if (btnSync) {
     btnSync.disabled = true;
-    btnSync.innerHTML = '<span class="mh-spinner"></span> Đang quét danh sách lớp...';
+    btnSync.innerHTML = '<span class="mh-spinner"></span>';
   }
-  if (container) {
+  if (container && loadedClasses.length === 0) {
     container.innerHTML = `
       <div class="mh-loading-bar"></div>
       ${Array.from({ length: 5 }, () => `
@@ -415,22 +441,44 @@ async function handleSyncClasses() {
       reconcileCompletedCommentsWithSync(data.classes, syncTs);
       loadedClasses = data.classes;
       classesCacheInfo = { fromCache: false, updatedAt: syncTs };
+      if (selectedClass) {
+        const selectedId = getClassUniqueId(selectedClass);
+        const refreshed = loadedClasses.find(c => getClassUniqueId(c) === selectedId);
+        if (refreshed && !isSupplyClassCompleted(refreshed)) {
+          selectedClass = refreshed;
+        } else {
+          selectedClass = null;
+          selectedSessions = [];
+        }
+      }
       renderClassesList();
+      renderSessionsList();
       updateClassesCacheStatusUI();
-      toast.success(`Đã đồng bộ ${data.classes.length} lớp học từ MindX LMS.`);
+      if (!silent) {
+        toast.success(`Đã đồng bộ ${data.classes.length} lớp học từ MindX LMS.`);
+      }
       if (data.classes.length > 0) {
         cleanupExpiredClassSheets(data.classes).catch(() => {});
       }
     } else {
-      if (await handleSessionExpiredIfAny(data)) return;
-      toast.error(`Không thể quét danh sách lớp từ LMS: ${data.error || 'Vui lòng kiểm tra đăng nhập LMS ở trang Cấu hình.'}`);
+      if (!silent) {
+        if (await handleSessionExpiredIfAny(data)) return;
+        toast.error(`Không thể quét danh sách lớp từ LMS: ${data.error || 'Vui lòng kiểm tra đăng nhập LMS ở trang Cấu hình.'}`);
+      } else if (loadedClasses.length === 0) {
+        renderClassesList();
+      }
     }
   } catch (err) {
-    toast.error(`Lỗi kết nối máy chủ: ${err.message}`);
+    if (!silent) {
+      toast.error(`Lỗi kết nối máy chủ: ${err.message}`);
+    } else if (loadedClasses.length === 0) {
+      renderClassesList();
+    }
   } finally {
+    isClassesScanning = false;
     if (btnSync) {
       btnSync.disabled = false;
-      btnSync.innerHTML = `${ICONS.refresh(16)} Quét danh sách lớp từ LMS`;
+      btnSync.textContent = '↻';
     }
   }
 }
@@ -495,13 +543,18 @@ function renderClassesList() {
 
   if (visibleEntries.length === 0) {
     updateViewToolbarUI(0);
-    container.innerHTML = `
-      <div style="text-align: center; padding: 40px 20px; color: #64748B; background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 12px;">
-        <div style="color: #94A3B8; margin-bottom: 10px; display: flex; justify-content: center;">${ICONS.folderOpen(30)}</div>
-        <div style="font-weight: 600; margin-bottom: 4px; color: #0F172A;">Chưa có danh sách lớp học</div>
-        <div style="font-size: 12.5px;">Bấm nút <strong>"Quét danh sách lớp từ LMS"</strong> ở trên để nạp dữ liệu.</div>
-      </div>
-    `;
+    container.innerHTML = isClassesScanning
+      ? `
+        <div class="mh-loading-bar"></div>
+        <div style="text-align: center; padding: 30px 20px; color: #64748B;">Đang tự động tải danh sách lớp từ MindX LMS...</div>
+      `
+      : `
+        <div style="text-align: center; padding: 40px 20px; color: #64748B; background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 12px;">
+          <div style="color: #94A3B8; margin-bottom: 10px; display: flex; justify-content: center;">${ICONS.folderOpen(30)}</div>
+          <div style="font-weight: 600; margin-bottom: 4px; color: #0F172A;">Chưa có danh sách lớp học</div>
+          <div style="font-size: 12.5px;">Bấm nút <strong>"↻"</strong> ở góc trên để tải lại dữ liệu từ MindX LMS.</div>
+        </div>
+      `;
     return;
   }
 

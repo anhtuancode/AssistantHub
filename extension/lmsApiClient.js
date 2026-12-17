@@ -1999,20 +1999,44 @@
     return false;
   }
 
+  const EXPLICIT_SUPPLY_ROLE_REGEX = /SUPPLY|SUBSTITUTE|\bSUB\b|DẠY THAY|THAY THẾ/i;
+  const EXPLICIT_NON_LEC_ROLE_REGEX = /SUPPLY|SUBSTITUTE|\bSUB\b|DẠY THAY|THAY THẾ|\bTA\b|TRỢ GIẢNG|TEACHING ASSISTANT|OBSERVER/i;
+
+  function isExplicitSupplyRole(roleStr = '') {
+    return EXPLICIT_SUPPLY_ROLE_REGEX.test(String(roleStr || '').trim());
+  }
+
+  function isMainLecturerRole(roleStr = '') {
+    const clean = String(roleStr || '').trim();
+    if (!clean) return true;
+    return !EXPLICIT_NON_LEC_ROLE_REGEX.test(clean);
+  }
+
   function analyzeClassTeacherRole(cls, authInfo = {}, nowMs = Date.now()) {
     const defaultResult = { isSupply: false, isLec: true, supplySessions: [], isSupplyCompleted: false };
     if (!cls || typeof cls !== 'object') return defaultResult;
 
     let matchedCount = 0;
-    let hasLec = false;
-    const assignedSlots = [];
+    let hasExplicitLec = false;
+    let hasNullRoleClassMatch = false;
+    let anotherTeacherHasLec = false;
+    const explicitSupplySlots = [];
+    const attendanceOnlySlots = [];
 
     const classTeachers = Array.isArray(cls.teachers) ? cls.teachers : [];
     for (const entry of classTeachers) {
-      if (!entry || !isCurrentTeacherMatch(entry.teacher, authInfo)) continue;
-      matchedCount++;
-      const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim().toUpperCase();
-      if (roleStr.includes('LEC')) hasLec = true;
+      if (!entry || entry.isActive === false) continue;
+      const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim();
+      if (isCurrentTeacherMatch(entry.teacher, authInfo)) {
+        matchedCount++;
+        if (roleStr && isMainLecturerRole(roleStr)) {
+          hasExplicitLec = true;
+        } else if (!roleStr) {
+          hasNullRoleClassMatch = true;
+        }
+      } else if (isMainLecturerRole(roleStr)) {
+        anotherTeacherHasLec = true;
+      }
     }
 
     const rawSlots = Array.isArray(cls.slots) ? cls.slots : [];
@@ -2020,32 +2044,58 @@
       const normalized = sortAndNormalizeSlots(rawSlots);
       for (const { slot, sessionNumber } of normalized) {
         const slotTeachers = Array.isArray(slot && slot.teachers) ? slot.teachers : [];
-        let matchedSlotRole = null;
+        let slotMeMatched = false;
+        let slotMeExplicitSupply = false;
+
         for (const entry of slotTeachers) {
-          if (!entry || !isCurrentTeacherMatch(entry.teacher, authInfo)) continue;
-          matchedCount++;
-          const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim().toUpperCase();
-          if (roleStr.includes('LEC')) {
-            hasLec = true;
-          } else {
-            matchedSlotRole = roleStr;
+          if (!entry || entry.isActive === false) continue;
+          const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim();
+          if (isCurrentTeacherMatch(entry.teacher, authInfo)) {
+            matchedCount++;
+            slotMeMatched = true;
+            if (isMainLecturerRole(roleStr)) {
+              hasExplicitLec = true;
+            } else if (isExplicitSupplyRole(roleStr)) {
+              slotMeExplicitSupply = true;
+            }
+          } else if (isMainLecturerRole(roleStr)) {
+            anotherTeacherHasLec = true;
           }
         }
-        // Fallback nếu slot.teachers không có nhưng teacherAttendance có mặt mình
-        if (!matchedSlotRole && !hasLec && Array.isArray(slot && slot.teacherAttendance)) {
+
+        if (slotMeMatched && slotMeExplicitSupply) {
+          explicitSupplySlots.push({ sessionNumber, slot, roleStr: 'SUPPLY' });
+        } else if (!slotMeMatched && Array.isArray(slot && slot.teacherAttendance)) {
           const attMatch = slot.teacherAttendance.some(ta => ta && isCurrentTeacherMatch(ta.teacher, authInfo));
           if (attMatch) {
             matchedCount++;
-            matchedSlotRole = 'SUPPLY';
+            attendanceOnlySlots.push({ sessionNumber, slot, roleStr: 'SUPPLY' });
           }
-        }
-        if (matchedSlotRole !== null) {
-          assignedSlots.push({ sessionNumber, slot, roleStr: matchedSlotRole });
         }
       }
     }
 
+    const hasLec = hasExplicitLec || (
+      hasNullRoleClassMatch &&
+      explicitSupplySlots.length === 0 &&
+      !(anotherTeacherHasLec && attendanceOnlySlots.length > 0 && attendanceOnlySlots.length <= Math.max(2, Math.floor(rawSlots.length / 4)))
+    );
+
     if (matchedCount === 0 || hasLec) {
+      return defaultResult;
+    }
+
+    let assignedSlots = [];
+    if (explicitSupplySlots.length > 0) {
+      assignedSlots = explicitSupplySlots;
+    } else if (
+      anotherTeacherHasLec &&
+      attendanceOnlySlots.length > 0 &&
+      attendanceOnlySlots.length <= Math.max(2, Math.floor(rawSlots.length / 4))
+    ) {
+      assignedSlots = attendanceOnlySlots;
+    } else {
+      // Không có bằng chứng rõ ràng là Supply (VD: chưa gắn GV trong slot.teachers nhưng tự điểm danh giáo viên) -> giữ là lớp LEC
       return defaultResult;
     }
 
@@ -2086,7 +2136,7 @@
 
     const variables = {
       pageIndex: 0,
-      itemsPerPage: 50,
+      itemsPerPage: 100,
       orderBy: 'createdAt_desc'
     };
     if (teacherId) variables.teacherId = teacherId;
