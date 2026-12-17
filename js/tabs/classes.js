@@ -64,8 +64,56 @@ function escapeHtml(str) {
 
 const COMPLETED_SUPPLY_KEY = 'mindx_completed_supply_sessions';
 const COMPLETED_COMMENT_KEY = 'mindx_completed_comment_sessions';
+const CLASSES_VIEW_MODE_KEY = 'mindx_classes_view_mode';
 export const SORT_MODE_WEEKLY = 'weekly';
 export const SORT_MODE_URGENT = 'urgent';
+export const VIEW_MODE_ALL = 'all';
+export const VIEW_MODE_PRIORITY = 'priority';
+
+function getSavedClassesViewMode() {
+  try {
+    if (typeof localStorage === 'undefined') return VIEW_MODE_ALL;
+    const raw = localStorage.getItem(CLASSES_VIEW_MODE_KEY);
+    return raw === VIEW_MODE_PRIORITY ? VIEW_MODE_PRIORITY : VIEW_MODE_ALL;
+  } catch (_) {
+    return VIEW_MODE_ALL;
+  }
+}
+
+function saveClassesViewMode(mode) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        CLASSES_VIEW_MODE_KEY,
+        mode === VIEW_MODE_PRIORITY ? VIEW_MODE_PRIORITY : VIEW_MODE_ALL
+      );
+    }
+  } catch (_) {}
+}
+
+function hasNativeFocusGroup() {
+  return typeof HTMLElement !== 'undefined' && ('focusGroup' in HTMLElement.prototype);
+}
+
+function updateViewToolbarUI(unfilledCount = null) {
+  const toolbar = document.getElementById('classes-view-toolbar');
+  if (!toolbar) return;
+  const activeMode = getSavedClassesViewMode();
+  const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
+  buttons.forEach((btn, idx) => {
+    const mode = btn.getAttribute('data-view-mode');
+    const isPressed = mode === activeMode;
+    btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
+    if (mode === VIEW_MODE_PRIORITY && unfilledCount !== null) {
+      btn.innerHTML = unfilledCount > 0
+        ? `Ưu tiên fill <span class="priority-pill-count">${unfilledCount}</span>`
+        : 'Ưu tiên fill';
+    }
+    if (!hasNativeFocusGroup()) {
+      btn.tabIndex = isPressed ? 0 : (activeMode ? -1 : (idx === 0 ? 0 : -1));
+    }
+  });
+}
 
 function getCompletedSupplyKeys() {
   try {
@@ -300,6 +348,41 @@ function bindClassesEvents() {
       }
     });
   }
+
+  const toolbar = document.getElementById('classes-view-toolbar');
+  if (toolbar) {
+    const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-view-mode');
+        saveClassesViewMode(mode);
+        updateViewToolbarUI();
+        renderClassesList();
+        renderSessionsList();
+      });
+    });
+
+    if (!hasNativeFocusGroup() && buttons.length > 0) {
+      toolbar.addEventListener('focusin', ({ target }) => {
+        if (buttons.includes(target)) {
+          buttons.forEach(b => { b.tabIndex = b === target ? 0 : -1; });
+        }
+      });
+      toolbar.addEventListener('keydown', (e) => {
+        const currentIdx = buttons.indexOf(document.activeElement);
+        if (currentIdx === -1) return;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % buttons.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + buttons.length) % buttons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = buttons.length - 1;
+        if (nextIdx !== -1) {
+          e.preventDefault();
+          buttons[nextIdx].focus();
+        }
+      });
+    }
+  }
 }
 
 async function handleSyncClasses() {
@@ -352,10 +435,11 @@ async function handleSyncClasses() {
   }
 }
 
-function renderClassCardHtml(entry, selectedId) {
+function renderClassCardHtml(entry, selectedId, viewMode = VIEW_MODE_ALL) {
   const { cls, origIdx, effComment } = entry;
   const currentId = getClassUniqueId(cls);
   const isSelected = Boolean(selectedId) && selectedId === currentId;
+  const isPriorityView = viewMode === VIEW_MODE_PRIORITY;
   const stLower = String(cls.statusText || '').toLowerCase();
   const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
   const finishedBadge = isFinished
@@ -370,12 +454,15 @@ function renderClassCardHtml(entry, selectedId) {
   const scheduleBadge = cls.scheduleLabel
     ? `<span class="tag tag-gray" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${escapeHtml(cls.scheduleLabel)}</span>`
     : '';
+
   const isUnfilled = Boolean(effComment && effComment.needsComment);
   const isDone = Boolean(effComment && effComment.state === 'done');
-  const commentBadge = effComment && effComment.badgeText
+  const commentBadge = (isPriorityView && effComment && effComment.badgeText)
     ? `<span class="tag ${escapeHtml(effComment.badgeClass || 'tag-gray')} ${isUnfilled ? 'class-badge-pulse' : ''}" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${isUnfilled ? '<span class="pulse-dot" aria-hidden="true"></span>' : ''}${escapeHtml(effComment.badgeText.replace(/^●\s*/, ''))}</span>`
     : '';
-  const stateCardClass = isUnfilled ? 'class-card-unfilled' : (isDone ? 'class-card-done' : '');
+  const stateCardClass = isPriorityView
+    ? (isUnfilled ? 'class-card-unfilled' : (isDone ? 'class-card-done' : ''))
+    : '';
   const hasBadges = Boolean(scheduleBadge || commentBadge || supplyBadge || finishedBadge);
 
   return `
@@ -407,6 +494,7 @@ function renderClassesList() {
   }
 
   if (visibleEntries.length === 0) {
+    updateViewToolbarUI(0);
     container.innerHTML = `
       <div style="text-align: center; padding: 40px 20px; color: #64748B; background: #FFFFFF; border: 1px dashed #CBD5E1; border-radius: 12px;">
         <div style="color: #94A3B8; margin-bottom: 10px; display: flex; justify-content: center;">${ICONS.folderOpen(30)}</div>
@@ -418,10 +506,14 @@ function renderClassesList() {
   }
 
   const nowMs = Date.now();
-  const sortedEntries = sortClassesEntries(visibleEntries, SORT_MODE_WEEKLY, nowMs);
+  const viewMode = getSavedClassesViewMode();
+  const sortMode = viewMode === VIEW_MODE_PRIORITY ? SORT_MODE_URGENT : SORT_MODE_WEEKLY;
+  const sortedEntries = sortClassesEntries(visibleEntries, sortMode, nowMs);
+  const unfilledCount = sortedEntries.filter(e => e.effComment && e.effComment.needsComment).length;
+  updateViewToolbarUI(unfilledCount);
   const selectedId = getClassUniqueId(selectedClass);
 
-  container.innerHTML = sortedEntries.map(e => renderClassCardHtml(e, selectedId)).join('');
+  container.innerHTML = sortedEntries.map(e => renderClassCardHtml(e, selectedId, viewMode)).join('');
 
   // Gắn sự kiện Chọn lớp
   container.querySelectorAll('.btn-select-class').forEach(btn => {
@@ -600,6 +692,8 @@ function renderSessionsList() {
   const activeCode = String(
     selectedClass?.classCode || selectedClass?.code || (selectedClass?.title ? selectedClass.title.split('—')[0].trim() : '') || ''
   ).trim();
+  const viewMode = getSavedClassesViewMode();
+  const isPriorityView = viewMode === VIEW_MODE_PRIORITY;
   const doneCommentMap = getCompletedCommentMap();
 
   container.innerHTML = selectedSessions.map((sess, idx) => {
@@ -610,10 +704,10 @@ function renderSessionsList() {
     const isSessionFilled = Boolean(sess.isCompleted || isLocallyFilled);
 
     const statusBadge = isAvailable
-      ? '<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>'
+      ? `<span class="tag ${isPriorityView ? 'tag-gray' : 'tag-green'}" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>`
       : `<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">${ICONS.lock(11)} Chưa diễn ra</span>`;
     let fillBadge = '';
-    if (isAvailable) {
+    if (isPriorityView && isAvailable) {
       if (isSessionFilled) {
         fillBadge = '<span class="tag tag-green" style="font-size: 11px; margin-left: 6px; font-weight: 600;">✓ Đã fill</span>';
       } else {
@@ -628,7 +722,7 @@ function renderSessionsList() {
       ? 'session-disabled'
       : (isMySupplySession
         ? 'session-card-supply'
-        : (isSessionFilled ? 'session-card-done' : 'session-card-unfilled'));
+        : (isPriorityView ? (isSessionFilled ? 'session-card-done' : 'session-card-unfilled') : ''));
 
     return `
       <div class="session-card-item ${sessionStateClass}" data-session-idx="${idx}">

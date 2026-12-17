@@ -963,10 +963,92 @@ textarea.form-control {
   margin-bottom: 12px;
 }
 
+.column-card-header-wrap {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .column-card-header h3 {
   font-size: 15px;
   font-weight: 700;
   color: var(--text-main);
+}
+
+.classes-sort-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #F1F5F9;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid #E2E8F0;
+}
+
+.sort-pill-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  min-block-size: 26px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sort-pill-btn {
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+}
+
+@media (hover: hover) {
+  .sort-pill-btn:not([aria-pressed="true"]):hover {
+    background: #E2E8F0;
+    color: #0F172A;
+  }
+}
+
+.sort-pill-btn[aria-pressed="true"] {
+  background: #FFFFFF;
+  color: #E31E24;
+  border-color: #CBD5E1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.sort-pill-btn:focus-visible {
+  outline: 2px solid #E31E24;
+  outline-offset: 2px;
+}
+
+.priority-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #FEE2E2;
+  color: #DC2626;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+@media (forced-colors: active) {
+  .classes-sort-toolbar,
+  .sort-pill-btn {
+    border: 1px solid ButtonText;
+  }
+  .sort-pill-btn[aria-pressed="true"] {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .class-cards-container,

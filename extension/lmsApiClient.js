@@ -393,11 +393,70 @@
     return `${dd}/${mm}`;
   }
 
+  const ABSENT_STATUSES = new Set([
+    'ABSENT',
+    'OFF',
+    'VẮNG',
+    'NGHỈ',
+    'LEAVE',
+    'ON_LEAVE',
+    'EXCUSED',
+    'ABSENT_WITH_PERMISSION',
+    'ABSENT_WITHOUT_PERMISSION',
+    'ABSENT_PERMISSION',
+    'PERMISSION',
+    'EXCUSED_ABSENCE',
+    'UNEXCUSED',
+    'UNEXCUSED_ABSENCE',
+    'WITHOUT_PERMISSION',
+    'NO_PERMISSION',
+    'NGHỈ CÓ PHÉP',
+    'VẮNG CÓ PHÉP',
+    'NGHỈ KHÔNG PHÉP',
+    'VẮNG KHÔNG PHÉP',
+    'XIN PHÉP',
+    'NO_SHOW'
+  ]);
+  const ATTENDED_STATUSES = new Set([
+    'ATTENDED',
+    'PRESENT',
+    'CÓ MẶT',
+    'LATE',
+    'ĐI TRỄ',
+    'TRỄ',
+    'MUỘN',
+    'ONLINE',
+    'IN_CLASS',
+    'ON_TIME'
+  ]);
+
   function mapAttendanceStatus(rawStatus = '') {
     const s = String(rawStatus || '').trim().toUpperCase();
-    if (s === 'ABSENT' || s === 'VẮNG' || s === 'OFF') return 'ABSENT';
-    if (s === 'ATTENDED' || s === 'PRESENT' || s === 'CÓ MẶT' || s === 'LATE' || s === 'EXCUSED') return 'ATTENDED';
+    if (!s) return 'UNMARKED';
+    if (ABSENT_STATUSES.has(s) || /VẮNG|NGHỈ|XIN PHÉP|ABSENT|EXCUSED|LEAVE|NO_SHOW/.test(s)) {
+      return 'ABSENT';
+    }
+    if (ATTENDED_STATUSES.has(s) || /LATE|TRỄ|MUỘN|ATTEND|PRESENT|CÓ MẶT|ON_TIME/.test(s)) {
+      return 'ATTENDED';
+    }
     return 'UNMARKED';
+  }
+
+  function formatAttendanceLabel(rawStatus = '', mappedStatus = 'UNMARKED') {
+    const s = String(rawStatus || '').trim().toUpperCase();
+    if (mappedStatus === 'ABSENT') {
+      if (s === 'EXCUSED' || /PERMISSION|EXCUSED|LEAVE|CÓ PHÉP|XIN PHÉP/.test(s)) {
+        return 'Vắng có phép';
+      }
+      return 'Vắng';
+    }
+    if (mappedStatus === 'ATTENDED') {
+      if (s === 'LATE' || /LATE|TRỄ|MUỘN/.test(s)) {
+        return 'Đi trễ';
+      }
+      return 'Có mặt';
+    }
+    return 'Chưa điểm danh';
   }
 
   const DEFAULT_STUDENT_WORK_THUMBNAIL = 'https://resources.mindx.edu.vn/uploads/images/mindx-1796452988038-42921-7701.jpg';
@@ -1629,25 +1688,6 @@
     'BẢO LƯU',
     'CHUYỂN LỚP'
   ]);
-  const NON_ATTENDED_STATUSES = new Set([
-    'ABSENT',
-    'OFF',
-    'VẮNG',
-    'NGHỈ',
-    'LEAVE',
-    'EXCUSED',
-    'ABSENT_WITH_PERMISSION',
-    'ABSENT_WITHOUT_PERMISSION',
-    'NO_SHOW'
-  ]);
-  const PRESENT_STATUSES = new Set([
-    'ATTENDED',
-    'PRESENT',
-    'CÓ MẶT',
-    'LATE',
-    'ONLINE',
-    'IN_CLASS'
-  ]);
   const COMMENTED_STATUSES = new Set([
     'COMMENTED',
     'APPROVED',
@@ -1697,7 +1737,8 @@
     return false;
   }
 
-  function getSlotCommentStats(slot = {}, inactiveStudentIds = null, makeupByStudentId = null) {
+  function getSlotCommentStats(slot = {}, inactiveStudentIds = null, makeupByStudentId = null, options = {}) {
+    const isCheckpoint = Boolean(options && options.isCheckpoint);
     const att = Array.isArray(slot?.studentAttendance) ? slot.studentAttendance : [];
     const totalCount = att.length;
     if (totalCount === 0) {
@@ -1712,15 +1753,16 @@
       if (stId && inactiveStudentIds instanceof Set && inactiveStudentIds.has(stId) && !commented) {
         continue;
       }
-      const rawStatus = String(a.status || '').trim().toUpperCase();
-      if (rawStatus && NON_ATTENDED_STATUSES.has(rawStatus) && !commented) {
+      const mappedAtt = mapAttendanceStatus(a.status);
+      // Ở buổi Checkpoint (ROB B4/B8, C4K B5/B9): vắng (có phép hay không phép) hay có mặt ĐỀU bắt buộc nhập
+      if (!isCheckpoint && mappedAtt === 'ABSENT' && !commented) {
         continue;
       }
       activeEntries.push({
         att: a,
         commented,
-        isPresentMarked: PRESENT_STATUSES.has(rawStatus),
-        isUnmarked: !rawStatus || rawStatus === 'UNMARKED' || rawStatus === 'NOT_CHECKED' || rawStatus === 'PENDING'
+        isPresentMarked: isCheckpoint ? true : (mappedAtt === 'ATTENDED'),
+        isUnmarked: !isCheckpoint && mappedAtt === 'UNMARKED'
       });
     }
 
@@ -1728,8 +1770,8 @@
     const markedPresentMissing = markedPresent.filter(x => !x.commented).length;
     const markedPresentDone = markedPresent.filter(x => x.commented).length;
 
-    // Nếu mọi học viên Có mặt đều đã được fill nhận xét đầy đủ, bỏ qua các dòng UNMARKED (chưa điểm danh / học viên mới) chưa có nhận xét
-    const scopedEntries = (markedPresent.length > 0 && markedPresentDone > 0 && markedPresentMissing === 0)
+    // Nếu mọi học viên Có mặt/Đi trễ đều đã được fill nhận xét đầy đủ, bỏ qua các dòng UNMARKED (chưa điểm danh) chưa có nhận xét
+    const scopedEntries = (!isCheckpoint && markedPresent.length > 0 && markedPresentDone > 0 && markedPresentMissing === 0)
       ? activeEntries.filter(x => !(x.isUnmarked && !x.commented))
       : activeEntries;
 
@@ -1749,12 +1791,15 @@
     const rawSlots = Array.isArray(cls?.slots) ? cls.slots : [];
     const settings = Array.isArray(cls?.scheduleSettings) ? cls.scheduleSettings : [];
     const inactiveStudentIds = getInactiveStudentIdSet(cls);
-    const normalized = sortAndNormalizeSlots(rawSlots).map(({ slot, sessionNumber }) => ({
-      slot,
-      sessionNumber,
-      timing: resolveSlotTiming(slot, settings, cls?.sessionHour),
-      stats: getSlotCommentStats(slot, inactiveStudentIds)
-    }));
+    const normalized = sortAndNormalizeSlots(rawSlots).map(({ slot, sessionNumber }) => {
+      const isCp = isCheckpointSession(cls?.name || '', sessionNumber, cls?.course?.name || '');
+      return {
+        slot,
+        sessionNumber,
+        timing: resolveSlotTiming(slot, settings, cls?.sessionHour),
+        stats: getSlotCommentStats(slot, inactiveStudentIds, null, { isCheckpoint: isCp })
+      };
+    });
 
     const isSupply = Boolean(roleInfo && roleInfo.isSupply);
     const supplySet = new Set(
@@ -1922,8 +1967,8 @@
     return (nowMs - finishMs) <= FINISHED_CLASS_GRACE_MS;
   }
 
-  function isSlotCommentDone(slot, inactiveStudentIds = null) {
-    const stats = getSlotCommentStats(slot, inactiveStudentIds);
+  function isSlotCommentDone(slot, inactiveStudentIds = null, options = {}) {
+    const stats = getSlotCommentStats(slot, inactiveStudentIds, null, options);
     return Boolean(stats.hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
   }
 
@@ -2007,8 +2052,9 @@
     // Không có vai trò LEC ở lớp/buổi nào -> lớp dạy thay (Supply / non-LEC)
     const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
-    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(({ slot }) => {
-      if (isSlotCommentDone(slot, inactiveStudentIds)) return true;
+    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(({ slot, sessionNumber }) => {
+      const isCp = isCheckpointSession(cls.name || '', sessionNumber, cls.course?.name || '');
+      if (isSlotCommentDone(slot, inactiveStudentIds, { isCheckpoint: isCp })) return true;
       const slotTime = slot && (slot.date || slot.startTime) ? new Date(slot.date || slot.startTime).getTime() : 0;
       // Buổi dạy thay đã qua hơn 7 ngày -> tự động xem như đã xong / hết hạn
       if (Number.isFinite(slotTime) && slotTime > 0 && (nowMs - slotTime) > FINISHED_CLASS_GRACE_MS) {
@@ -2240,7 +2286,8 @@
     const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const sessions = normalizedSlots.map(({ slot, sessionNumber }) => {
       const dateStr = formatDateShort(slot.date);
-      const stats = getSlotCommentStats(slot, inactiveStudentIds);
+      const isCp = isCheckpointSession(cls.name || classId, sessionNumber, courseName);
+      const stats = getSlotCommentStats(slot, inactiveStudentIds, null, { isCheckpoint: isCp });
       const hasAttendance = stats.hasAttendance;
       const slotTime = slot.date ? new Date(slot.date).getTime() : 0;
       const isAvailable = Boolean(hasAttendance || slot.summary || (slotTime > 0 && slotTime <= now));
@@ -2652,11 +2699,11 @@
         studentName: stName,
         attendanceStatus: attStatus,
         attendance: attStatus === 'ABSENT' ? 'ABSENT' : 'PRESENT',
-        attendanceLabel: attStatus === 'ABSENT' ? 'Vắng' : (attStatus === 'ATTENDED' ? 'Có mặt' : 'Chưa điểm danh'),
+        attendanceLabel: formatAttendanceLabel(att.status, attStatus),
         comment: studentCommentText,
         commentStatus: att.commentStatus?.status || (rawComment ? 'COMMENTED' : 'PENDING'),
         sendCommentStatus: att.sendCommentStatus || 'PENDING',
-        canComment: attStatus !== 'ABSENT',
+        canComment: isCheckpoint ? true : (attStatus !== 'ABSENT'),
         rawCommentByAreas,
         ...(isStudentWork ? { studentWorks: stWorks, studentWork: primaryWork } : {}),
         ...(isFinal && finalData ? { finalData } : {}),
@@ -3506,7 +3553,8 @@
       throw err;
     }
 
-    if ((st.attendanceStatus || st.attendance || '').toUpperCase() === 'ABSENT') {
+    const isCp = isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber, sessCtx.courseName);
+    if (!isCp && (st.attendanceStatus || st.attendance || '').toUpperCase() === 'ABSENT') {
       return {
         success: true,
         status: 'SKIPPED_ABSENT',
@@ -3521,7 +3569,7 @@
     }
 
     // Luồng buổi Checkpoint (ROB 4, 8 và C4K 5, 9): 100% GraphQL API (FindOneStudentCheckpoint -> UpdateSlotComment)
-    if (isCheckpointSession(sessCtx.classCode, sessCtx.sessionNumber, sessCtx.courseName)) {
+    if (isCp) {
       return await saveCheckpointCommentGraphql(sessCtx, st, { commentText, rating, checkpointData }, auth);
     }
 

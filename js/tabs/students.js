@@ -560,10 +560,17 @@ function buildAutoMappedCheckpointData(rating = 'Khá', areas = currentCheckpoin
   return result;
 }
 
+function isStudentCommentable(st, isCp = isCurrentSessionCheckpoint()) {
+  if (!st) return false;
+  if (isCp) return st.canComment !== false;
+  return (st.attendance || 'PRESENT').toUpperCase() !== 'ABSENT';
+}
+
 function getPeerCompetencyScores(rating, excludeIdx = -1) {
   const scores = new Set();
+  const isCp = isCurrentSessionCheckpoint();
   currentStudents.forEach((s, i) => {
-    if (i !== excludeIdx && s && s.attendance !== 'ABSENT' && (s.rating || 'Khá') === rating && s.checkpointData) {
+    if (i !== excludeIdx && isStudentCommentable(s, isCp) && (s.rating || 'Khá') === rating && s.checkpointData) {
       const nl = Number(s.checkpointData.competencyScore);
       if (Number.isFinite(nl)) scores.add(nl);
     }
@@ -652,8 +659,9 @@ export function markSessionSavedToLms(studentsList = null) {
   if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
     try {
       const targetStudents = (Array.isArray(studentsList) && studentsList.length > 0) ? studentsList : currentStudents;
+      const isCp = isCurrentSessionCheckpoint();
       const nonAbsent = Array.isArray(targetStudents)
-        ? targetStudents.filter(s => String(s?.attendance || '').toUpperCase() !== 'ABSENT')
+        ? targetStudents.filter(s => isStudentCommentable(s, isCp))
         : [];
       const allNonAbsentCommented = nonAbsent.length > 0 && nonAbsent.every(
         s => (s?.comment && String(s.comment).trim().length > 0) || s?.saveStatus === 'saved'
@@ -802,7 +810,7 @@ function tryRestoreDraftIfExists() {
         const nextSt = (!s.saveStatus && mappedStatus && mappedStatus !== 'pending')
           ? { ...s, saveStatus: mappedStatus }
           : { ...s };
-        if (isCp && (nextSt.attendance || 'PRESENT') !== 'ABSENT') {
+        if (isCp && nextSt.canComment !== false) {
           const baseCp = nextSt.checkpointData || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', currentCheckpointAreas);
           const rateAreas = currentCheckpointAreas.filter(a => isCompetencyRateArea(a));
           const mergedGrades = { ...(baseCp.rateGrades || {}) };
@@ -1210,7 +1218,7 @@ async function loadStudentsForSession() {
           name: s.studentName || s.name,
           attendance: normalizedAtt,
           attendanceLabel: s.attendanceLabel || '',
-          canComment: s.canComment !== false && normalizedAtt !== 'ABSENT',
+          canComment: isCp ? (s.canComment !== false) : (s.canComment !== false && normalizedAtt !== 'ABSENT'),
           rating: 'Khá',
           note: '',
           comment: '',
@@ -1223,7 +1231,7 @@ async function loadStudentsForSession() {
             stObj.checkpointData = recalculateCheckpointData(s.checkpointData, currentCheckpointAreas);
           } else {
             stObj.checkpointData = buildAutoMappedCheckpointData('Khá', currentCheckpointAreas, null, usedInitScores);
-            if (normalizedAtt !== 'ABSENT') usedInitScores.add(stObj.checkpointData.competencyScore);
+            if (stObj.canComment !== false) usedInitScores.add(stObj.checkpointData.competencyScore);
           }
         } else if (isS14) {
           if (s.finalData) {
@@ -1479,7 +1487,7 @@ function renderQuickNotePopoverContent(studentIdx) {
     chip.onclick = () => {
       const tagLabel = chip.getAttribute('data-tag');
       const st = currentStudents[studentIdx];
-      if (!st || st.attendance === 'ABSENT') return;
+      if (!st || !isStudentCommentable(st)) return;
 
       const updatedNote = toggleQuickTagInNote(st.note, tagLabel);
       st.note = updatedNote;
@@ -1499,7 +1507,7 @@ function renderQuickNotePopoverContent(studentIdx) {
 function openQuickNotePopover(studentIdx, triggerBtn) {
   const popoverEl = document.getElementById('quick-note-popover');
   const student = currentStudents[studentIdx];
-  if (!popoverEl || !triggerBtn || !student || student.attendance === 'ABSENT') return;
+  if (!popoverEl || !triggerBtn || !student || !isStudentCommentable(student)) return;
 
   const isAlreadyOpenForSame = activeNotePopoverIdx === studentIdx && (
     (typeof popoverEl.matches === 'function' && popoverEl.matches(':popover-open')) ||
@@ -1585,10 +1593,11 @@ function renderStudentsTable() {
   tbody.innerHTML = currentStudents.map((st, idx) => {
     const isPresent = st.attendance === 'PRESENT';
     const isAbsent = !isPresent;
-    const disabledAttr = isAbsent ? 'disabled' : '';
-    const disabledStyle = isAbsent ? 'opacity: 0.55; cursor: not-allowed; background-color: #F1F5F9;' : '';
+    const isEditable = isCp || isPresent;
+    const disabledAttr = isEditable ? '' : 'disabled';
+    const disabledStyle = isEditable ? '' : 'opacity: 0.55; cursor: not-allowed; background-color: #F1F5F9;';
 
-    if (isCp && isPresent && !st.checkpointData) {
+    if (isCp && isEditable && !st.checkpointData) {
       st.checkpointData = buildAutoMappedCheckpointData(
         st.rating || 'Khá',
         currentCheckpointAreas,
@@ -1601,7 +1610,7 @@ function renderStudentsTable() {
     let cpCellHtml = '<td class="col-cp-scores"></td><td class="col-cp-rank"></td>';
     const rankContentArea = isSession14 ? getPrimaryFinalContentArea(currentFinalBundle) : null;
     if (isCp) {
-      if (isPresent && cp) {
+      if (isEditable && cp) {
         const rankInfo = getRankBadgeInfo(cp.rank);
         cpCellHtml = `
           <td class="col-cp-scores">
@@ -1674,7 +1683,7 @@ function renderStudentsTable() {
 
     const isPtbS14 = isSession14 && isPtbClassCode(getCurrentClassCode());
     const isRobS14 = isSession14 && classifyCourseGroup(getCurrentClassCode()) === 'ROB';
-    const notePlaceholder = isAbsent
+    const notePlaceholder = (!isEditable)
       ? 'Học viên vắng mặt'
       : (isPtbS14
         ? 'Ghi chú thái độ tập trung, kỹ năng lập trình, khả năng ghi nhớ, tư duy logic...'
@@ -1689,11 +1698,17 @@ function renderStudentsTable() {
       ? `<textarea class="form-control st-final-content-input" data-idx="${idx}" data-area-id="${escapeHtml(rankContentArea.id)}" rows="2" placeholder="Nhận xét buổi thuyết trình (thuyết trình, lập trình Robot, trả lời BGK) — để trống AI tự điền..." style="margin-top: 6px; font-size: 12px; line-height: 1.4; resize: vertical; background: #FFFDF7; border-color: #FDE68A;">${escapeHtml(robFinalContentVal)}</textarea>`
       : '';
 
+    const attBadgeHtml = isAbsent
+      ? `<span class="tag tag-red" style="font-size: 10px; padding: 1px 6px; margin-left: 6px;">${escapeHtml(st.attendanceLabel || 'Vắng')}${isCp ? ' • Bắt buộc CP' : ''}</span>`
+      : (st.attendanceLabel === 'Đi trễ'
+        ? '<span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px; margin-left: 6px;">Đi trễ</span>'
+        : '');
+
     return `
-      <tr data-student-idx="${idx}" class="${isAbsent ? 'student-row-absent' : ''}">
-        <td style="font-weight: 700; color: ${isAbsent ? '#94A3B8' : '#0F172A'};">
+      <tr data-student-idx="${idx}" class="${(!isEditable) ? 'student-row-absent' : ''}">
+        <td style="font-weight: 700; color: ${(!isEditable) ? '#94A3B8' : '#0F172A'};">
           ${escapeHtml(st.name)}
-          ${isAbsent ? '<span class="tag tag-red" style="font-size: 10px; padding: 1px 6px; margin-left: 6px;">Vắng</span>' : ''}
+          ${attBadgeHtml}
         </td>
         <td>
           <select class="form-control st-attendance-select" data-idx="${idx}" style="width: 112px; ${isAbsent ? 'border-color: #FCA5A5; color: #DC2626; background: #FEF2F2; font-weight: 600;' : ''}">
@@ -1727,6 +1742,7 @@ function renderStudentsTable() {
     sel.onchange = () => {
       const idx = parseInt(sel.getAttribute('data-idx'), 10);
       currentStudents[idx].attendance = sel.value;
+      currentStudents[idx].canComment = isCp ? true : (sel.value !== 'ABSENT');
       saveCurrentDraft();
       renderStudentsTable();
     };
@@ -2044,7 +2060,8 @@ function bindStudentsEvents() {
   if (btnProceedReview) {
     btnProceedReview.onclick = async () => {
       const summaryText = summaryEditorEl ? summaryEditorEl.value : currentSummary;
-      const presentStudents = currentStudents.filter(st => st.attendance !== 'ABSENT');
+      const isCpNow = isCurrentSessionCheckpoint();
+      const presentStudents = currentStudents.filter(st => isStudentCommentable(st, isCpNow));
       if (presentStudents.length === 0) {
         setReviewData(currentClass, currentSession, summaryText, currentStudents);
         switchTab('tab-review');

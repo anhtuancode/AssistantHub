@@ -934,13 +934,22 @@ ${formatRule}`);
     const cfg = getProviderConfig(provider);
     const resolvedModel = await this.resolveModel(cleanKey, model || this.defaultModel, cfg.id);
 
+    const {
+      classCode = '',
+      title = '',
+      sessionNumber = 1
+    } = lessonData || {};
+
+    const courseType = this.classifyCourseType(classCode || title);
+    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber, (lessonData && lessonData.courseName) || '');
+
     const results = new Array(students.length);
     const presentTasks = [];
     let activeIdx = 0;
 
     students.forEach((st, originalIndex) => {
       const att = (st.attendance || st.attendanceStatus || '').toUpperCase();
-      if (att === 'ABSENT') {
+      if (!isCheckpoint && att === 'ABSENT') {
         results[originalIndex] = { name: st.name || st.studentName, comment: '', skipped: true };
       } else {
         const idx = typeof st.studentIndex === 'number' ? st.studentIndex : activeIdx;
@@ -954,15 +963,7 @@ ${formatRule}`);
     const totalPresent = presentTasks.length;
     if (totalPresent === 0) return results;
 
-    const {
-      classCode = '',
-      title = '',
-      sessionNumber = 1
-    } = lessonData || {};
-
     const { contextBlock } = this._buildLessonContextBlock(lessonData);
-    const courseType = this.classifyCourseType(classCode || title);
-    const isCheckpoint = this.isCheckpointSession(classCode || title, sessionNumber, (lessonData && lessonData.courseName) || '');
     const normalizedStyle = resolveStyleConfigForCourse(style, courseType.group);
     const customCriteria = normalizedStyle.mode === 'custom' ? parseCustomCriteria(normalizedStyle.customCriteria) : [];
     const stylePrompt = buildStylePrompt(normalizedStyle, { courseType: courseType.group });

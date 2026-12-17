@@ -77,13 +77,29 @@ export function setReviewData(cls, session, summary, students) {
   reviewSession = session;
   reviewSummary = summary || '';
   const all = Array.isArray(students) ? students : [];
-  // Lọc bỏ hoàn toàn học viên Vắng mặt khỏi trang Duyệt & Lưu
-  reviewStudents = all.filter(s => (s.attendance || s.attendanceStatus || 'PRESENT').toUpperCase() !== 'ABSENT');
+  const isCp = isReviewCheckpoint();
+  // Ở buổi thường lọc bỏ học viên Vắng mặt; ở buổi Checkpoint giữ toàn bộ học viên để nhập bắt buộc
+  reviewStudents = all.filter(s => isStudentRequiredForReview(s, isCp));
   selectedStudentIndex = 0;
   renderReviewUI();
   if (Number(reviewSession ? reviewSession.sessionNumber : null) === 14) {
     populateDefaultLettersForSession14();
   }
+}
+
+function isReviewCheckpoint() {
+  if (!reviewClass || !reviewSession) return false;
+  return isCheckpointSession(
+    getReviewClassCode(),
+    reviewSession.sessionNumber,
+    reviewClass.courseName || reviewClass.title || ''
+  );
+}
+
+function isStudentRequiredForReview(st, isCp = isReviewCheckpoint()) {
+  if (!st) return false;
+  if (isCp) return st.canComment !== false;
+  return (st.attendance || st.attendanceStatus || 'PRESENT').toUpperCase() !== 'ABSENT';
 }
 
 function getReviewClassCode() {
@@ -366,8 +382,9 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
       return;
     }
 
+    const isCpNow = isReviewCheckpoint();
     const allPresent = reviewStudents.filter(
-      s => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim()
+      s => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim()
     );
     const totalSaved = allPresent.filter(s => s.saveStatus === 'saved').length;
     const failedStudents = allPresent
@@ -462,15 +479,21 @@ function renderReviewUI() {
 
   // Render Cột trái: Chỉ hiển thị học viên Có mặt + trạng thái lưu trực tiếp
   if (leftList) {
+    const isCpList = isReviewCheckpoint();
     leftList.innerHTML = reviewStudents.map((st, idx) => {
       const isActive = idx === selectedStudentIndex;
       const snippet = st.comment ? (st.comment.substring(0, 45) + '...') : '(Chưa có nhận xét)';
+      const isAbsentCp = isCpList && (st.attendance || '').toUpperCase() === 'ABSENT';
+      const absentCpBadge = isAbsentCp
+        ? '<span class="tag tag-red" style="font-size: 9.5px; padding: 1px 5px;">Vắng • CP</span>'
+        : '';
 
       return `
         <div class="review-student-item ${isActive ? 'active' : ''}" data-idx="${idx}">
           <div style="min-width: 0; flex: 1;">
             <div style="font-weight: 700; font-size: 13.5px; color: #0F172A; display: flex; align-items: center; gap: 6px;">
               <span>${escapeHtml(st.name)}</span>
+              ${absentCpBadge}
             </div>
             <div style="font-size: 11.5px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;">
               ${escapeHtml(snippet)}
@@ -611,8 +634,9 @@ async function saveSingleStudentToLms(idx) {
       if (data.studentWorkResult && data.studentWorkResult.work) {
         student.studentWork = data.studentWorkResult.work;
       }
+      const isCpNow = isReviewCheckpoint();
       const allPresent = reviewStudents.filter(
-        s => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim()
+        s => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim()
       );
       if (allPresent.length > 0 && allPresent.every(s => s.saveStatus === 'saved')) {
         markSessionSavedToLms(reviewStudents);
@@ -690,7 +714,7 @@ function bindReviewEvents() {
         toast.warning('Học viên chưa có nội dung nhận xét.');
         return;
       }
-      if ((student.attendance || '').toUpperCase() === 'ABSENT') {
+      if (!isStudentRequiredForReview(student)) {
         toast.warning(`Học viên "${student.name}" vắng mặt, hệ thống sẽ bỏ qua.`);
         return;
       }
@@ -713,9 +737,10 @@ function bindReviewEvents() {
   const btnFillAll = document.getElementById('btn-review-fill-all');
   if (btnFillAll) {
     btnFillAll.onclick = async () => {
+      const isCpNow = isReviewCheckpoint();
       const presentIndices = reviewStudents
         .map((s, i) => ({ s, i }))
-        .filter(({ s }) => (s.attendance || '').toUpperCase() !== 'ABSENT' && s.comment && s.comment.trim());
+        .filter(({ s }) => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim());
 
       if (presentIndices.length === 0) {
         toast.warning('Không có học viên có mặt nào có nội dung nhận xét.');
@@ -787,7 +812,8 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     reviewSession = session;
     reviewSummary = summary || '';
     const all = Array.isArray(students) ? students : [];
-    reviewStudents = all.filter(s => (s.attendance || s.attendanceStatus || 'PRESENT').toUpperCase() !== 'ABSENT');
+    const isCp = isReviewCheckpoint();
+    reviewStudents = all.filter(s => isStudentRequiredForReview(s, isCp));
     selectedStudentIndex = 0;
   }
 

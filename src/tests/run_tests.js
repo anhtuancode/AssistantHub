@@ -2137,8 +2137,8 @@ async function main() {
     assert.strictEqual(scEmpty.rank, 'S');
   });
 
-  // 33. Task 2: End-to-End Checkpoint 100% GraphQL (FindOneStudentCheckpoint + UpdateSlotComment, preserve TA CONTENT, skip ABSENT)
-  await runTest('Task 2 Checkpoint GraphQL E2E: calls FindOneStudentCheckpoint + UpdateSlotComment with CheckPoint payload, preserves TA CONTENT, skips ABSENT', async () => {
+  // 33. Task 2: End-to-End Checkpoint 100% GraphQL (FindOneStudentCheckpoint + UpdateSlotComment, preserve TA CONTENT, includes ABSENT on Checkpoint)
+  await runTest('Task 2 Checkpoint GraphQL E2E: calls FindOneStudentCheckpoint + UpdateSlotComment with CheckPoint payload, preserves TA CONTENT, saves ABSENT on Checkpoint', async () => {
     const queries = require(path.join(ROOT, 'extension/lmsQueries.js'));
     assert.ok(queries.FIND_ONE_STUDENT_CHECKPOINT_QUERY.includes('query FindOneStudentCheckpoint'));
 
@@ -2223,7 +2223,20 @@ async function main() {
                   ]
                 },
                 slots: [
-                  { _id: 'slot-1-csa', index: 0, date: '2026-10-23T09:00:00.000Z', summary: '', studentAttendance: [] },
+                  {
+                    _id: 'slot-1-csa',
+                    index: 0,
+                    date: '2026-10-23T09:00:00.000Z',
+                    summary: '',
+                    studentAttendance: [
+                      {
+                        _id: 'att-excused-normal',
+                        status: 'EXCUSED',
+                        comment: '',
+                        student: { id: 'st-excused', fullName: 'Lê Minh Tuấn' }
+                      }
+                    ]
+                  },
                   { _id: 'slot-2-csa', index: 1, date: '2026-10-30T09:00:00.000Z', summary: '', studentAttendance: [] },
                   { _id: 'slot-3-csa', index: 2, date: '2026-11-06T09:00:00.000Z', summary: '', studentAttendance: [] },
                   { _id: 'slot-4-csa', index: 3, date: '2026-11-13T09:00:00.000Z', summary: '', studentAttendance: [] },
@@ -2268,14 +2281,15 @@ async function main() {
         return { ok: true, status: 200, json: async () => ({ data: { findAllWithClass: [] } }) };
       }
       if (body.operationName === 'FindOneStudentCheckpoint') {
+        const reqStudentId = body.variables?.payload?.studentId || 'st-khoi';
         return {
           ok: true,
           status: 200,
           json: async () => ({
             data: {
               findOneStudentCheckpoint: {
-                id: 'cp-rec-1',
-                studentId: 'st-khoi',
+                id: `cp-rec-${reqStudentId}`,
+                studentId: reqStudentId,
                 classId: 'cls-csa04',
                 sessionId: 'slot-5-csa',
                 sessionNumber: 5,
@@ -2400,14 +2414,37 @@ async function main() {
     assert.ok(html.includes('KỸ NĂNG:'));
     assert.ok(html.includes('THÁI ĐỘ:'));
 
-    // 2. ABSENT student must be skipped with 0 GraphQL calls
+    // 2. ABSENT student MUST also be saved on Checkpoint session (vắng hay có mặt đều bắt buộc nhập Checkpoint)
+    assert.strictEqual(readRes.students[1].attendance, 'ABSENT');
+    assert.strictEqual(readRes.students[1].canComment, true);
     gqlLog.length = 0;
-    const absentRes = await client.saveSingleComment({
+    const absentCpRes = await client.saveSingleComment({
       studentName: 'Trần Gia Huy',
       studentId: 'st-huy',
-      commentText: 'Should be skipped'
+      rating: 'Khá',
+      commentText: 'Con vắng buổi Checkpoint, cần ôn tập lại kiến thức và hoàn thành bài kiểm tra bù.',
+      checkpointData: {
+        practiceScore: 3.5,
+        correctCount: 7,
+        rateGrades: { 'area-kt': 4, 'area-kn': 4, 'area-td': 4 }
+      }
     });
-    assert.strictEqual(absentRes.status, 'SKIPPED_ABSENT');
+    assert.strictEqual(absentCpRes.success, true);
+    assert.strictEqual(absentCpRes.status, 'VERIFIED');
+    assert.strictEqual(gqlLog.length, 2);
+
+    // 3. Normal non-Checkpoint session still skips EXCUSED (vắng có phép) with 0 GraphQL calls
+    const normalRead = await client.selectSessionAndReadData(1);
+    assert.strictEqual(normalRead.students[0].attendance, 'ABSENT');
+    assert.strictEqual(normalRead.students[0].attendanceLabel, 'Vắng có phép');
+    assert.strictEqual(normalRead.students[0].canComment, false);
+    gqlLog.length = 0;
+    const excusedRes = await client.saveSingleComment({
+      studentName: 'Lê Minh Tuấn',
+      studentId: 'st-excused',
+      commentText: 'Should be skipped on normal session'
+    });
+    assert.strictEqual(excusedRes.status, 'SKIPPED_ABSENT');
     assert.strictEqual(gqlLog.length, 0);
   });
 
