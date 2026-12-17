@@ -963,101 +963,10 @@ textarea.form-control {
   margin-bottom: 12px;
 }
 
-.column-card-header-wrap {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .column-card-header h3 {
   font-size: 15px;
   font-weight: 700;
   color: var(--text-main);
-}
-
-.classes-sort-toolbar {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: #F1F5F9;
-  padding: 3px;
-  border-radius: 9px;
-  border: 1px solid #E2E8F0;
-}
-
-.sort-pill-btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #475569;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 10px;
-  min-block-size: 26px;
-  border-radius: 7px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .sort-pill-btn {
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-  }
-}
-
-@media (hover: hover) {
-  .sort-pill-btn:not([aria-pressed="true"]):hover {
-    background: #E2E8F0;
-    color: #0F172A;
-  }
-}
-
-.sort-pill-btn[aria-pressed="true"] {
-  background: #FFFFFF;
-  color: #E31E24;
-  border-color: #CBD5E1;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-}
-
-.sort-pill-btn:focus-visible {
-  outline: 2px solid #E31E24;
-  outline-offset: 2px;
-}
-
-@media (forced-colors: active) {
-  .classes-sort-toolbar,
-  .sort-pill-btn {
-    border: 1px solid ButtonText;
-  }
-  .sort-pill-btn[aria-pressed="true"] {
-    background: Highlight;
-    color: HighlightText;
-  }
-}
-
-.classes-group-divider {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 4px 2px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-bottom: 1px solid #E2E8F0;
-}
-
-.classes-group-divider:first-child {
-  padding-top: 0;
-}
-
-.classes-group-meta {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: normal;
-  color: #64748B;
 }
 
 .class-cards-container,
@@ -1074,27 +983,63 @@ textarea.form-control {
   background: #FFFFFF;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  padding: 14px 16px;
+  padding: 13px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  transition: all 0.15s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .class-card-item,
+  .session-card-item {
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+  }
 }
 
 .class-card-item.class-card-unfilled {
-  border-left: 3.5px solid #E31E24;
+  background: linear-gradient(90deg, rgba(227, 30, 36, 0.045) 0%, #FFFFFF 32%);
+  border-color: #FECACA;
+  border-left: 4px solid #E31E24;
+  box-shadow: 0 2px 8px rgba(227, 30, 36, 0.07);
 }
 
-.class-card-item:hover:not(.selected) {
+.class-card-item.class-card-done {
   background-color: #F8FAFC;
-  border-color: #CBD5E1;
+  border-color: #E2E8F0;
+  border-left: 3.5px solid #22C55E;
+  opacity: 0.78;
+}
+
+.class-card-item.class-card-done .class-card-title {
+  color: #475569;
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .class-card-item:hover:not(.selected) {
+    background-color: #F8FAFC;
+    border-color: #CBD5E1;
+  }
+  .class-card-item.class-card-unfilled:hover:not(.selected) {
+    background: linear-gradient(90deg, rgba(227, 30, 36, 0.08) 0%, #FFFBFB 36%);
+    border-color: #FCA5A5;
+  }
+  .class-card-item.class-card-done:hover:not(.selected) {
+    opacity: 0.96;
+  }
 }
 
 .class-card-item.selected {
   background-color: #FEF2F2;
   border: 1.5px solid #E31E24;
   box-shadow: 0 0 0 1px #E31E24;
+  opacity: 1;
+}
+
+.class-card-item.selected .class-card-title {
+  color: var(--text-main);
+  font-weight: 700;
 }
 
 .class-card-badges {
@@ -1102,19 +1047,52 @@ textarea.form-control {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 5px;
+  margin-top: 6px;
 }
 
 .class-card-title {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--text-main);
-  margin-bottom: 3px;
 }
 
 .class-card-sub {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.tag.class-badge-pulse {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #DC2626;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-dot {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+    animation: mh-pulse-dot 1.8s infinite;
+  }
+}
+
+@keyframes mh-pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
 }
 
 .session-card-item {
@@ -1126,12 +1104,39 @@ textarea.form-control {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  transition: all 0.15s ease;
 }
 
-.session-card-item:hover:not(.session-disabled) {
+.session-card-item.session-card-unfilled {
+  border-left: 3.5px solid #E31E24;
+  border-color: #FECACA;
+}
+
+.session-card-item.session-card-done {
   background-color: #F8FAFC;
-  border-color: #CBD5E1;
+  border-color: #E2E8F0;
+  border-left: 3px solid #22C55E;
+  opacity: 0.84;
+}
+
+.session-card-item.session-card-done .session-card-title {
+  color: #475569;
+  font-weight: 600;
+}
+
+.session-card-item.session-card-supply {
+  border-color: #F59E0B;
+  background: #FFFBEB;
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .session-card-item:hover:not(.session-disabled) {
+    background-color: #F8FAFC;
+    border-color: #CBD5E1;
+  }
+  .session-card-item.session-card-done:hover:not(.session-disabled) {
+    opacity: 1;
+  }
 }
 
 .session-card-item.session-disabled {

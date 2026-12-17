@@ -8,7 +8,7 @@ import { setSelectedClassAndSession, resetStudentsWorkspace } from './students.j
 import { toast } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
 import { ICONS } from '../services/icons.js';
-import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
+import { apiRequest, getCachedClasses, setCachedClasses, getCachedSessions } from '../services/apiBridge.js';
 import { cleanupExpiredClassSheets } from '../services/googleSheetsClient.js';
 
 let loadedClasses = [];
@@ -64,38 +64,8 @@ function escapeHtml(str) {
 
 const COMPLETED_SUPPLY_KEY = 'mindx_completed_supply_sessions';
 const COMPLETED_COMMENT_KEY = 'mindx_completed_comment_sessions';
-const CLASSES_SORT_MODE_KEY = 'mindx_classes_sort_mode';
 export const SORT_MODE_WEEKLY = 'weekly';
 export const SORT_MODE_URGENT = 'urgent';
-
-const WEEKDAY_GROUP_NAMES = {
-  1: 'Thứ 2',
-  2: 'Thứ 3',
-  3: 'Thứ 4',
-  4: 'Thứ 5',
-  5: 'Thứ 6',
-  6: 'Thứ 7',
-  7: 'Chủ Nhật',
-  99: 'Chưa có lịch cụ thể'
-};
-
-function getSavedClassesSortMode() {
-  try {
-    if (typeof localStorage === 'undefined') return SORT_MODE_WEEKLY;
-    const raw = localStorage.getItem(CLASSES_SORT_MODE_KEY);
-    return raw === SORT_MODE_URGENT ? SORT_MODE_URGENT : SORT_MODE_WEEKLY;
-  } catch (_) {
-    return SORT_MODE_WEEKLY;
-  }
-}
-
-function saveClassesSortMode(mode) {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(CLASSES_SORT_MODE_KEY, mode === SORT_MODE_URGENT ? SORT_MODE_URGENT : SORT_MODE_WEEKLY);
-    }
-  } catch (_) {}
-}
 
 function getCompletedSupplyKeys() {
   try {
@@ -311,26 +281,6 @@ export async function initClassesTab() {
   renderSessionsList();
   updateClassesCacheStatusUI();
   updateRefreshSessionsBtnUI();
-  updateSortToolbarUI();
-}
-
-function hasNativeFocusGroup() {
-  return typeof HTMLElement !== 'undefined' && ('focusGroup' in HTMLElement.prototype);
-}
-
-function updateSortToolbarUI() {
-  const toolbar = document.getElementById('classes-sort-toolbar');
-  if (!toolbar) return;
-  const activeMode = getSavedClassesSortMode();
-  const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
-  buttons.forEach((btn, idx) => {
-    const mode = btn.getAttribute('data-sort-mode');
-    const isPressed = mode === activeMode;
-    btn.setAttribute('aria-pressed', isPressed ? 'true' : 'false');
-    if (!hasNativeFocusGroup()) {
-      btn.tabIndex = isPressed ? 0 : (activeMode ? -1 : (idx === 0 ? 0 : -1));
-    }
-  });
 }
 
 function bindClassesEvents() {
@@ -349,40 +299,6 @@ function bindClassesEvents() {
         handleSelectClass(selectedClass, { forceRefresh: true });
       }
     });
-  }
-
-  const toolbar = document.getElementById('classes-sort-toolbar');
-  if (toolbar) {
-    const buttons = Array.from(toolbar.querySelectorAll('.sort-pill-btn'));
-    buttons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-sort-mode');
-        saveClassesSortMode(mode);
-        updateSortToolbarUI();
-        renderClassesList();
-      });
-    });
-
-    if (!hasNativeFocusGroup() && buttons.length > 0) {
-      toolbar.addEventListener('focusin', ({ target }) => {
-        if (buttons.includes(target)) {
-          buttons.forEach(b => { b.tabIndex = b === target ? 0 : -1; });
-        }
-      });
-      toolbar.addEventListener('keydown', (e) => {
-        const currentIdx = buttons.indexOf(document.activeElement);
-        if (currentIdx === -1) return;
-        let nextIdx = -1;
-        if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % buttons.length;
-        else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + buttons.length) % buttons.length;
-        else if (e.key === 'Home') nextIdx = 0;
-        else if (e.key === 'End') nextIdx = buttons.length - 1;
-        if (nextIdx !== -1) {
-          e.preventDefault();
-          buttons[nextIdx].focus();
-        }
-      });
-    }
   }
 }
 
@@ -440,7 +356,6 @@ function renderClassCardHtml(entry, selectedId) {
   const { cls, origIdx, effComment } = entry;
   const currentId = getClassUniqueId(cls);
   const isSelected = Boolean(selectedId) && selectedId === currentId;
-  const code = cls.classCode || cls.code || (cls.title ? cls.title.split('—')[0].trim() : (cls.id || `Lớp ${origIdx + 1}`));
   const stLower = String(cls.statusText || '').toLowerCase();
   const isFinished = stLower === 'finished' || stLower === 'đã kết thúc' || stLower === 'completed' || stLower === 'hoàn thành';
   const finishedBadge = isFinished
@@ -455,17 +370,18 @@ function renderClassCardHtml(entry, selectedId) {
   const scheduleBadge = cls.scheduleLabel
     ? `<span class="tag tag-gray" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${escapeHtml(cls.scheduleLabel)}</span>`
     : '';
+  const isUnfilled = Boolean(effComment && effComment.needsComment);
+  const isDone = Boolean(effComment && effComment.state === 'done');
   const commentBadge = effComment && effComment.badgeText
-    ? `<span class="tag ${escapeHtml(effComment.badgeClass || 'tag-gray')}" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${escapeHtml(effComment.badgeText)}</span>`
+    ? `<span class="tag ${escapeHtml(effComment.badgeClass || 'tag-gray')} ${isUnfilled ? 'class-badge-pulse' : ''}" style="font-size: 10.5px; padding: 1px 7px; font-weight: 600;">${isUnfilled ? '<span class="pulse-dot" aria-hidden="true"></span>' : ''}${escapeHtml(effComment.badgeText.replace(/^●\s*/, ''))}</span>`
     : '';
-  const unfilledClass = effComment && effComment.needsComment ? 'class-card-unfilled' : '';
+  const stateCardClass = isUnfilled ? 'class-card-unfilled' : (isDone ? 'class-card-done' : '');
   const hasBadges = Boolean(scheduleBadge || commentBadge || supplyBadge || finishedBadge);
 
   return `
-    <div class="class-card-item ${unfilledClass} ${isSelected ? 'selected' : ''}" data-class-idx="${origIdx}">
+    <div class="class-card-item ${stateCardClass} ${isSelected ? 'selected' : ''}" data-class-idx="${origIdx}">
       <div style="min-width: 0; flex: 1;">
         <div class="class-card-title">${escapeHtml(cls.title)}</div>
-        <div class="class-card-sub">Mã: ${escapeHtml(code)}${cls.cells && cls.cells[2] ? ` | ${escapeHtml(cls.cells[2])}` : ''}</div>
         ${hasBadges ? `<div class="class-card-badges">${scheduleBadge}${commentBadge}${supplyBadge}${finishedBadge}</div>` : ''}
       </div>
       <div>
@@ -475,62 +391,6 @@ function renderClassCardHtml(entry, selectedId) {
       </div>
     </div>
   `;
-}
-
-function buildGroupedClassesHtml(sortedEntries, sortMode, selectedId) {
-  if (sortMode === SORT_MODE_URGENT) {
-    const needFill = sortedEntries.filter(e => e.effComment.needsComment);
-    const others = sortedEntries.filter(e => !e.effComment.needsComment);
-    const parts = [];
-    if (needFill.length > 0) {
-      parts.push(`
-        <div class="classes-group-divider">
-          <span style="color: #E31E24;">Cần fill nhận xét (${needFill.length})</span>
-          <span class="classes-group-meta">Ưu tiên hạn 24h</span>
-        </div>
-      `);
-      parts.push(...needFill.map(e => renderClassCardHtml(e, selectedId)));
-    }
-    if (others.length > 0) {
-      parts.push(`
-        <div class="classes-group-divider">
-          <span>Đã fill / Lịch học khác (${others.length})</span>
-          <span class="classes-group-meta">Theo T2 → CN</span>
-        </div>
-      `);
-      parts.push(...others.map(e => renderClassCardHtml(e, selectedId)));
-    }
-    return parts.join('');
-  }
-
-  const parts = [];
-  let i = 0;
-  while (i < sortedEntries.length) {
-    const dayKey = Number.isFinite(Number(sortedEntries[i].cls.weekdayOrder))
-      ? Number(sortedEntries[i].cls.weekdayOrder)
-      : 99;
-    const group = [];
-    while (
-      i < sortedEntries.length &&
-      (Number.isFinite(Number(sortedEntries[i].cls.weekdayOrder)) ? Number(sortedEntries[i].cls.weekdayOrder) : 99) === dayKey
-    ) {
-      group.push(sortedEntries[i]);
-      i++;
-    }
-    const dayTitle = WEEKDAY_GROUP_NAMES[dayKey] || 'Khác';
-    const unfilledCount = group.filter(e => e.effComment.needsComment).length;
-    const rightMeta = unfilledCount > 0
-      ? `<span class="classes-group-meta" style="color: #E31E24;">${group.length} lớp • ${unfilledCount} chưa fill</span>`
-      : `<span class="classes-group-meta">${group.length} lớp</span>`;
-    parts.push(`
-      <div class="classes-group-divider">
-        <span>${escapeHtml(dayTitle)}</span>
-        ${rightMeta}
-      </div>
-    `);
-    parts.push(...group.map(e => renderClassCardHtml(e, selectedId)));
-  }
-  return parts.join('');
 }
 
 function renderClassesList() {
@@ -558,11 +418,10 @@ function renderClassesList() {
   }
 
   const nowMs = Date.now();
-  const sortMode = getSavedClassesSortMode();
-  const sortedEntries = sortClassesEntries(visibleEntries, sortMode, nowMs);
+  const sortedEntries = sortClassesEntries(visibleEntries, SORT_MODE_WEEKLY, nowMs);
   const selectedId = getClassUniqueId(selectedClass);
 
-  container.innerHTML = buildGroupedClassesHtml(sortedEntries, sortMode, selectedId);
+  container.innerHTML = sortedEntries.map(e => renderClassCardHtml(e, selectedId)).join('');
 
   // Gắn sự kiện Chọn lớp
   container.querySelectorAll('.btn-select-class').forEach(btn => {
@@ -652,6 +511,14 @@ async function handleSelectClass(cls, { forceRefresh = false } = {}) {
     if (sessData.success && Array.isArray(sessData.sessions)) {
       selectedSessions = sessData.sessions;
       sessionsCacheInfo = { fromCache: false, updatedAt: sessData.updatedAt || Date.now() };
+      const freshMeta = selData.classMeta || sessData.classMeta;
+      if (freshMeta && freshMeta.commentStatus) {
+        cls.commentStatus = freshMeta.commentStatus;
+        if (freshMeta.scheduleLabel && !cls.scheduleLabel) {
+          cls.scheduleLabel = freshMeta.scheduleLabel;
+        }
+        setCachedClasses(loadedClasses, classesCacheInfo?.updatedAt || Date.now()).catch(() => {});
+      }
     } else {
       selectedSessions = [];
     }
@@ -730,24 +597,43 @@ function renderSessionsList() {
       ? selectedClass.supplySessions.map(n => Number(n))
       : []
   );
+  const activeCode = String(
+    selectedClass?.classCode || selectedClass?.code || (selectedClass?.title ? selectedClass.title.split('—')[0].trim() : '') || ''
+  ).trim();
+  const doneCommentMap = getCompletedCommentMap();
 
   container.innerHTML = selectedSessions.map((sess, idx) => {
     const isAvailable = sess.isAvailable !== false;
     const isMySupplySession = supplySet.has(Number(sess.sessionNumber));
+    const localKey = (activeCode && sess.sessionNumber) ? `${activeCode}_B${sess.sessionNumber}` : '';
+    const isLocallyFilled = Boolean(localKey && Number.isFinite(Number(doneCommentMap[localKey])));
+    const isSessionFilled = Boolean(sess.isCompleted || isLocallyFilled);
+
     const statusBadge = isAvailable
-      ? '<span class="tag tag-green" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>'
+      ? '<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>'
       : `<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">${ICONS.lock(11)} Chưa diễn ra</span>`;
+    let fillBadge = '';
+    if (isAvailable) {
+      if (isSessionFilled) {
+        fillBadge = '<span class="tag tag-green" style="font-size: 11px; margin-left: 6px; font-weight: 600;">✓ Đã fill</span>';
+      } else {
+        const missingSuffix = sess.missingCount > 0 ? ` (${sess.missingCount} HV)` : '';
+        fillBadge = `<span class="tag tag-red class-badge-pulse" style="font-size: 11px; margin-left: 6px; font-weight: 600;"><span class="pulse-dot" aria-hidden="true"></span>Chưa fill${escapeHtml(missingSuffix)}</span>`;
+      }
+    }
     const supplySessionBadge = isMySupplySession
       ? '<span class="tag tag-yellow" style="font-size: 11px; margin-left: 6px;">★ Bạn dạy thay (Supply)</span>'
       : '';
-    const highlightStyle = isMySupplySession
-      ? 'style="border-color: #F59E0B; background: #FFFBEB;"'
-      : '';
+    const sessionStateClass = !isAvailable
+      ? 'session-disabled'
+      : (isMySupplySession
+        ? 'session-card-supply'
+        : (isSessionFilled ? 'session-card-done' : 'session-card-unfilled'));
 
     return `
-      <div class="session-card-item ${isAvailable ? '' : 'session-disabled'}" data-session-idx="${idx}" ${highlightStyle}>
+      <div class="session-card-item ${sessionStateClass}" data-session-idx="${idx}">
         <div>
-          <div class="session-card-title">${escapeHtml(sess.title || `Buổi ${sess.sessionNumber}`)} ${statusBadge}${supplySessionBadge}</div>
+          <div class="session-card-title">${escapeHtml(sess.title || `Buổi ${sess.sessionNumber}`)} ${statusBadge}${fillBadge}${supplySessionBadge}</div>
           <div class="session-card-sub">${escapeHtml(sess.subtext || (isAvailable ? `Buổi ${sess.sessionNumber} | Sẵn sàng điểm danh & nhận xét` : `Buổi ${sess.sessionNumber} | Chưa diễn ra`))}</div>
         </div>
         <div>

@@ -1615,19 +1615,130 @@
     };
   }
 
-  function getSlotCommentStats(slot = {}) {
+  const INACTIVE_STUDENT_STATUSES = new Set([
+    'DROPPED',
+    'INACTIVE',
+    'STOPPED',
+    'TRANSFERRED',
+    'PAUSED',
+    'CANCELLED',
+    'RESERVE',
+    'QUIT',
+    'WITHDRAWN',
+    'NGHỈ',
+    'BẢO LƯU',
+    'CHUYỂN LỚP'
+  ]);
+  const NON_ATTENDED_STATUSES = new Set([
+    'ABSENT',
+    'OFF',
+    'VẮNG',
+    'NGHỈ',
+    'LEAVE',
+    'EXCUSED',
+    'ABSENT_WITH_PERMISSION',
+    'ABSENT_WITHOUT_PERMISSION',
+    'NO_SHOW'
+  ]);
+  const PRESENT_STATUSES = new Set([
+    'ATTENDED',
+    'PRESENT',
+    'CÓ MẶT',
+    'LATE',
+    'ONLINE',
+    'IN_CLASS'
+  ]);
+  const COMMENTED_STATUSES = new Set([
+    'COMMENTED',
+    'APPROVED',
+    'SENT',
+    'DONE',
+    'COMPLETED',
+    'REVIEWED'
+  ]);
+  const SENT_STATUSES = new Set([
+    'SENT',
+    'SUCCESS',
+    'APPROVED',
+    'COMMENTED',
+    'COMPLETED'
+  ]);
+
+  function getInactiveStudentIdSet(cls = {}) {
+    const set = new Set();
+    const list = Array.isArray(cls?.students) ? cls.students : [];
+    for (const s of list) {
+      if (!s) continue;
+      const stId = String(s.student?.id || s.studentId || '').trim();
+      if (!stId) continue;
+      const stStatus = String(s.student?.status || '').trim().toUpperCase();
+      if (s.activeInClass === false || (stStatus && INACTIVE_STUDENT_STATUSES.has(stStatus))) {
+        set.add(stId);
+      }
+    }
+    return set;
+  }
+
+  function hasAttendanceCommented(att = {}, makeupByStudentId = null) {
+    if (!att || typeof att !== 'object') return false;
+    if (stripHtmlToText(att.comment || '').trim().length > 0) return true;
+    if (Array.isArray(att.commentByAreas) && att.commentByAreas.some(a => stripHtmlToText(a?.content || '').trim().length > 0)) {
+      return true;
+    }
+    const cStatus = String(att.commentStatus?.status || '').trim().toUpperCase();
+    if (cStatus && COMMENTED_STATUSES.has(cStatus)) return true;
+    const sStatus = String(att.sendCommentStatus || '').trim().toUpperCase();
+    if (sStatus && SENT_STATUSES.has(sStatus)) return true;
+    const stId = String(att.student?.id || att.studentId || '').trim();
+    if (stId && makeupByStudentId instanceof Map) {
+      const mk = makeupByStudentId.get(stId);
+      if (mk && stripHtmlToText(mk.content || '').trim().length > 0) return true;
+    }
+    return false;
+  }
+
+  function getSlotCommentStats(slot = {}, inactiveStudentIds = null, makeupByStudentId = null) {
     const att = Array.isArray(slot?.studentAttendance) ? slot.studentAttendance : [];
     const totalCount = att.length;
     if (totalCount === 0) {
       return { hasAttendance: false, totalCount: 0, nonAbsentCount: 0, commentedCount: 0, missingCount: 0, isDone: false };
     }
-    const nonAbsent = att.filter(a => String(a?.status || '').toUpperCase() !== 'ABSENT');
-    const commentedCount = nonAbsent.filter(a => a && a.comment && String(a.comment).trim().length > 0).length;
-    const missingCount = Math.max(0, nonAbsent.length - commentedCount);
+
+    const activeEntries = [];
+    for (const a of att) {
+      if (!a || typeof a !== 'object') continue;
+      const stId = String(a.student?.id || a.studentId || '').trim();
+      const commented = hasAttendanceCommented(a, makeupByStudentId);
+      if (stId && inactiveStudentIds instanceof Set && inactiveStudentIds.has(stId) && !commented) {
+        continue;
+      }
+      const rawStatus = String(a.status || '').trim().toUpperCase();
+      if (rawStatus && NON_ATTENDED_STATUSES.has(rawStatus) && !commented) {
+        continue;
+      }
+      activeEntries.push({
+        att: a,
+        commented,
+        isPresentMarked: PRESENT_STATUSES.has(rawStatus),
+        isUnmarked: !rawStatus || rawStatus === 'UNMARKED' || rawStatus === 'NOT_CHECKED' || rawStatus === 'PENDING'
+      });
+    }
+
+    const markedPresent = activeEntries.filter(x => x.isPresentMarked);
+    const markedPresentMissing = markedPresent.filter(x => !x.commented).length;
+    const markedPresentDone = markedPresent.filter(x => x.commented).length;
+
+    // Nếu mọi học viên Có mặt đều đã được fill nhận xét đầy đủ, bỏ qua các dòng UNMARKED (chưa điểm danh / học viên mới) chưa có nhận xét
+    const scopedEntries = (markedPresent.length > 0 && markedPresentDone > 0 && markedPresentMissing === 0)
+      ? activeEntries.filter(x => !(x.isUnmarked && !x.commented))
+      : activeEntries;
+
+    const commentedCount = scopedEntries.filter(x => x.commented).length;
+    const missingCount = Math.max(0, scopedEntries.length - commentedCount);
     return {
       hasAttendance: true,
       totalCount,
-      nonAbsentCount: nonAbsent.length,
+      nonAbsentCount: scopedEntries.length,
       commentedCount,
       missingCount,
       isDone: missingCount === 0
@@ -1637,11 +1748,12 @@
   function analyzeClassScheduleAndDeadline(cls = {}, roleInfo = {}, nowMs = Date.now()) {
     const rawSlots = Array.isArray(cls?.slots) ? cls.slots : [];
     const settings = Array.isArray(cls?.scheduleSettings) ? cls.scheduleSettings : [];
+    const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const normalized = sortAndNormalizeSlots(rawSlots).map(({ slot, sessionNumber }) => ({
       slot,
       sessionNumber,
       timing: resolveSlotTiming(slot, settings, cls?.sessionHour),
-      stats: getSlotCommentStats(slot)
+      stats: getSlotCommentStats(slot, inactiveStudentIds)
     }));
 
     const isSupply = Boolean(roleInfo && roleInfo.isSupply);
@@ -1810,14 +1922,9 @@
     return (nowMs - finishMs) <= FINISHED_CLASS_GRACE_MS;
   }
 
-  function isSlotCommentDone(slot) {
-    const att = Array.isArray(slot && slot.studentAttendance) ? slot.studentAttendance : [];
-    if (att.length === 0) return false;
-    const nonAbsent = att.filter(a => String(a && a.status || '').toUpperCase() !== 'ABSENT');
-    if (nonAbsent.length > 0) {
-      return nonAbsent.every(a => a && a.comment && String(a.comment).trim().length > 0);
-    }
-    return att.some(a => a && a.comment && String(a.comment).trim().length > 0);
+  function isSlotCommentDone(slot, inactiveStudentIds = null) {
+    const stats = getSlotCommentStats(slot, inactiveStudentIds);
+    return Boolean(stats.hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
   }
 
   function isCurrentTeacherMatch(teacherObj, authInfo = {}) {
@@ -1898,9 +2005,10 @@
     }
 
     // Không có vai trò LEC ở lớp/buổi nào -> lớp dạy thay (Supply / non-LEC)
+    const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
     const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(({ slot }) => {
-      if (isSlotCommentDone(slot)) return true;
+      if (isSlotCommentDone(slot, inactiveStudentIds)) return true;
       const slotTime = slot && (slot.date || slot.startTime) ? new Date(slot.date || slot.startTime).getTime() : 0;
       // Buổi dạy thay đã qua hơn 7 ngày -> tự động xem như đã xong / hết hạn
       if (Number.isFinite(slotTime) && slotTime > 0 && (nowMs - slotTime) > FINISHED_CLASS_GRACE_MS) {
@@ -1938,13 +2046,29 @@
     if (teacherId) variables.teacherId = teacherId;
     if (search) variables.search = search;
 
-    const data = await graphqlRequest(
-      LMS_GRAPHQL_URL,
-      'GetClasses',
-      variables,
-      queries.GET_CLASSES_QUERY,
-      { token: auth.token }
-    );
+    let data;
+    try {
+      data = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'GetClasses',
+        variables,
+        queries.GET_CLASSES_QUERY,
+        { token: auth.token }
+      );
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (queries.GET_CLASSES_QUERY_BASE && /cannot query field|unknown argument|validation/i.test(msg)) {
+        data = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClasses',
+          variables,
+          queries.GET_CLASSES_QUERY_BASE,
+          { token: auth.token }
+        );
+      } else {
+        throw err;
+      }
+    }
 
     const list = Array.isArray(data?.classes?.data) ? data.classes.data : [];
     const mapped = list.map((cls) => {
@@ -2113,15 +2237,14 @@
     };
 
     const now = Date.now();
+    const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const sessions = normalizedSlots.map(({ slot, sessionNumber }) => {
       const dateStr = formatDateShort(slot.date);
-      const hasAttendance = Array.isArray(slot.studentAttendance) && slot.studentAttendance.length > 0;
+      const stats = getSlotCommentStats(slot, inactiveStudentIds);
+      const hasAttendance = stats.hasAttendance;
       const slotTime = slot.date ? new Date(slot.date).getTime() : 0;
       const isAvailable = Boolean(hasAttendance || slot.summary || (slotTime > 0 && slotTime <= now));
-      const commentedCount = hasAttendance
-        ? slot.studentAttendance.filter(a => a.comment && a.comment.trim()).length
-        : 0;
-      const isCompleted = hasAttendance && commentedCount > 0 && commentedCount === slot.studentAttendance.length;
+      const isCompleted = Boolean(hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
 
       return {
         sessionNumber,
@@ -2131,12 +2254,26 @@
         title: `Buổi ${sessionNumber}${dateStr ? ` (${dateStr})` : ''}`,
         subtext: dateStr ? `Buổi ${sessionNumber} | Ngày ${dateStr}` : `Buổi ${sessionNumber} | Sẵn sàng điểm danh & nhận xét`,
         isAvailable,
+        hasAttendance,
         isCompleted,
+        missingCount: stats.missingCount,
+        commentedCount: stats.commentedCount,
+        nonAbsentCount: stats.nonAbsentCount,
         summary: stripHtmlToText(slot.summary || '')
       };
     });
 
+    let roleInfoForClass = { isSupply: false, isLec: true, supplySessions: [] };
+    try {
+      const storedAuth = await getStoredAuth();
+      if (storedAuth) {
+        roleInfoForClass = analyzeClassTeacherRole(cls, storedAuth, now);
+      }
+    } catch (_) {}
+    const scheduleMeta = analyzeClassScheduleAndDeadline(cls, roleInfoForClass, now);
+
     activeClassContext.mappedSessions = sessions;
+    activeClassContext.classMeta = scheduleMeta;
     await persistContext(CLASS_CTX_KEY, activeClassContext);
 
     return {
@@ -2148,6 +2285,7 @@
         classSiteId,
         courseProcessId
       },
+      classMeta: scheduleMeta,
       sessions
     };
   }
@@ -2159,7 +2297,11 @@
       err.errorCode = 'GRAPHQL_ERROR';
       throw err;
     }
-    return { success: true, sessions: clsCtx.mappedSessions };
+    return {
+      success: true,
+      sessions: clsCtx.mappedSessions,
+      ...(clsCtx.classMeta ? { classMeta: clsCtx.classMeta } : {})
+    };
   }
 
   async function selectSessionAndReadData(sessionNumber) {
