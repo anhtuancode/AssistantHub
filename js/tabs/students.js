@@ -1,4 +1,4 @@
-import { visibleClasses } from '../services/classVisibility.js';
+import { isOwnLec, visibleClasses } from '../services/classVisibility.js';
 /**
  * Page 3: Học viên & Ghi chú (Students Tab Controller)
  * Quản lý thông tin lớp, chỉnh sửa Summary buổi học, danh sách học viên và sinh nhận xét.
@@ -1762,6 +1762,7 @@ function renderStudentsTable() {
         <td style="font-weight: 700; color: ${(!isEditable) ? '#94A3B8' : '#0F172A'};">
           ${escapeHtml(st.name)}
           ${attBadgeHtml}
+          ${isOwnLec(currentClass) && st.id && !/^st-\d+$/.test(st.id) ? '<button type="button" class="dash-link progress-link" data-profile="'+idx+'">Xem tiến độ →</button>' : ''}
         </td>
         <td>
           <select class="form-control st-attendance-select" data-idx="${idx}" style="width: 112px; ${isAbsent ? 'border-color: #FCA5A5; color: #DC2626; background: #FEF2F2; font-weight: 600;' : ''}">
@@ -1789,6 +1790,13 @@ function renderStudentsTable() {
       </tr>
     `;
   }).join('');
+
+  tbody.querySelectorAll('[data-profile]').forEach(btn => {
+    btn.onclick = async () => {
+      const { openProgress } = await import('./progress.js');
+      if (btn.isConnected) openProgress(currentClass,currentSession,currentStudents[Number(btn.dataset.profile)],getGeminiConfig());
+    };
+  });
 
   // Gắn sự kiện thay đổi điểm danh -> re-render ngay để khóa/mở khóa hàng + lưu nháp
   tbody.querySelectorAll('.st-attendance-select').forEach(sel => {

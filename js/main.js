@@ -1,11 +1,11 @@
 import { initWeeklyReport } from './tabs/weeklyReport.js';
 /**
- * MindX Assistant — Teacher Automation v1.1.0
+ * MindX Assistant — Teacher Automation v1.2.0
  * Main Application Orchestrator (ES Module)
  */
 
 import { initConfigTab } from './tabs/config.js';
-import { initClassesTab, preloadClassesTab, reloadClassesAfterLogin } from './tabs/classes.js';
+import { initClassesTab, openScheduledClass, preloadClassesTab, reloadClassesAfterLogin } from './tabs/classes.js';
 import { initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
 import { initReviewTab, setReviewData } from './tabs/review.js';
 import { initCurriculumTab } from './tabs/curriculum.js';
@@ -14,9 +14,12 @@ import { initTeacherPointTab, preloadTeacherPointClasses, expireTeacherPoints } 
 import { initFinalProjectTab, preloadFinalProjectClasses, expireFinalProjects } from './tabs/finalProject.js';
 import { apiRequest } from './services/apiBridge.js';
 
-let activeTab = 'tab-config';
+import { initDashboard } from './tabs/dashboard.js';
+
+let activeTab = 'tab-dashboard';
 
 const TAB_METADATA = {
+  'tab-dashboard': { title: 'Tổng quan', subtitle: 'Lịch dạy, tiến độ nhận xét và công việc cần xử lý.' },
   'tab-config': {
     title: 'Cấu hình & Bảo mật',
     subtitle: 'Quản lý thông tin tài khoản LMS MindX và cấu hình Google Gemini API.'
@@ -86,10 +89,12 @@ export function switchTab(tabId, params = null) {
   }
 
   // Khởi chạy controller của tab tương ứng
-  if (tabId === 'tab-config') {
+  if (tabId === 'tab-dashboard') {
+    initDashboard(switchTab);
+  } else if (tabId === 'tab-config') {
     initConfigTab();
   } else if (tabId === 'tab-classes') {
-    initClassesTab();
+    initClassesTab().then(() => { if (params?.classId && activeTab === tabId) openScheduledClass(params.classId); });
   } else if (tabId === 'tab-students') {
     initStudentsTab();
   } else if (tabId === 'tab-review') {
@@ -142,6 +147,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Khởi chạy mặc định Tab Cấu hình
-  switchTab('tab-config');
+  initConfigTab();
+  switchTab('tab-dashboard');
 });

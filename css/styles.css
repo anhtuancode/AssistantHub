@@ -3399,3 +3399,39 @@ textarea.form-control {
   animation: mh-ai-glow 1.3s ease-in-out infinite;
   background-color: #FFFDFD !important;
 }
+/* Dashboard: same tokens and typography as Hub. */
+.dashboard{display:grid;gap:16px;max-width:1550px;margin:auto}
+.dash-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:25px 30px;border-radius:var(--radius-lg);background:linear-gradient(115deg,#a71934,#dc2626);color:#fff;box-shadow:var(--shadow-md)}
+.dash-hero h2{font-size:25px;margin:7px 0;font-weight:750}.dash-hero p{font-size:13px;color:#fff;opacity:.92}.dash-date{font-weight:600;text-transform:capitalize}.dash-hero img{border-radius:16px;box-shadow:0 8px 24px #74132855}
+.dash-status,.dash-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.dash-status{font-size:12px;color:var(--text-muted)}
+.dash-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.dash-metric{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:18px;cursor:pointer;font-family:inherit;transition:border-color .15s,transform .15s}.dash-metric:hover{border-color:var(--accent-mindx);transform:translateY(-2px)}.dash-metric-label{font-size:13px;font-weight:650;color:var(--text-secondary)}.dash-value{font-size:30px;line-height:1;color:var(--text-main)}.dash-value.blue{color:var(--accent-blue)}.dash-value.amber{color:var(--accent-amber)}.dash-value.red{color:var(--accent-mindx)}.dash-muted{font-size:12px;color:var(--text-muted)}
+.dash-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.dash-panel{padding:18px;min-width:0}.dash-heading{padding-bottom:13px;border-bottom:1px solid var(--border-color);margin-bottom:8px}.dash-heading h3{font-size:15px;font-weight:700}.dash-link{font:inherit;font-size:12px;color:var(--accent-mindx);border:0;background:none;cursor:pointer;font-weight:600}
+.dash-lesson{display:grid;grid-template-columns:minmax(75px,auto) 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border-color);font-size:13px}.dash-lesson:last-child{border-bottom:0}.dash-lesson p,.dash-task small{font-size:11px;color:var(--text-muted);margin-top:5px}.dash-time{font-size:12px;font-weight:650;color:var(--text-secondary)}.dash-empty{padding:22px 8px;color:var(--text-muted);font-size:13px;text-align:center}
+.dash-task{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;border-bottom:1px solid var(--border-color);background:transparent;text-align:left;padding:12px 4px;cursor:pointer;font-family:inherit;color:var(--text-main)}.dash-task:hover{background:var(--bg-hover)}.dash-task small{display:block}.dash-task strong{font-size:13px}
+.dash-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.dash-day{border:1px solid var(--border-color);border-radius:9px;padding:9px;min-height:115px;display:flex;flex-direction:column;gap:8px;font-size:12px}.dash-day.today{border-color:var(--accent-mindx);background:#fff7f7}.dash-week-lesson{padding:8px 6px;border-left:3px solid var(--accent-blue);border-radius:5px;background:var(--accent-blue-bg);display:grid;gap:4px;overflow-wrap:anywhere;color:#164e63}.dash-week-lesson.supply{border-color:var(--accent-amber);background:var(--accent-amber-bg);color:#92400e}.dash-week-lesson span{font-weight:650;font-size:11px}.dash-week-lesson small{font-size:10px}
+@media(max-width:1150px){.dash-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.dash-week{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:800px){.dash-columns{grid-template-columns:1fr}.dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-week{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-hero{padding:20px}.dash-hero img{width:48px;height:48px}}
+
+.cal-bar,.cal-bar>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cal-bar button,.dash-week-lesson button,button.dash-lesson{font:inherit;background:transparent;color:inherit;border:0;text-align:left;cursor:pointer}
+.cal-bar button{border:1px solid var(--border-color);padding:6px 10px;border-radius:7px;font-size:12px}
+.cal-bar button:hover,.cal-bar button[aria-pressed=true]{background:#fff1f2;color:#be123c;border-color:#fda4af}
+.cal-bar button:disabled{opacity:.5;cursor:default}
+#cal-label{font-size:13px;padding:0 5px}
+#cal-note{margin-top:12px}
+button.dash-lesson{width:100%;font-size:13px;border-bottom:1px solid var(--border-color)}
+button.dash-lesson:hover,.dash-week-lesson button:hover span{text-decoration:underline}
+.dash-week.cal-day{grid-template-columns:1fr}
+.dash-week-lesson button{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.dash-week-lesson a{font-size:11px;color:inherit}
+.dash-week-lesson em{font:600 10px Arial;color:#9f1239;background:#fff;border-radius:5px;padding:4px;width:fit-content}
+@media(min-width:1151px){.cal-month .dash-day:first-child{grid-column-start:var(--first)}}
+.progress-link{display:block;margin-top:5px}
+.student-progress{margin:auto;border:0;border-radius:16px;border-top:5px solid #be123c;width:min(620px,94vw);padding:24px;color:#17233e;max-height:85vh;box-shadow:0 16px 64px #0f172a33}
+.student-progress::backdrop{background:#0f172a66}
+.student-progress form{float:right}
+.student-progress small,.student-progress strong{color:#b91c35;font-weight:700;display:block;margin-bottom:6px}
+.student-progress p,.student-progress article,.student-progress textarea{font:14px/1.6 Arial;margin:10px 0;overflow-wrap:anywhere}
+.student-progress article,.student-progress textarea{white-space:pre-wrap;background:#f6f8fc;border-radius:8px;padding:12px}
+.student-progress article:empty{display:none}
+.student-progress textarea{border:1px solid #ccd6e2;width:100%;min-height:150px;resize:vertical}
+.student-progress h3{margin-top:20px}

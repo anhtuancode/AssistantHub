@@ -4,11 +4,11 @@
 
 # Tuấn Mèo Hub — MindX Teacher Assistant
 
-**Phiên bản 1.1.0 · Tiện ích Google Chrome · Manifest V3**
+**Phiên bản 1.2.0 · Tiện ích Google Chrome · Manifest V3**
 
-Tuấn Mèo Hub giúp giáo viên MindX tìm buổi học còn thiếu nhận xét, soạn và duyệt nội dung trước khi lưu lên LMS. Bạn cũng có thể chuẩn bị tin nhắn Zalo, tra giáo trình, gửi khảo sát Teacher Point và theo dõi sản phẩm cuối khóa.
+Tuấn Mèo Hub giúp giáo viên MindX xem lịch dạy, theo dõi tiến độ từng học viên, tìm buổi học còn thiếu nhận xét, soạn và duyệt nội dung trước khi lưu lên LMS. Bạn cũng có thể chuẩn bị tin nhắn Zalo, tra giáo trình, gửi khảo sát Teacher Point và theo dõi sản phẩm cuối khóa.
 
-[Cài đặt](#cai-dat) · [Sử dụng](#su-dung) · [Quy tắc hiển thị lớp](#lop-hoc) · [Báo cáo tuần](#bao-cao) · [Kiểm thử](#kiem-thu) · [Quyền riêng tư](PRIVACY.md)
+[Cài đặt](#cai-dat) · [Tổng quan và lịch dạy](#lich-day) · [Hồ sơ tiến độ](#tien-do) · [Sử dụng](#su-dung) · [Quy tắc hiển thị lớp](#lop-hoc) · [Báo cáo tuần](#bao-cao) · [Kiểm thử](#kiem-thu) · [Quyền riêng tư](PRIVACY.md)
 
 <a id="cai-dat"></a>
 ## Cài đặt và cập nhật
@@ -26,6 +26,27 @@ Bạn có thể dùng mã nguồn trực tiếp, không cần chạy máy chủ 
 ### Cập nhật từ bản cũ
 
 Lưu bản nháp đang làm, cập nhật mã nguồn **trong thư mục đã nạp**, rồi nhấn **Reload** trên thẻ Tuấn Mèo Hub tại `chrome://extensions`. Mở lại Hub và kiểm tra phiên bản ở thanh bên. Gỡ tiện ích có thể làm mất dữ liệu cục bộ. Đổi thư mục có thể thay đổi ID tiện ích và ảnh hưởng quyền Google.
+
+<a id="lich-day"></a>
+## Tổng quan và lịch dạy
+
+Mở Hub để xem lịch hôm nay, lớp cần nhận xét, Teacher Point, sản phẩm cuối khóa và các mốc Checkpoint, Demo sắp tới. Số **Cần nhận xét** tính theo lớp. Khi lịch chưa tải đủ, dấu **≥** cho biết số công việc tối thiểu đã xác định.
+
+**Tổng quan tự cập nhật** khi bạn mở trang hoặc quay lại từ tab khác. Hub dùng lịch đã lưu theo tài khoản, chỉ tải thêm lịch còn thiếu và kiểm tra mỗi phút khi trang Tổng quan đang hiển thị. Khi dữ liệu lớp đã cũ từ 5 phút, Hub tự làm mới từ LMS.
+
+- Chọn **Ngày**, **Tuần** hoặc **Tháng**. Dùng hai mũi tên để chuyển kỳ và **Hôm nay** để quay về hiện tại. Tuần bắt đầu từ thứ Hai theo giờ Việt Nam.
+- Lớp **LEC** có màu xanh, **Supply** có màu vàng cam. Chọn mã lớp để mở đúng lớp trong **Lớp & Buổi học**.
+- Chọn **+ Google Calendar** trên một buổi, kiểm tra tài khoản và giờ dạy rồi lưu sự kiện. Để xuất nhiều buổi, chọn **Tải .ics** và nhập tệp vào Google Calendar. Số trên nút là số buổi có đủ thời gian để xuất.
+
+Lịch xuất là bản sao tại thời điểm xuất. Nếu LMS đổi lịch, hãy sửa sự kiện đã lưu để tránh trùng. Hub không yêu cầu quyền quản lý Google Calendar.
+
+<a id="tien-do"></a>
+## Hồ sơ tiến độ học viên
+
+1. Mở một buổi của lớp bạn phụ trách với vai trò **LEC**. Trong **Học viên**, chọn **Xem tiến độ** dưới tên học viên.
+2. Xem lịch sử theo ngày, buổi vắng, nhận xét đã có và các câu trùng với buổi trước. Hồ sơ chỉ lấy dữ liệu điểm danh của học viên trong lớp đang chọn và bỏ qua buổi giáo viên khác dạy thay.
+3. Nếu có nhận xét, kiểm tra trích đoạn đã lọc câu trùng và xóa thông tin riêng còn sót. Chọn **Gửi phần trên cho AI** khi muốn phân tích tiến bộ, điểm mạnh, nội dung cần cải thiện, bài tập gợi ý và dự thảo nhận xét cuối khóa.
+4. Đối chiếu kết quả với bài làm thực tế. Hub không tự lưu bản phân tích lên LMS. Đóng cửa sổ để kết thúc lượt xem.
 
 <a id="su-dung"></a>
 ## Sau mỗi buổi dạy
@@ -99,6 +120,8 @@ Các tính năng trực tuyến kết nối trực tiếp tới dịch vụ tư�
 | [extension/lmsApiClient.js](extension/lmsApiClient.js), [extension/lmsQueries.js](extension/lmsQueries.js) | Phiên LMS, truy vấn GraphQL, phân công và kiểm tra ngữ cảnh khi đọc hoặc ghi. |
 | [js/services/apiBridge.js](js/services/apiBridge.js), [js/services/classVisibility.js](js/services/classVisibility.js) | Giao tiếp với background, cache theo tài khoản và lớp, quy tắc hiển thị. |
 | [extension/weeklyReport.js](extension/weeklyReport.js), [extension/reportTemplate.js](extension/reportTemplate.js) | Lịch báo cáo, Gmail API và hai mẫu email HTML. |
+| [dashboard.js](js/tabs/dashboard.js), [calendar.js](js/tabs/calendar.js) | Tổng hợp công việc, hiển thị và xuất lịch. |
+| [progress.js](js/tabs/progress.js) | Lịch sử từng học viên, lọc nội dung trùng và chuẩn bị trích đoạn cho AI. |
 | [js/tabs/](js/tabs/) | Giao diện và thao tác của từng chức năng. |
 | [src/tests/](src/tests/) | Kiểm thử tự động và đo hiệu năng bằng dữ liệu giả lập. |
 

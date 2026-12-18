@@ -471,7 +471,7 @@ function bindClassesEvents() {
   }
 }
 
-async function handleSyncClasses({ silent = false } = {}) {
+export async function handleSyncClasses({ silent = false } = {}) {
   if (isClassesScanning) return;
   isClassesScanning = true;
   const generation = syncGeneration;
@@ -690,6 +690,12 @@ function buildClassRoleMeta(cls) {
     isSupplyCompleted: Boolean(cls.isSupplyCompleted),
     supplyExpiryMs: cls.supplyExpiryMs ?? null
   };
+}
+
+export async function openScheduledClass(classId) {
+  const cls = visibleClasses(loadedClasses).find(c => getClassUniqueId(c) === classId);
+  if (!cls || isLoadingSessions) return toast.warning('Lớp chưa sẵn sàng hoặc đã hết hạn.');
+  await handleSelectClass(cls);
 }
 
 async function handleSelectClass(cls, { forceRefresh = false } = {}) {

@@ -12,8 +12,8 @@ export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
 const ACTIVE_TEACHER_KEY_STORAGE = 'mindx_active_teacher_key';
-const CLASSES_CACHE_SCHEMA = 15;
-const SESSIONS_CACHE_SCHEMA = 7;
+const CLASSES_CACHE_SCHEMA = 16;
+const SESSIONS_CACHE_SCHEMA = 8;
 const inFlightClassesRequests = new Map();
 let loginGeneration = 0;
 globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
@@ -119,7 +119,7 @@ export async function setCachedSessions(classId, sessions, updatedAt = Date.now(
 }
 
 let batchQueue = Promise.resolve();
-async function readSessionsBatch(ids, refresh, generation) {
+async function readSessionsBatch(ids, refresh, generation, partial = false) {
   const result = new Map();
   const pending = [];
   const teacher = await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '';
@@ -137,6 +137,7 @@ async function readSessionsBatch(ids, refresh, generation) {
     if (!reply.success || generation !== loginGeneration) throw new Error(reply.error || 'Đã đổi phiên LMS.');
     const writes = {};
     for (const entry of reply.results) {
+      if (partial && !entry.sessions?.length) continue;
       if (!entry.sessions) throw new Error(entry.error || 'Không tải đủ buổi học.');
       result.set(entry.classId, entry.sessions);
       if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
@@ -422,12 +423,12 @@ export async function apiRequest(endpoint, options = {}) {
       }
     }
     if (path === '/api/automation/classes/read') {
-      if (body.rosterSession) {
+      if (body.rosterSession || body.progress) {
         const reply = await sendToBackground('API_READ_CLASSES', body);
         if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
         return normalizeApiResponse(reply, 'background');
       }
-      const task = batchQueue.then(() => readSessionsBatch(body.ids, body.refresh, generation));
+      const task = batchQueue.then(() => readSessionsBatch(body.ids, body.refresh, generation, body.partial));
       batchQueue = task.catch(() => {});
       return await task;
     }

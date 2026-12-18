@@ -261,7 +261,10 @@ export function getGeminiConfig() {
   };
 }
 
+let configBound = false;
 function bindConfigEvents() {
+  if (configBound) return;
+  configBound = true;
   // Toggle password eye icons
   const toggleLmsPass = document.getElementById('btn-toggle-lms-pass');
   const lmsPassInp = document.getElementById('cfg-lms-pass');

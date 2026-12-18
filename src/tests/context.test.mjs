@@ -19,6 +19,7 @@ function setup(t) {
     await new Promise(resolve=>setTimeout(resolve,id==='slow'?35:1));
     active--;
     const slots=[{index:0,_id:'slot-'+id,date:'2026-12-10',summary:id,teachers:[{teacher:{id:'T'},role:{shortName:'LEC'}}],studentAttendance:[]}];
+    if(state.profile) return {ok:true,json:async()=>({data:{classesById:state.profile}})};
     return {ok:true,json:async()=>({data:{classesById:{id,name:id,status:'RUNNING',slots}}})};
   });
   return state;
@@ -92,4 +93,20 @@ test('Lịch đầy đủ tái sử dụng được ngay sau hai truy vấn danh
   assert.deepEqual(calls,['GetClasses','GetClasses']);
   assert.equal(result.sessionLists.length,9);
   assert.ok(result.sessionLists.every(c=>c.sessions.length===14 && c.sessions[0].slotId==='s0'));
+});
+
+test('Hồ sơ chỉ trả đúng học viên cho LEC, giữ nguyên lớp đang mở',async t=>{
+  const s=setup(t);
+  await api.selectClassAndScanSessions('A');
+  const teacher={teacher:{id:'T'},role:{shortName:'LEC'}};
+  s.profile={id:'B',name:'ROB-B',status:'RUNNING',teachers:[teacher],slots:[
+    {index:0,_id:'s',date:new Date(Date.now()-86400000).toISOString(),teachers:[teacher],studentAttendance:[
+      {student:{id:'1'},comment:'Tốt'},{student:{id:'2'},comment:'Riêng'}]}]};
+  const read=opts=>api.selectClassAndScanSessions('B',null,{readOnly:true,progress:{teacherKey:'T',slotId:'s',studentId:'1',...opts}});
+  const result=await read({});
+  assert.deepEqual(result.rows.map(r=>r.comment),['Tốt']);
+  assert.equal((await api.getCachedSessionsFromContext()).sessions[0].summary,'A');
+  for (const args of [{teacherKey:'X'},{slotId:'x'},{studentId:'x'}]) await assert.rejects(read(args),conflict);
+  teacher.role.shortName='SUPPLY';
+  await assert.rejects(read({}),conflict);
 });

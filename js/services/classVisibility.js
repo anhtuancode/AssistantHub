@@ -31,7 +31,7 @@ export function visibleClasses(classes, teacherKey, now = Date.now()) {
   for (const cls of classes) {
     if (cls?.classExpiryMs && now >= cls.classExpiryMs) continue;
     if (isOwnLec(cls)) {
-      result.push(cls);
+      result.push(teacherKey ? { ...cls, teacherKey } : cls);
       continue;
     }
     if (!cls?.isSupply || cls.roleResolved !== true || cls.isOtherTeacherClass) continue;

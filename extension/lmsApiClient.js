@@ -2750,6 +2750,7 @@
       code: cleanCode,
       classCode: cleanCode,
       courseName,
+      numberOfSessions: Number(cls.numberOfSessions || cls.course?.numberOfSession) || 14,
       teacherName,
       roleType: roleInfo.roleType,
       isSupply: roleInfo.isSupply,
@@ -3042,6 +3043,7 @@
 
     const inactiveStudentIds = getInactiveStudentIdSet(cls);
     const sessions = normalizedSlots.map(({ slot, sessionNumber }) => {
+      const timing = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour);
       const dateStr = formatDateShort(slot.date);
       const isCp = isCheckpointSession(cls.name || classId, sessionNumber, courseName);
       const stats = getSlotCommentStats(slot, inactiveStudentIds, null, { isCheckpoint: isCp });
@@ -3057,6 +3059,9 @@
 
       return {
         sessionNumber,
+        startMs: Number.isFinite(timing.startMs) ? timing.startMs : null,
+        endMs: Number.isFinite(timing.endMs) ? timing.endMs : null,
+        timeRangeText: timing.timeRangeText,
         slotId: slot._id,
         sessionId: slot._id,
         slotType: 'Default',
@@ -3108,7 +3113,7 @@
     return results;
   }
 
-  async function selectClassAndScanSessions(classId, knownRoleMeta = null, { readOnly = false, rosterSession = null } = {}) {
+  async function selectClassAndScanSessions(classId, knownRoleMeta = null, { readOnly = false, rosterSession = null, progress = null } = {}) {
     const epoch = readOnly ? classEpoch : ++classEpoch;
     if (!readOnly) sessionEpoch++;
     if (!classId) throw new Error('Class ID không được để trống.');
@@ -3144,6 +3149,33 @@
       const err = new Error(`Không tìm thấy lớp học ${classId}`);
       err.errorCode = 'GRAPHQL_ERROR';
       throw err;
+    }
+
+    if (readOnly && progress) {
+      const info = await buildTeacherAuthInfo(auth);
+      const owner = String(info.teacherId || info.userId || info.email || '').trim();
+      const role = analyzeClassTeacherRole(cls, info, Date.now());
+      const slots = sortAndNormalizeSlots(cls.slots || []);
+      const selected = slots.find(x => x.slot._id === progress.slotId);
+      const sid = progress.studentId;
+      if (!owner || owner !== progress.teacherKey || cls.id !== classId || !sid ||
+          !selected || !progress.slotId || !selected.slot.studentAttendance?.some(a=>a.student?.id === sid) ||
+          !role.isLec || role.isSupply || !shouldIncludeClassInStatusFilter(role,cls) ||
+          role.otherSupplySessions?.includes(selected.sessionNumber)) throw contextError();
+      const rows = [];
+      for (const {slot,sessionNumber} of slots) {
+        if (role.otherSupplySessions?.includes(sessionNumber)) continue;
+        const att = slot.studentAttendance?.find(a=>a.student?.id === sid);
+        if (!att) continue;
+        const start = resolveSlotTiming(slot,cls.scheduleSettings,cls.sessionHour).startMs;
+        if (!(start > 0 && start <= Date.now())) continue;
+        const comment = stripHtmlToText(att.comment || '').trim() ||
+          (att.commentByAreas || []).filter(a=>a?.content && !/survey/i.test(a.type || ''))
+            .map(a=>stripHtmlToText(a.content)).join(' ').trim();
+        rows.push({sessionNumber,start,comment,absent:mapAttendanceStatus(att.status)==='ABSENT'});
+      }
+      verifyContext({owner:auth.userId || auth.teacherId},{},await getValidAuth());
+      return {success:true,rows};
     }
 
     const classSiteId = cls.classSites?.[0]?._id || cls.students?.[0]?.classSite?._id || null;

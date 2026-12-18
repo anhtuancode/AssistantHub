@@ -537,7 +537,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (type === 'API_READ_CLASSES') {
         const api = globalThis.lmsApiClient;
-        if (payload.rosterSession) {
+        if (payload.progress) {
+          sendResponse(await api.selectClassAndScanSessions(payload.classId, null, {readOnly:true, progress:payload.progress}));
+        } else if (payload.rosterSession) {
           sendResponse(await api.selectClassAndScanSessions(payload.classId, null, { readOnly: true, rosterSession: payload.rosterSession }));
         } else {
           sendResponse({ success: true, results: await api.readClassBatch(payload.ids) });

@@ -70,6 +70,12 @@ If you have questions about this Privacy Policy, please contact:
 
 ---
 
+## Teaching calendar and student progress in v1.2.0
+
+Google Calendar links pass the class code, session number, role, milestones and schedule to Google when opened. Exported calendar files remain on your device until you share or import them. Neither export includes student names or comments.
+
+The progress view checks the current lecturer assignment and reads the selected student's attendance and comments from LMS. It does not create a separate persistent profile. Only the excerpt you choose to send is submitted to the configured AI provider. Automatic masking may miss personal information. Review and edit the excerpt before sending.
+
 ## Tóm tắt Tiếng Việt
 
 - **Không có máy chủ trung gian:** Toàn bộ cấu hình, mật khẩu đăng nhập LMS (được mã hóa AES-GCM cục bộ), API Key AI và bản nháp nhận xét chỉ lưu trên trình duyệt của bạn (`chrome.storage.local` / `localStorage`), không dùng `chrome.storage.sync`, không gắn công cụ theo dõi.
@@ -82,3 +88,9 @@ If you have questions about this Privacy Policy, please contact:
 ### Lưu trữ cục bộ từ v1.1.0
 
 Ngữ cảnh chi tiết của lớp và buổi đang mở được lưu trong phiên Chrome. Cache lịch học được tách theo tài khoản và lớp, có hiệu lực 30 phút. Hub giữ bản nháp chưa lưu trên LMS để tránh mất dữ liệu. Bản nháp đã lưu được dọn sau 7 ngày kể từ cập nhật cuối. Bạn có thể xóa dữ liệu cục bộ của tiện ích khi không cần nữa.
+
+### Lịch dạy và hồ sơ tiến độ từ v1.2.0
+
+Khi mở liên kết Google Calendar, bạn chuyển mã lớp, số buổi, vai trò, mốc học tập và thời gian dạy tới Google. Tệp .ics lưu trên thiết bị cho đến khi bạn nhập hoặc chia sẻ. Cả hai cách xuất đều bỏ tên và nhận xét học viên.
+
+Hub kiểm tra quyền LEC và đọc lịch sử điểm danh, nhận xét của học viên được chọn từ LMS. Hub không tạo kho hồ sơ riêng. Chỉ khi bạn chọn gửi, nhà cung cấp AI mới nhận trích đoạn trong ô soạn thảo. Bộ lọc có thể bỏ sót thông tin cá nhân nên hãy kiểm tra và chỉnh sửa trước khi gửi.
