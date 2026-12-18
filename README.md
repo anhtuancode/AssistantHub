@@ -1,71 +1,121 @@
-# Tuấn Mèo Hub — MindX Teacher Assistant (Chrome Extension MV3)
+<p align="center">
+  <img src="icons/icon-128.png" width="80" height="80" alt="Logo Tuấn Mèo Hub">
+</p>
 
-Trợ lý tự động hóa miễn phí dành cho giáo viên MindX, giúp tiết kiệm thời gian sau mỗi buổi dạy:
-- **Đồng bộ MindX LMS Zero-Tab (GraphQL + React Fiber fallback):** Quét danh sách lớp, buổi học, học viên và lưu nhận xét trực tiếp lên LMS.
-- **Nhận xét AI đa nhà cung cấp (5 Providers):** Hỗ trợ Google Gemini, OpenAI, Groq, DeepSeek, OpenRouter (streaming theo nhóm 5 học viên, tự lọc model tối ưu token).
-- **Chấm điểm Checkpoint & Đánh giá Năng lực:** Tự động ánh xạ mức xếp loại sang thang điểm 1–5 và câu hỏi trắc nghiệm theo đúng chuẩn từng khóa học trên LMS.
-- **Kho 28 Giáo trình MindX & Mã QR Offline:** Tra cứu nhanh Slide, Link lắp ráp, StudentBook, đề/bài Checkpoint (`SI`, v.v.) và tạo mã QR ngay cả khi ngoại tuyến.
-- **Báo bài Zalo chuẩn màu & BTVN:** Copy 1 chạm giữ nguyên 4 màu RGB chuẩn khi dán vào Zalo PC, tự động điền bài tập về nhà khối Coding (`PTB`, `PTA`, `PTI`, v.v.).
-- **Teacher Point siêu tốc:** Gửi nhanh phiếu khảo sát Teacher Point qua HTTP POST cho khối Robotics (`ROB`) tại Buổi 4 & Buổi 8.
+# Tuấn Mèo Hub — MindX Teacher Assistant
 
-> **Bảo mật cục bộ:** Extension chạy hoàn toàn trên trình duyệt của bạn (Zero-Backend). Mật khẩu LMS và AI API Key được mã hóa **AES-GCM 256-bit** trước khi lưu trong `chrome.storage.local`, không gửi lên bất kỳ máy chủ trung gian nào.
+**Phiên bản 1.1.0 · Tiện ích Google Chrome · Manifest V3**
 
----
+Tuấn Mèo Hub giúp giáo viên MindX tìm buổi học còn thiếu nhận xét, soạn và duyệt nội dung trước khi lưu lên LMS. Bạn cũng có thể chuẩn bị tin nhắn Zalo, tra giáo trình, gửi khảo sát Teacher Point và theo dõi sản phẩm cuối khóa.
 
-## 🚀 Hướng dẫn cài đặt Chrome Extension (Chỉ làm 1 lần)
+[Cài đặt](#cai-dat) · [Sử dụng](#su-dung) · [Quy tắc hiển thị lớp](#lop-hoc) · [Báo cáo tuần](#bao-cao) · [Kiểm thử](#kiem-thu) · [Quyền riêng tư](PRIVACY.md)
 
-1. Tải mã nguồn về máy và giải nén (hoặc trỏ thẳng tới thư mục `AssistantHub/`).
-2. Mở trình duyệt **Google Chrome** hoặc **Microsoft Edge**, nhập vào thanh địa chỉ:
-   - Chrome: `chrome://extensions`
-   - Edge: `edge://extensions`
-3. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
-4. Bấm **Load unpacked** (Tải tiện ích đã giải nén) → chọn thư mục **`AssistantHub`** (chứa tệp `manifest.json`).
-5. Ghim biểu tượng **Tuấn Mèo Hub** trên thanh công cụ trình duyệt và bấm để mở giao diện làm việc toàn màn hình.
+<a id="cai-dat"></a>
+## Cài đặt và cập nhật
 
----
+### Cài lần đầu
 
-## ⚙️ Thiết lập trong lần sử dụng đầu tiên
+1. Tải mã nguồn bằng **Code → Download ZIP** trên GitHub rồi giải nén vào một thư mục cố định. Nếu đã clone kho mã, dùng ngay thư mục gốc của kho.
+2. Mở `chrome://extensions` trong Chrome và bật **Developer mode** (Chế độ dành cho nhà phát triển).
+3. Nhấn **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục chứa cả [manifest.json](manifest.json) và [index.html](index.html).
+4. Ghim **Tuấn Mèo Hub** lên thanh công cụ, mở tiện ích rồi vào **Cấu hình**.
+5. Nhập email MindX và thông tin đăng nhập LMS. Nhấn **Mở trình duyệt & Đăng nhập LMS** và hoàn tất đăng nhập.
 
-Vào tab **Cấu hình** trên thanh menu bên trái:
-1. **Kết nối MindX LMS:** Nhập Email và Mật khẩu LMS → bấm **`Đăng nhập & Kiểm tra phiên LMS`** (Extension sẽ tự giữ phiên làm việc và JWT khi sử dụng).
-2. **Cấu hình AI Provider:**
-   - Chọn nhà cung cấp (**Google Gemini**, **OpenAI**, **Groq**, **DeepSeek** hoặc **OpenRouter**) hoặc dán API Key để tự động nhận diện.
-   - Hệ thống tự động tải và chọn model tối ưu tốc độ & chi phí token (có thể bấm **`Kiểm tra kết nối AI`** để xác nhận).
+Bạn có thể dùng mã nguồn trực tiếp, không cần chạy máy chủ hay cài Node.js để sử dụng tiện ích.
 
----
+### Cập nhật từ bản cũ
 
-## 🧪 Kiểm thử dành cho lập trình viên
+Lưu bản nháp đang làm, cập nhật mã nguồn **trong thư mục đã nạp**, rồi nhấn **Reload** trên thẻ Tuấn Mèo Hub tại `chrome://extensions`. Mở lại Hub và kiểm tra phiên bản ở thanh bên. Gỡ tiện ích có thể làm mất dữ liệu cục bộ. Đổi thư mục có thể thay đổi ID tiện ích và ảnh hưởng quyền Google.
 
-Chạy toàn bộ bộ kiểm thử đơn vị (Node.js ESM, không cần trình duyệt):
+<a id="su-dung"></a>
+## Sau mỗi buổi dạy
 
-```powershell
-node AssistantHub/src/tests/run_tests.js
-node --test AssistantHub/src/tests/*.test.mjs
-Push-Location AssistantHub
-node src/tests/perf.mjs
-Pop-Location
-```
+1. Trong **Lớp & Buổi học**, chọn **Ưu tiên fill** để tìm lớp cần bổ sung nhận xét. Nhấn **Chọn lớp** rồi **Xem** ở buổi cần xử lý.
+2. Trong **Học viên**, kiểm tra đúng lớp, buổi, danh sách học viên và nội dung bài học. Nhập ghi chú và mức đánh giá cho từng học viên.
+3. Mở **Duyệt & Lưu**, kiểm tra nội dung và điểm Checkpoint nếu có. Bạn có thể lưu từng học viên hoặc chọn **Lưu tất cả lên LMS**.
+4. Kiểm tra trạng thái lưu. Nếu cần báo bài cho phụ huynh, mở **Báo bài Zalo**, xem lại nội dung và sao chép sang Zalo PC để gửi.
 
----
+**Nếu dùng AI**, vào **Cấu hình**, chọn Google Gemini, OpenAI, Groq, DeepSeek hoặc OpenRouter. Nhập API key của nhà cung cấp, chọn mô hình và nhấn **Kiểm tra kết nối AI**. Có thể tùy chỉnh tiêu chí, độ dài và cách trình bày nhận xét. Hãy đọc lại nội dung do AI soạn trước khi lưu.
 
-## ❓ Xử lý nhanh lỗi thường gặp
+### Công cụ theo khóa học
 
-- **LMS báo hết phiên đăng nhập (`SESSION_EXPIRED`):** Vào tab **Cấu hình** → bấm đăng nhập lại LMS để làm mới JWT.
-- **Báo bài Zalo bị mất màu khi dán:** Đảm bảo bạn đang dán vào **Zalo PC (ứng dụng trên Windows)**, không phải Zalo Web.
+| Công cụ | Khi nào dùng | Thao tác |
+| --- | --- | --- |
+| Giáo trình | Khi chuẩn bị bài | Tra tài liệu theo khóa và buổi, mở liên kết hoặc tạo mã QR. |
+| Teacher Point | Giáo viên chính lớp Robotics (ROB), buổi 4 và 8 | Kiểm tra buổi đến hạn hoặc còn thiếu, mở phiếu khảo sát và gửi. |
+| Sản phẩm cuối khóa | Giáo viên chính lớp C4K từ buổi 10 | Chọn **Tạo Google Sheet (Buổi 10–13)**, sau đó dùng **Đồng bộ & Chấm** để theo dõi tiến độ. |
 
----
+<a id="lop-hoc"></a>
+## Vì sao danh sách lớp có thể khác LMS?
 
-Made with ❤️ by **Anh Tuấn** • Free for Teachers.
+Hub đối chiếu tài khoản MindX với phân công của lớp, từng buổi và dữ liệu điểm danh giáo viên. Số lớp **Running** trên LMS có thể lớn hơn số lớp bạn cần xử lý trong Hub.
 
+| Trường hợp | Quy tắc hiển thị |
+| --- | --- |
+| Giáo viên chính (LEC) | Hiển thị lớp đang học. Lớp vừa kết thúc được giữ tối đa 168 giờ kể từ khi kết thúc buổi cuối hoặc demo. |
+| Dạy thay (Supply) | Mặc định chỉ hiện các buổi bạn được phân công dạy thay. Mỗi buổi tự ẩn sau 168 giờ từ lúc kết thúc, kể cả khi chưa nhận xét. |
+| Có nhiều buổi Supply | Mỗi buổi có hạn riêng. Lớp tự ẩn khi hết buổi còn hiệu lực. |
+| Chưa bắt đầu, quá hạn hoặc chưa xác định được vai trò | Không đưa vào danh sách làm việc. |
 
+Ví dụ, bạn dạy thay buổi 7 đến **20:30 ngày 20/10**. Buổi này tự ẩn lúc **20:30 ngày 27/10**, dù lớp vẫn tiếp tục học. Nếu LMS thiếu giờ buổi học, Hub dùng mốc hoàn tất nhận xét khi có và vẫn áp dụng hạn của lớp.
+
+Việc tự ẩn chỉ ảnh hưởng giao diện Hub. Dữ liệu trên LMS vẫn được giữ nguyên. Các lớp Supply không xuất hiện trong Teacher Point và Sản phẩm cuối khóa.
+
+<a id="bao-cao"></a>
 ## Báo cáo nhận xét hằng tuần
 
-Báo cáo tự động gồm LEC và Supply còn hiệu lực và chỉ gửi đến địa chỉ MindX đã xác minh của tài khoản hiện tại. Khi cần, bấm **Cấp quyền Gmail cho báo cáo tuần** trong thẻ tài khoản LMS. Nếu chưa có quyền gửi hoặc không xác minh được địa chỉ, hệ thống chờ kiểm tra lại.
+Hub mặc định tổng hợp các buổi LEC và Supply còn hiệu lực cần xử lý vào **một email lúc 08:00 thứ Hai, giờ Việt Nam**. Thư được gửi tới email MindX đã xác minh của tài khoản LMS hiện tại. Danh sách trống thì bỏ qua kỳ đó.
 
-Lớp Running được đối chiếu với phân công theo buổi. Lớp vừa kết thúc được giữ tối đa 168 giờ sau buổi cuối. Mỗi buổi Supply hết hạn sau 168 giờ từ lúc kết thúc buổi đó, kể cả chưa điền nhận xét. Nếu LMS thiếu giờ buổi học, dùng mốc hoàn tất nhận xét khi có và luôn áp dụng hạn của lớp.
+- **Cấp quyền lần đầu** — Trong **Cấu hình → Tài khoản LMS MindX**, nhấn **Cấp quyền Gmail cho báo cáo tuần** nếu nút này xuất hiện. Tài khoản Google bạn cấp quyền là tài khoản gửi thư.
+- **Kiểm tra mẫu thư** — Mở **Công cụ báo cáo nâng cao**. **Xem báo cáo** chỉ hiển thị bản xem trước. **Gửi thử báo cáo đến email MindX** gửi thư thật, kể cả khi không còn buổi nào cần xử lý.
+- **Lịch gửi** — Bắt đầu từ thứ Hai kế tiếp. Nếu Chrome đóng, Hub kiểm tra bù kỳ gần nhất khi Chrome chạy lại. Gửi thử không thay đổi lịch tự động.
+- **Chống gửi trùng** — Áp dụng theo tài khoản LMS trên từng hồ sơ Chrome. Khi chưa rõ Gmail đã nhận yêu cầu hay chưa, Hub không tự gửi lại trong kỳ đó. Hãy kiểm tra mục **Đã gửi** trong Gmail.
 
-Lịch bắt đầu từ 08:00 thứ Hai tiếp theo theo giờ Việt Nam. Chrome chạy lại muộn sẽ kiểm tra bù cho kỳ gần nhất. Mỗi tài khoản trên một hồ sơ Chrome có tối đa một lần gửi tự động mỗi kỳ. Không gửi khi danh sách trống. Nếu không chắc Gmail đã nhận yêu cầu, kiểm tra thư đã gửi, hệ thống không thử gửi lần hai.
+## Dữ liệu và quyền truy cập
 
-Khi triển khai, bật Gmail API trong dự án Google Cloud của OAuth client, cấu hình phạm vi `gmail.send` và kiểm tra ID tiện ích khớp OAuth client Chrome. Tài khoản thử nghiệm cần có quyền truy cập ứng dụng. Khi đổi thư mục Load unpacked, ID có thể thay đổi.
+Hub lưu cấu hình, bản nháp và bộ nhớ đệm trên trình duyệt. Bản nháp chưa lưu lên LMS được giữ lại. Bản nháp đã lưu được dọn sau 7 ngày kể từ lần cập nhật cuối.
 
-Chạy thêm `node --test src/tests/*.test.mjs` để kiểm tra hạn lớp, chọn buổi, lịch và cơ chế chống gửi trùng.
+Các tính năng trực tuyến kết nối trực tiếp tới dịch vụ tương ứng. Khi dùng AI, dữ liệu phục vụ soạn nhận xét được gửi tới nhà cung cấp bạn chọn. Google Sheets có thể chứa tên học viên. Email báo cáo chỉ tổng hợp lớp, buổi và tiến độ, không liệt kê tên học viên. Xem [chính sách quyền riêng tư](PRIVACY.md) trước khi cấp quyền.
+
+## Xử lý sự cố
+
+| Hiện tượng | Cách xử lý |
+| --- | --- |
+| Lớp hoặc buổi chưa cập nhật | Nhấn nút làm mới ở danh sách lớp hoặc **Tải lại buổi**. Khi mở Hub, dữ liệu dưới 5 phút có thể được dùng ngay, từ 5 đến dưới 30 phút được hiển thị trong lúc đồng bộ nền. |
+| Phiên LMS hết hạn | Đăng nhập lại trong **Cấu hình** và kiểm tra email MindX đang dùng. |
+| Hub báo tài khoản, lớp hoặc buổi đã thay đổi | Mở lại đúng lớp và buổi, đối chiếu học viên trước khi lưu tiếp. Hub chặn thao tác khi ngữ cảnh không khớp. |
+| Không nhận được báo cáo | Kiểm tra quyền Gmail, phiên LMS, email nhận và các buổi còn thiếu. Dùng **Xem báo cáo** để kiểm tra mà không gửi thư. |
+| Gmail báo `403 SERVICE_DISABLED` | Người quản lý dự án Google Cloud cần bật Gmail API trong dự án chứa OAuth client của tiện ích. |
+| Tin nhắn Zalo mất định dạng | Thử dán vào ứng dụng Zalo PC trên Windows. |
+
+<a id="kiem-thu"></a>
+## Dành cho người phát triển
+
+### Cấu trúc mã nguồn
+
+| Vị trí | Trách nhiệm |
+| --- | --- |
+| [extension/background.js](extension/background.js) | Service worker điều phối yêu cầu từ giao diện và các tab LMS. |
+| [extension/lmsApiClient.js](extension/lmsApiClient.js), [extension/lmsQueries.js](extension/lmsQueries.js) | Phiên LMS, truy vấn GraphQL, phân công và kiểm tra ngữ cảnh khi đọc hoặc ghi. |
+| [js/services/apiBridge.js](js/services/apiBridge.js), [js/services/classVisibility.js](js/services/classVisibility.js) | Giao tiếp với background, cache theo tài khoản và lớp, quy tắc hiển thị. |
+| [extension/weeklyReport.js](extension/weeklyReport.js), [extension/reportTemplate.js](extension/reportTemplate.js) | Lịch báo cáo, Gmail API và hai mẫu email HTML. |
+| [js/tabs/](js/tabs/) | Giao diện và thao tác của từng chức năng. |
+| [src/tests/](src/tests/) | Kiểm thử tự động và đo hiệu năng bằng dữ liệu giả lập. |
+
+Khi triển khai bản riêng, kiểm tra ID tiện ích khớp OAuth client Chrome trong [manifest.json](manifest.json). Cấu hình Gmail API và Google Sheets theo các chức năng sử dụng. Hai phạm vi OAuth đang khai báo là `gmail.send` và `drive.file`. Tài khoản thử nghiệm cần được phép truy cập ứng dụng Google.
+
+### Chạy kiểm thử
+
+Chạy từ **thư mục gốc của kho mã**, nơi có `manifest.json`. Các lệnh dưới đây đã được kiểm tra với Node.js 24.
+
+```powershell
+node src/tests/run_tests.js
+node --test src/tests/*.test.mjs
+node src/tests/perf.mjs
+```
+
+Hai lệnh đầu kiểm tra chức năng và các tình huống hồi quy. Lệnh cuối mô phỏng việc mở lớp A trong lúc tải lịch 9 lớp nền. Hai giá trị `selected` và `after` phải cùng là `A`. Thời gian và dung lượng JSON trong phép đo chỉ dùng để so sánh các bản chạy cùng điều kiện.
+
+---
+
+Phát triển bởi **Nguyễn Anh Tuấn**.
