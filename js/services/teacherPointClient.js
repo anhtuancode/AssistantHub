@@ -81,20 +81,27 @@ class TeacherPointClient {
     return DEFAULT_FORM_URL;
   }
 
-  validateEligibility(classCode = '', sessionNumber = null) {
+  validateEligibility(classCode = '', sessionNumber = null, options = {}) {
     const code = String(classCode || '').trim();
     const sNum = parseInt(sessionNumber, 10);
+    const isSupply = Boolean(options && options.isSupply);
     const isRob = code.toUpperCase().includes('ROB');
     const isValidSession = sNum === 4 || sNum === 8;
-    const eligible = isRob && isValidSession;
+    const eligible = isRob && isValidSession && !isSupply;
+
+    let reason = 'Hợp lệ';
+    if (isSupply) {
+      reason = `Lớp ${code || 'này'} là lớp dạy thay (Supply) — giáo viên chủ nhiệm (LEC) phụ trách phiếu khảo sát Teacher Point.`;
+    } else if (!eligible) {
+      reason = `Phiếu khảo sát Teacher Point chỉ áp dụng cho khối lớp Robotics (ROB) tại Buổi 4 và Buổi 8. (Hiện tại: ${code || 'Chưa chọn lớp'} — ${Number.isNaN(sNum) ? 'Chưa chọn buổi' : `Buổi ${sNum}`}).`;
+    }
 
     return {
       eligible,
+      isSupply,
       classCode: code,
       sessionNumber: Number.isNaN(sNum) ? null : sNum,
-      reason: eligible
-        ? 'Hợp lệ'
-        : `Phiếu khảo sát Teacher Point chỉ áp dụng cho khối lớp Robotics (ROB) tại Buổi 4 và Buổi 8. (Hiện tại: ${code || 'Chưa chọn lớp'} — ${Number.isNaN(sNum) ? 'Chưa chọn buổi' : `Buổi ${sNum}`}).`
+      reason
     };
   }
 
@@ -279,8 +286,8 @@ class TeacherPointClient {
     return { params, ratingsSummary };
   }
 
-  async submitSingleStudent({ formUrl, studentName, classCode, sessionNumber, campus, usedActivityIdx, usedMessageIdx }) {
-    const eligibility = this.validateEligibility(classCode, sessionNumber);
+  async submitSingleStudent({ formUrl, studentName, classCode, sessionNumber, campus, isSupply = false, usedActivityIdx, usedMessageIdx }) {
+    const eligibility = this.validateEligibility(classCode, sessionNumber, { isSupply });
     if (!eligibility.eligible) {
       const err = new Error(eligibility.reason);
       err.statusCode = 400;

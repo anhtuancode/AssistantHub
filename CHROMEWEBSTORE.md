@@ -65,6 +65,9 @@ Vietnamese
 
 | Permission | Type | Justification |
 |---|---|---|
+| `alarms` | permissions | Schedule weekly outstanding feedback checks and retries. |
+| `identity` | permissions | Authorize Google Drive files and optional Gmail sending with separate scope requests. |
+| `https://gmail.googleapis.com/*` | host_permissions | Send one weekly aggregate report to the active teacher’s verified MindX email if feedback is missing and Gmail access is granted. |
 | `storage` | permissions | Stores teacher settings, locally encrypted LMS credentials, user-supplied AI API keys, temporary class/session caches (30-minute TTL), and lesson comment drafts (7-day TTL) locally in `chrome.storage.local`. |
 | `tabs` | permissions | Finds or opens the user's MindX LMS tab (`lms.mindx.edu.vn` / `base.mindx.edu.vn`) to establish an authenticated LMS session and navigate to the selected class when needed. |
 | `scripting` | permissions | Reads the active MindX LMS session state and class/session context from the LMS tab when the teacher triggers class scanning or login verification. |

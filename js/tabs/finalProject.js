@@ -1,3 +1,4 @@
+import { isOwnLec } from '../services/classVisibility.js';
 /**
  * Page 8: Tiến độ Sản phẩm cuối khóa (C4K)
  * Tự động lấy danh sách lớp khi mở extension, chỉ lọc các lớp C4K đang ở Buổi >= 10 (isAvailable !== false).
@@ -20,7 +21,6 @@ import {
   getClassSheetMeta,
   createFinalProjectSpreadsheet,
   deleteClassSheetAndMeta,
-  cleanupExpiredClassSheets,
   syncAndEvaluateFinalProject,
   buildZaloReminderText,
   buildStudentProgressNote
@@ -47,6 +47,11 @@ function escapeHtml(str) {
 }
 
 export function setFinalProjectContext(cls, session, students = []) {
+  if (!isOwnLec(cls)) {
+    cls = null;
+    session = null;
+    students = [];
+  }
   fpClass = cls;
   fpSession = session;
   fpStudents = Array.isArray(students)
@@ -56,6 +61,16 @@ export function setFinalProjectContext(cls, session, students = []) {
       }))
     : [];
   fpEvaluations = [];
+  updateSidebarFpBadge();
+}
+
+export function expireFinalProjects() {
+  fpScannedClasses = fpScannedClasses.filter(({ cls }) => !cls.classExpiryMs || cls.classExpiryMs > Date.now());
+  if (fpClass?.classExpiryMs && fpClass.classExpiryMs <= Date.now()) {
+    setFinalProjectContext(null, null);
+    refreshWorkspaceUI();
+  }
+  renderFilteredClassesList();
   updateSidebarFpBadge();
 }
 
@@ -80,7 +95,8 @@ function updateSidebarFpBadge() {
 /**
  * Tự động quét lớp khi mở Extension (chạy nền, không chặn UI)
  */
-export async function preloadFinalProjectClasses() {
+export async function preloadFinalProjectClasses(reset = false) {
+  if (reset) fpHasAutoScanned = false;
   if (fpHasAutoScanned || fpIsScanning) return;
   fpHasAutoScanned = true;
   const allCached = await loadClassesFromCacheForFilter();
@@ -92,6 +108,18 @@ export async function preloadFinalProjectClasses() {
   }
 }
 
+function clearDisqualifiedFpWorkspaceIfNeeded(classes = []) {
+  if (!fpClass) return;
+  const activeCode = getClassCodeFromClass(fpClass);
+  const eligibleCodes = new Set(classes.filter(isOwnLec).map(getClassCodeFromClass).filter(Boolean));
+  if (!isOwnLec(fpClass) || (activeCode && !eligibleCodes.has(activeCode))) {
+    fpClass = null;
+    fpSession = null;
+    fpStudents = [];
+    fpEvaluations = [];
+  }
+}
+
 export async function initFinalProjectTab() {
   bindFinalProjectEvents();
   updateSidebarFpBadge();
@@ -99,7 +127,9 @@ export async function initFinalProjectTab() {
   if (!fpHasAutoScanned && !fpIsScanning) {
     await preloadFinalProjectClasses();
   } else {
+    await loadClassesFromCacheForFilter();
     renderFilteredClassesList();
+    updateSidebarFpBadge();
   }
 
   await refreshAuthStatusUI();
@@ -109,17 +139,18 @@ export async function initFinalProjectTab() {
 async function loadClassesFromCacheForFilter() {
   const cached = await getCachedClasses();
   const classes = cached && Array.isArray(cached.classes) ? cached.classes : null;
+  if (classes) clearDisqualifiedFpWorkspaceIfNeeded(classes);
   if (!classes || classes.length === 0) {
     fpScannedClasses = [];
     return false;
   }
 
+  const eligibleClasses = classes.filter(isOwnLec);
   const sheetsMap = await loadSavedSheetsMap();
   const items = [];
   let missingSessions = false;
 
-  for (const cls of classes) {
-    if (cls && cls.isSupply) continue;
+  for (const cls of eligibleClasses) {
     const courseCode = extractC4KCourseCode(cls);
     if (!courseCode) continue;
     const classId = cls.classId || cls.id || cls.link || getClassCodeFromClass(cls);
@@ -211,20 +242,21 @@ async function handleScanLmsClasses({ silent = false, forceRefresh = false } = {
     const res = await apiRequest(endpoint, forceRefresh ? { forceRefresh: true } : {});
     if (res && res.success && Array.isArray(res.classes)) {
       classes = res.classes;
-      if (classes.length > 0) {
-        const cleaned = await cleanupExpiredClassSheets(classes).catch(() => ({ deletedCodes: [] }));
-        if (!silent && cleaned.deletedCodes && cleaned.deletedCodes.length > 0) {
-          toast.info(`Đã tự động xóa ${cleaned.deletedCodes.length} Sheet của lớp đã kết thúc > 1 tuần.`);
-        }
-      }
     } else {
       const cached = await getCachedClasses(24 * 60 * 60 * 1000);
       classes = (cached && cached.classes) || [];
     }
 
-    const c4kClasses = classes.filter(c => c && !c.isSupply && Boolean(extractC4KCourseCode(c)));
+    clearDisqualifiedFpWorkspaceIfNeeded(classes);
+    const c4kClasses = classes.filter(c => isOwnLec(c) && Boolean(extractC4KCourseCode(c)));
     const sheetsMap = await loadSavedSheetsMap();
     const scanned = [];
+    const batch = await apiRequest('/api/automation/classes/read', {
+      method: 'POST',
+      body: JSON.stringify({ ids: c4kClasses.map(c => c.classId || c.id || c.link || getClassCodeFromClass(c)), refresh: forceRefresh })
+    });
+    if (!batch.success) throw new Error(batch.error || 'Không tải đủ buổi học.');
+
 
     for (let i = 0; i < c4kClasses.length; i++) {
       const cls = c4kClasses[i];
@@ -234,28 +266,7 @@ async function handleScanLmsClasses({ silent = false, forceRefresh = false } = {
         statusEl.textContent = `Đang kiểm tra buổi học (${i + 1}/${c4kClasses.length}): ${classCode}...`;
       }
 
-      let sessions = [];
-      const cachedSess = forceRefresh ? null : await getCachedSessions(classId);
-      if (cachedSess && Array.isArray(cachedSess.sessions) && cachedSess.sessions.length > 0) {
-        sessions = cachedSess.sessions;
-      } else {
-        try {
-          const selRes = await apiRequest('/api/automation/classes/select', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ classId, classCode })
-          });
-          if (selRes && Array.isArray(selRes.sessions) && selRes.sessions.length > 0) {
-            sessions = selRes.sessions;
-          } else {
-            const sessRes = await apiRequest(`/api/automation/sessions?classId=${encodeURIComponent(classId)}`);
-            if (sessRes && sessRes.success && Array.isArray(sessRes.sessions)) {
-              sessions = sessRes.sessions;
-            }
-          }
-        } catch (_) {}
-      }
-
+      const sessions = batch.sessions.get(classId) || [];
       const info = analyzeClassSessionProgress(cls, sessions, 10);
       scanned.push({
         cls,
@@ -364,22 +375,12 @@ async function handleSelectFilteredClass(classCode) {
   renderEvalLoadingState(true, `Đang tải danh sách học viên lớp ${classCode}...`);
 
   try {
-    await apiRequest('/api/automation/classes/select', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ classId: item.classId, classCode: item.classCode })
-    });
-
     const targetSess = item.targetSessionObj || { sessionNumber: item.currentSession };
-    await apiRequest('/api/automation/sessions/select', {
+    const stuRes = await apiRequest('/api/automation/classes/read', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionNumber: targetSess.sessionNumber || item.currentSession
-      })
+      body: JSON.stringify({ classId: item.classId, rosterSession: targetSess.sessionNumber || item.currentSession })
     });
-
-    const stuRes = await apiRequest('/api/automation/students');
+    if (!stuRes.success) throw new Error(stuRes.error || 'Không tải được học viên.');
     const students = (stuRes && stuRes.data && Array.isArray(stuRes.data.students))
       ? stuRes.data.students
       : (stuRes && Array.isArray(stuRes.students) ? stuRes.students : []);
@@ -674,11 +675,13 @@ function autoSyncDraftAndZaloReminder(classCode, sessionNumber, evaluations = []
     noteByName.set(String(item.studentName || '').trim().toLowerCase(), buildStudentProgressNote(item));
   });
 
-  const draftKey = `mindx_session_draft_${classCode}_${sessionNumber}`;
+  const draftKey = `mindx_session_draft_${fpClass?.teacherKey ? encodeURIComponent(fpClass.teacherKey) + ":" : ""}${classCode}_${sessionNumber}`;
   let draft = {};
   try {
     const raw = localStorage.getItem(draftKey);
     if (raw) draft = JSON.parse(raw) || {};
+    if (draft.teacherKey && draft.teacherKey !== fpClass?.teacherKey) return;
+    draft.teacherKey = fpClass?.teacherKey;
   } catch (_) {}
 
   const baseStudents = Array.isArray(draft.students) && draft.students.length > 0
@@ -741,11 +744,13 @@ async function handlePushToComments() {
     noteByName.set(String(item.studentName || '').trim().toLowerCase(), buildStudentProgressNote(item));
   });
 
-  const draftKey = `mindx_session_draft_${classCode}_${sessionNumber}`;
+  const draftKey = `mindx_session_draft_${fpClass?.teacherKey ? encodeURIComponent(fpClass.teacherKey) + ":" : ""}${classCode}_${sessionNumber}`;
   let draft = {};
   try {
     const raw = localStorage.getItem(draftKey);
     if (raw) draft = JSON.parse(raw) || {};
+    if (draft.teacherKey && draft.teacherKey !== fpClass?.teacherKey) return;
+    draft.teacherKey = fpClass?.teacherKey;
   } catch (_) {}
 
   const baseStudents = Array.isArray(draft.students) && draft.students.length > 0

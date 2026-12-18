@@ -1,3 +1,4 @@
+import { isOwnLec } from '../services/classVisibility.js';
 /**
  * Page 7: Teacher Point (Chỉ áp dụng lớp ROB Buổi 4 & Buổi 8)
  * Gửi Google Form siêu tốc bằng HTTP POST trực tiếp.
@@ -80,6 +81,8 @@ export function findEligibleOrMissedRobSessions(sessions = [], classCode = '', t
         targetSessionObj: sessObj,
         isCurrent: true,
         isMissed: false,
+        taughtByOtherSupply: Boolean(sessObj.taughtByOtherSupply),
+        otherSupplyTeacherName: sessObj.otherSupplyTeacherName || '',
         tpHistory: historyEntry,
         isLmsCompleted
       });
@@ -89,6 +92,8 @@ export function findEligibleOrMissedRobSessions(sessions = [], classCode = '', t
         targetSessionObj: sessObj,
         isCurrent: false,
         isMissed: true,
+        taughtByOtherSupply: Boolean(sessObj.taughtByOtherSupply),
+        otherSupplyTeacherName: sessObj.otherSupplyTeacherName || '',
         tpHistory: null,
         isLmsCompleted
       });
@@ -120,7 +125,7 @@ export function checkTeacherPointEligibility(cls, session) {
   const isTargetSession = sessionNumber === 4 || sessionNumber === 8;
   const isSupply = Boolean(cls && cls.isSupply);
   return {
-    eligible: isRob && isTargetSession && !isSupply,
+    eligible: isRob && isTargetSession && isOwnLec(cls),
     isSupply,
     classCode,
     sessionNumber
@@ -128,6 +133,11 @@ export function checkTeacherPointEligibility(cls, session) {
 }
 
 export function setTeacherPointContext(cls, session, students = []) {
+  if (!isOwnLec(cls)) {
+    cls = null;
+    session = null;
+    students = [];
+  }
   tpClass = cls;
   tpSession = session;
   tpStudents = Array.isArray(students)
@@ -140,6 +150,17 @@ export function setTeacherPointContext(cls, session, students = []) {
       }))
     : [];
 
+  updateSidebarReminderBadge();
+}
+
+export function expireTeacherPoints() {
+  tpRobScannedClasses = tpRobScannedClasses.filter(({ cls }) => !cls.classExpiryMs || cls.classExpiryMs > Date.now());
+  if (tpClass?.classExpiryMs && tpClass.classExpiryMs <= Date.now()) {
+    setTeacherPointContext(null, null);
+    document.getElementById('tp-active-box').style.display = 'none';
+    document.getElementById('tp-locked-box').style.display = 'block';
+  }
+  renderTpRobClassesList();
   updateSidebarReminderBadge();
 }
 
@@ -173,9 +194,16 @@ function updateSidebarReminderBadge() {
   }
 }
 
+function clearUnassignedContext(classes) {
+  if (tpClass && !classes.some(c => isOwnLec(c) && getClassCode(c) === getClassCode(tpClass))) {
+    setTeacherPointContext(null, null);
+  }
+}
+
 async function loadRobClassesFromCache() {
   const cached = await getCachedClasses();
   const classes = cached && Array.isArray(cached.classes) ? cached.classes : null;
+  if (classes) clearUnassignedContext(classes);
   if (!classes || classes.length === 0) {
     tpRobScannedClasses = [];
     return false;
@@ -185,7 +213,7 @@ async function loadRobClassesFromCache() {
   const items = [];
   let missingSessions = false;
   for (const cls of classes) {
-    if (cls && cls.isSupply) continue;
+    if (!isOwnLec(cls)) continue;
     const classCode = getClassCode(cls);
     if (!classCode.toUpperCase().includes('ROB')) continue;
     const classId = cls.classId || cls.id || cls.link || classCode;
@@ -208,6 +236,8 @@ async function loadRobClassesFromCache() {
           currentSession: m.sessionNumber,
           targetSessionObj: m.targetSessionObj,
           isMissed: m.isMissed,
+          taughtByOtherSupply: Boolean(m.taughtByOtherSupply),
+          otherSupplyTeacherName: m.otherSupplyTeacherName || '',
           tpHistory: m.tpHistory,
           isLmsCompleted: m.isLmsCompleted,
           isTargetSession: true
@@ -268,12 +298,17 @@ function renderTpRobClassesList() {
       ? `<span style="font-size: 10.5px; color: #059669;">✓ Đã nhận xét LMS</span>`
       : `<span style="font-size: 10.5px; color: #D97706;">○ Chưa nhận xét LMS</span>`;
 
+    const otherSupplyBadge = item.taughtByOtherSupply
+      ? `<span class="tag tag-yellow" style="font-size: 10px; padding: 1px 6px;">GV khác dạy thay B${item.currentSession}${item.otherSupplyTeacherName ? ` (${escapeHtml(item.otherSupplyTeacherName)})` : ''}</span>`
+      : '';
+
     return `
       <button type="button" data-tp-select-key="${escapeHtml(item.key)}" data-tp-select-class="${escapeHtml(item.classCode)}" style="width: 100%; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border: 1.5px solid ${isSelected ? '#E31E24' : '#E2E8F0'}; background: ${isSelected ? '#FEF2F2' : '#FFFFFF'}; border-radius: 10px;">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
           <strong style="font-size: 12.5px; color: #0F172A;">${escapeHtml(item.classCode)}</strong>
           ${sessionTag}
         </div>
+        ${otherSupplyBadge ? `<div style="display: flex; width: 100%;">${otherSupplyBadge}</div>` : ''}
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; flex-wrap: wrap;">
           ${tpStatusLine}
           ${lmsStatusLine}
@@ -310,9 +345,16 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
       ? res.classes
       : ((await getCachedClasses(24 * 60 * 60 * 1000))?.classes || []);
 
-    const robClasses = classes.filter(c => c && !c.isSupply && getClassCode(c).toUpperCase().includes('ROB'));
+    clearUnassignedContext(classes);
+    const robClasses = classes.filter(c => isOwnLec(c) && getClassCode(c).toUpperCase().includes('ROB'));
     const tpHistory = await loadTpHistory();
     const scanned = [];
+    const batch = await apiRequest('/api/automation/classes/read', {
+      method: 'POST',
+      body: JSON.stringify({ ids: robClasses.map(c => c.classId || c.id || c.link || getClassCode(c)), refresh: forceRefresh })
+    });
+    if (!batch.success) throw new Error(batch.error || 'Không tải đủ buổi học.');
+
 
     for (let i = 0; i < robClasses.length; i++) {
       const cls = robClasses[i];
@@ -320,28 +362,7 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
       const classId = cls.classId || cls.id || cls.link || classCode;
       if (statusEl) statusEl.textContent = `Kiểm tra (${i + 1}/${robClasses.length}): ${classCode}...`;
 
-      let sessions = [];
-      const cachedSess = forceRefresh ? null : await getCachedSessions(classId);
-      if (cachedSess && Array.isArray(cachedSess.sessions) && cachedSess.sessions.length > 0) {
-        sessions = cachedSess.sessions;
-      } else {
-        try {
-          const selRes = await apiRequest('/api/automation/classes/select', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ classId, classCode })
-          });
-          if (selRes && Array.isArray(selRes.sessions) && selRes.sessions.length > 0) {
-            sessions = selRes.sessions;
-          } else {
-            const sessRes = await apiRequest(`/api/automation/sessions?classId=${encodeURIComponent(classId)}`);
-            if (sessRes && sessRes.success && Array.isArray(sessRes.sessions)) {
-              sessions = sessRes.sessions;
-            }
-          }
-        } catch (_) {}
-      }
-
+      const sessions = batch.sessions.get(classId) || [];
       const matches = findEligibleOrMissedRobSessions(sessions, classCode, tpHistory);
       if (matches.length === 0) {
         scanned.push({ cls, classId, classCode, currentSession: 0, isTargetSession: false });
@@ -355,6 +376,8 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
             currentSession: m.sessionNumber,
             targetSessionObj: m.targetSessionObj,
             isMissed: m.isMissed,
+            taughtByOtherSupply: Boolean(m.taughtByOtherSupply),
+            otherSupplyTeacherName: m.otherSupplyTeacherName || '',
             tpHistory: m.tpHistory,
             isLmsCompleted: m.isLmsCompleted,
             isTargetSession: true
@@ -398,18 +421,12 @@ async function handleSelectRobClass(selectKey) {
   }
 
   try {
-    await apiRequest('/api/automation/classes/select', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ classId: item.classId, classCode: item.classCode })
-    });
     const targetSess = item.targetSessionObj || { sessionNumber: item.currentSession };
-    await apiRequest('/api/automation/sessions/select', {
+    const stuRes = await apiRequest('/api/automation/classes/read', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionNumber: targetSess.sessionNumber || item.currentSession })
+      body: JSON.stringify({ classId: item.classId, rosterSession: targetSess.sessionNumber || item.currentSession })
     });
-    const stuRes = await apiRequest('/api/automation/students');
+    if (!stuRes.success) throw new Error(stuRes.error || 'Không tải được học viên.');
     const students = (stuRes && stuRes.data && Array.isArray(stuRes.data.students))
       ? stuRes.data.students
       : (stuRes && Array.isArray(stuRes.students) ? stuRes.students : []);
@@ -428,7 +445,8 @@ async function handleSelectRobClass(selectKey) {
   }
 }
 
-export async function preloadTeacherPointClasses() {
+export async function preloadTeacherPointClasses(reset = false) {
+  if (reset) tpHasAutoScanned = false;
   if (tpHasAutoScanned || tpIsScanning) return;
   tpHasAutoScanned = true;
   const allCached = await loadRobClassesFromCache();
@@ -444,6 +462,7 @@ export async function initTeacherPointTab() {
   if (!tpHasAutoScanned && !tpIsScanning) {
     await preloadTeacherPointClasses();
   } else {
+    await loadRobClassesFromCache();
     renderTpRobClassesList();
   }
   updateSidebarReminderBadge();
@@ -482,6 +501,18 @@ export async function initTeacherPointTab() {
     lmsBadge.style.display = 'inline-block';
     lmsBadge.className = isLmsDone ? 'tag tag-green' : 'tag tag-yellow';
     lmsBadge.textContent = isLmsDone ? '✓ Đã nhận xét LMS' : '○ Chưa nhận xét LMS';
+  }
+
+  const otherSupplyBanner = document.getElementById('tp-other-supply-banner');
+  const hasOtherSupply = Boolean((tpSession && tpSession.taughtByOtherSupply) || (scannedMatch && scannedMatch.taughtByOtherSupply));
+  if (otherSupplyBanner) {
+    if (hasOtherSupply) {
+      const otherName = (tpSession && tpSession.otherSupplyTeacherName) || (scannedMatch && scannedMatch.otherSupplyTeacherName) || '';
+      otherSupplyBanner.textContent = `Lưu ý: Buổi ${sessionNumber} của lớp ${classCode} có giáo viên khác dạy thay${otherName ? ` (${otherName})` : ''} trên LMS — kiểm tra trước khi gửi Teacher Point.`;
+      otherSupplyBanner.style.display = 'block';
+    } else {
+      otherSupplyBanner.style.display = 'none';
+    }
   }
 
   const tpHistory = await loadTpHistory();
@@ -684,7 +715,8 @@ function bindTeacherPointEvents() {
               studentName: s.name,
               classCode,
               sessionNumber,
-              campus
+              campus,
+              isSupply: Boolean(tpClass && tpClass.isSupply)
             })
           });
           if (data.success) {

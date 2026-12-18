@@ -40,6 +40,10 @@ Chạy toàn bộ bộ kiểm thử đơn vị (Node.js ESM, không cần trình
 
 ```powershell
 node AssistantHub/src/tests/run_tests.js
+node --test AssistantHub/src/tests/*.test.mjs
+Push-Location AssistantHub
+node src/tests/perf.mjs
+Pop-Location
 ```
 
 ---
@@ -52,3 +56,16 @@ node AssistantHub/src/tests/run_tests.js
 ---
 
 Made with ❤️ by **Anh Tuấn** • Free for Teachers.
+
+
+## Báo cáo nhận xét hằng tuần
+
+Báo cáo tự động gồm LEC và Supply còn hiệu lực và chỉ gửi đến địa chỉ MindX đã xác minh của tài khoản hiện tại. Khi cần, bấm **Cấp quyền Gmail cho báo cáo tuần** trong thẻ tài khoản LMS. Nếu chưa có quyền gửi hoặc không xác minh được địa chỉ, hệ thống chờ kiểm tra lại.
+
+Lớp Running được đối chiếu với phân công theo buổi. Lớp vừa kết thúc được giữ tối đa 168 giờ sau buổi cuối. Mỗi buổi Supply hết hạn sau 168 giờ từ lúc kết thúc buổi đó, kể cả chưa điền nhận xét. Nếu LMS thiếu giờ buổi học, dùng mốc hoàn tất nhận xét khi có và luôn áp dụng hạn của lớp.
+
+Lịch bắt đầu từ 08:00 thứ Hai tiếp theo theo giờ Việt Nam. Chrome chạy lại muộn sẽ kiểm tra bù cho kỳ gần nhất. Mỗi tài khoản trên một hồ sơ Chrome có tối đa một lần gửi tự động mỗi kỳ. Không gửi khi danh sách trống. Nếu không chắc Gmail đã nhận yêu cầu, kiểm tra thư đã gửi, hệ thống không thử gửi lần hai.
+
+Khi triển khai, bật Gmail API trong dự án Google Cloud của OAuth client, cấu hình phạm vi `gmail.send` và kiểm tra ID tiện ích khớp OAuth client Chrome. Tài khoản thử nghiệm cần có quyền truy cập ứng dụng. Khi đổi thư mục Load unpacked, ID có thể thay đổi.
+
+Chạy thêm `node --test src/tests/*.test.mjs` để kiểm tra hạn lớp, chọn buổi, lịch và cơ chế chống gửi trùng.

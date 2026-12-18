@@ -242,14 +242,15 @@ export function checkFinalProjectEligibility(cls, session) {
     : null;
 
   const isSupply = Boolean(cls && cls.isSupply);
-  const isC4K = Boolean(courseCode) && !NON_FINAL_PROJECT_C4K.has(courseCode) && !isSupply;
+  const isOtherTeacher = Boolean(cls && (cls.isOtherTeacherClass || (cls.isLec === false && !isSupply)));
+  const isC4K = Boolean(courseCode) && !NON_FINAL_PROJECT_C4K.has(courseCode) && !isSupply && !isOtherTeacher;
   const isTargetSession = Number.isFinite(sessionNumber) && sessionNumber >= 10 && sessionNumber <= 14;
 
   let reason = '';
   if (!classCode) {
     reason = 'Chưa chọn lớp và buổi học.';
-  } else if (isSupply) {
-    reason = `Lớp ${classCode} là lớp dạy thay (Supply) — giáo viên chủ nhiệm (LEC) phụ trách sản phẩm cuối khóa.`;
+  } else if (isSupply || isOtherTeacher) {
+    reason = `Lớp ${classCode} không phải lớp chủ nhiệm (LEC) của bạn — giáo viên chủ nhiệm phụ trách sản phẩm cuối khóa.`;
   } else if (!courseCode) {
     reason = `Lớp ${classCode} không thuộc khối Coding (C4K).`;
   } else if (NON_FINAL_PROJECT_C4K.has(courseCode)) {
@@ -276,7 +277,7 @@ export function checkFinalProjectEligibility(cls, session) {
 export function analyzeClassSessionProgress(cls, sessions = [], minSession = 10) {
   const classCode = getClassCodeFromClass(cls);
   const courseCode = extractC4KCourseCode(cls);
-  if (cls && cls.isSupply) {
+  if (cls && (cls.isSupply || cls.isOtherTeacherClass || cls.isLec === false)) {
     return { isC4K: false, courseCode: null, classCode, currentSession: 0, isAtLeast10: false, targetSessionObj: null };
   }
   if (!courseCode || NON_FINAL_PROJECT_C4K.has(courseCode)) {
@@ -357,7 +358,7 @@ export function getGoogleAuthToken(interactive = true) {
       return;
     }
 
-    chrome.identity.getAuthToken({ interactive }, (token) => {
+    chrome.identity.getAuthToken({ interactive, scopes: ['https://www.googleapis.com/auth/drive.file'] }, (token) => {
       if (chrome.runtime.lastError) {
         reject(new Error(chrome.runtime.lastError.message || 'Không thể xác thực Google.'));
         return;
@@ -1234,19 +1235,27 @@ export async function deleteClassSheetAndMeta(classCode, { interactive = true } 
  * Đồng bộ vòng đời Sheet theo danh sách lớp đang còn hiệu lực ở Lớp & Buổi học:
  * Những lớp đã bị xóa khỏi LMS sau 1 tuần (không còn trong activeClasses) sẽ tự xóa luôn Sheet trên Drive.
  */
-export async function cleanupExpiredClassSheets(activeClasses = []) {
-  if (!Array.isArray(activeClasses) || activeClasses.length === 0) {
-    return { deletedCodes: [] };
-  }
+export async function cleanupExpiredClassSheets(activeClasses = [], disqualifiedClasses = []) {
+  const activeList = Array.isArray(activeClasses) ? activeClasses : [];
+  const disqualifiedList = Array.isArray(disqualifiedClasses) ? disqualifiedClasses : [];
   const activeCodes = new Set(
-    activeClasses.map(c => getClassCodeFromClass(c)).filter(Boolean)
+    activeList.map(c => getClassCodeFromClass(c)).filter(Boolean)
   );
-  if (activeCodes.size === 0) {
+  const disqualifiedCodes = new Set(
+    disqualifiedList.map(c => getClassCodeFromClass(c)).filter(Boolean)
+  );
+  disqualifiedCodes.forEach(code => activeCodes.delete(code));
+
+  const savedMap = await loadSavedSheetsMap();
+  const savedKeys = Object.keys(savedMap);
+  if (savedKeys.length === 0) {
     return { deletedCodes: [] };
   }
 
-  const savedMap = await loadSavedSheetsMap();
-  const expiredCodes = Object.keys(savedMap).filter(code => !activeCodes.has(code));
+  const localDisqualified = savedKeys.filter(code => disqualifiedCodes.has(code));
+  const expiredCodes = (activeCodes.size > 0 || localDisqualified.length > 0)
+    ? savedKeys.filter(code => disqualifiedCodes.has(code) || (activeCodes.size > 0 && !activeCodes.has(code)))
+    : [];
   if (expiredCodes.length === 0) {
     return { deletedCodes: [] };
   }
@@ -1254,21 +1263,31 @@ export async function cleanupExpiredClassSheets(activeClasses = []) {
   let token = null;
   try {
     token = await getGoogleAuthToken(false);
-  } catch (_) {
-    return { deletedCodes: [] };
-  }
-  if (!token) return { deletedCodes: [] };
+  } catch (_) {}
 
   const deletedCodes = [];
   for (const code of expiredCodes) {
     const meta = savedMap[code];
+    const isExplicitlyDisqualified = disqualifiedCodes.has(code);
+    if (!token) {
+      if (isExplicitlyDisqualified) {
+        delete savedMap[code];
+        deletedCodes.push(code);
+      }
+      continue;
+    }
     try {
       if (meta && meta.spreadsheetId) {
         await deleteGoogleDriveFile(meta.spreadsheetId, { interactive: false, token });
       }
       delete savedMap[code];
       deletedCodes.push(code);
-    } catch (_) {}
+    } catch (_) {
+      if (isExplicitlyDisqualified) {
+        delete savedMap[code];
+        deletedCodes.push(code);
+      }
+    }
   }
 
   if (deletedCodes.length > 0) {

@@ -1,3 +1,4 @@
+import { visibleClasses } from './classVisibility.js';
 /**
  * ApiBridge (ES Module)
  * Lớp định tuyến thay thế toàn bộ REST API Express (/api/...) bằng Chrome Extension Messaging & Client Services.
@@ -10,9 +11,18 @@ import { curriculumService } from './curriculum.js';
 export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
-const CLASSES_CACHE_SCHEMA = 6;
-const SESSIONS_CACHE_SCHEMA = 2;
+const ACTIVE_TEACHER_KEY_STORAGE = 'mindx_active_teacher_key';
+const CLASSES_CACHE_SCHEMA = 15;
+const SESSIONS_CACHE_SCHEMA = 7;
 const inFlightClassesRequests = new Map();
+let loginGeneration = 0;
+globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+  const auth = changes.mindx_lms_jwt_session;
+  if (area !== 'local' || !auth?.oldValue?.userId || auth.oldValue.userId === auth.newValue?.userId) return;
+  loginGeneration++;
+  inFlightClassesRequests.clear();
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('mindx-account-changed'));
+});
 
 async function storageGet(key) {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
@@ -28,46 +38,116 @@ async function storageSet(key, value) {
   }
 }
 
-export async function getCachedClasses(ttlMs = CACHE_TTL_MS) {
+export async function getCachedClasses(ttlMs = CACHE_TTL_MS, options = {}) {
   try {
     const entry = await storageGet(CLASSES_CACHE_KEY);
     if (!entry || !Array.isArray(entry.classes) || !entry.updatedAt) return null;
     if (entry.schemaVersion !== CLASSES_CACHE_SCHEMA) return null;
     if (Date.now() - entry.updatedAt >= ttlMs) return null;
-    return { classes: entry.classes, updatedAt: entry.updatedAt };
+    const reqStatus = options.status || 'running';
+    const reqSearch = options.search || '';
+    if (entry.status && entry.status !== reqStatus) return null;
+    if ((entry.search || '') !== reqSearch) return null;
+    const activeTeacherKey = options.teacherKey || (await storageGet(ACTIVE_TEACHER_KEY_STORAGE)) || '';
+    if ((entry.teacherKey || '') !== activeTeacherKey) {
+      return null;
+    }
+    return { classes: visibleClasses(entry.classes, entry.teacherKey), updatedAt: entry.updatedAt, teacherKey: entry.teacherKey || '' };
   } catch (_) {
     return null;
   }
 }
 
-export async function setCachedClasses(classes, updatedAt = Date.now()) {
+export async function setCachedClasses(classes, updatedAt = Date.now(), meta = {}) {
   try {
-    await storageSet(CLASSES_CACHE_KEY, { classes, updatedAt, schemaVersion: CLASSES_CACHE_SCHEMA });
+    const existingTeacherKey = meta.teacherKey || (await storageGet(ACTIVE_TEACHER_KEY_STORAGE)) || '';
+    if (meta.teacherKey) {
+      await storageSet(ACTIVE_TEACHER_KEY_STORAGE, meta.teacherKey);
+    }
+    pruneSessions().catch(() => {});
+    await storageSet(CLASSES_CACHE_KEY, {
+      classes,
+      updatedAt,
+      schemaVersion: CLASSES_CACHE_SCHEMA,
+      status: meta.status || 'running',
+      search: meta.search || '',
+      teacherKey: existingTeacherKey
+    });
   } catch (_) {}
 }
 
 export async function getCachedSessions(classId, ttlMs = CACHE_TTL_MS) {
   if (!classId) return null;
   try {
-    const map = await storageGet(SESSIONS_CACHE_KEY);
-    const entry = map && map[classId];
-    if (!entry || !Array.isArray(entry.sessions) || !entry.updatedAt) return null;
-    if (entry.schemaVersion !== SESSIONS_CACHE_SCHEMA) return null;
-    if (Date.now() - entry.updatedAt >= ttlMs) return null;
-    if (entry.sessions.some(s => Number(s.sessionNumber) < 1)) return null;
+    const teacher = await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '';
+    const entry = await storageGet(sessionKey(teacher, classId));
+    if (!validSessionEntry(entry, teacher, ttlMs)) return null;
     return { sessions: entry.sessions, updatedAt: entry.updatedAt };
   } catch (_) {
     return null;
   }
 }
 
-export async function setCachedSessions(classId, sessions, updatedAt = Date.now()) {
+function validSessionEntry(entry, teacher, ttlMs) {
+  return entry?.schemaVersion === SESSIONS_CACHE_SCHEMA && (entry.teacherKey || '') === teacher &&
+    Number.isFinite(entry.updatedAt) && Date.now() - entry.updatedAt < ttlMs &&
+    Array.isArray(entry.sessions) && entry.sessions.every(s => Number(s?.sessionNumber) >= 1);
+}
+
+const sessionKey = (owner, id) => SESSIONS_CACHE_KEY + ':' + JSON.stringify([owner, id]);
+
+async function pruneSessions(clear = false) {
+  const area = globalThis.chrome?.storage?.local;
+  if (!area?.getKeys || !area.remove) return;
+  const allKeys = await area.getKeys();
+  if (allKeys.includes(SESSIONS_CACHE_KEY)) await area.remove(SESSIONS_CACHE_KEY);
+  const keys = allKeys.filter(k => k.startsWith(SESSIONS_CACHE_KEY + ':'));
+  if (!keys.length) return;
+  const entries = clear ? {} : await area.get(keys);
+  const expired = keys.filter(k => clear || !(Date.now() - entries[k]?.updatedAt < CACHE_TTL_MS));
+  if (expired.length) await area.remove(expired);
+}
+
+export async function setCachedSessions(classId, sessions, updatedAt = Date.now(), meta = {}) {
   if (!classId) return;
-  try {
-    const existing = (await storageGet(SESSIONS_CACHE_KEY)) || {};
-    existing[classId] = { sessions, updatedAt, schemaVersion: SESSIONS_CACHE_SCHEMA };
-    await storageSet(SESSIONS_CACHE_KEY, existing);
-  } catch (_) {}
+  const generation = loginGeneration;
+  const teacherKey = meta.teacherKey || await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '';
+  if (generation !== loginGeneration) return;
+  await storageSet(sessionKey(teacherKey, classId), {
+    sessions, updatedAt, teacherKey, schemaVersion: SESSIONS_CACHE_SCHEMA
+  }).catch(() => console.warn('Không thể ghi cache buổi học.'));
+}
+
+let batchQueue = Promise.resolve();
+async function readSessionsBatch(ids, refresh, generation) {
+  const result = new Map();
+  const pending = [];
+  const teacher = await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '';
+  const unique = Array.from(new Set(ids));
+  const area = globalThis.chrome?.storage?.local;
+  const keys = unique.map(id => sessionKey(teacher, id));
+  const cache = !refresh && keys.length && area ? await area.get(keys) : {};
+  for (const [index, id] of unique.entries()) {
+    const cached = cache[keys[index]];
+    if (validSessionEntry(cached, teacher, CACHE_TTL_MS) && cached.sessions.length) result.set(id, cached.sessions);
+    else pending.push(id);
+  }
+  if (pending.length) {
+    const reply = await sendToBackground('API_READ_CLASSES', { ids: pending });
+    if (!reply.success || generation !== loginGeneration) throw new Error(reply.error || 'Đã đổi phiên LMS.');
+    const writes = {};
+    for (const entry of reply.results) {
+      if (!entry.sessions) throw new Error(entry.error || 'Không tải đủ buổi học.');
+      result.set(entry.classId, entry.sessions);
+      if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+      writes[sessionKey(teacher, entry.classId)] = {
+        teacherKey: teacher, updatedAt: Date.now(), sessions: entry.sessions, schemaVersion: SESSIONS_CACHE_SCHEMA
+      };
+    }
+    if (area) await area.set(writes).catch(() => console.warn('Không ghi được lịch lớp.'));
+  }
+  if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+  return { success: true, sessions: result };
 }
 
 let activePortController = null;
@@ -162,7 +242,7 @@ function runViaPort(type, payload = {}, { onProgress, onItemDone, signal } = {})
   });
 }
 
-function sendToBackground(type, payload = {}) {
+export function sendToBackground(type, payload = {}) {
   return new Promise((resolve) => {
     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
       resolve({ success: false, error: 'Môi trường không hỗ trợ Chrome Extension runtime.' });
@@ -248,6 +328,7 @@ export function normalizeApiResponse(raw, source = 'runtime') {
 }
 
 export async function apiRequest(endpoint, options = {}) {
+  const generation = loginGeneration;
   const method = (options.method || 'GET').toUpperCase();
   const body = parseBody(options);
   const url = new URL(endpoint, 'http://extension.local');
@@ -259,7 +340,17 @@ export async function apiRequest(endpoint, options = {}) {
       return normalizeApiResponse(await sendToBackground('API_CHECK_SESSION'), 'background');
     }
     if (path === '/api/automation/login' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_LOGIN', body), 'background');
+      const login = normalizeApiResponse(await sendToBackground('API_LOGIN', body), 'background');
+      if (login.success) {
+        loginGeneration++;
+        inFlightClassesRequests.clear();
+        await pruneSessions(true).catch(() => {});
+        await storageSet(CLASSES_CACHE_KEY, null);
+        await globalThis.chrome?.storage?.local?.remove?.(SESSIONS_CACHE_KEY);
+        await storageSet(ACTIVE_TEACHER_KEY_STORAGE, '');
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('mindx-login-success'));
+      }
+      return login;
     }
     if (path === '/api/automation/classes' && method === 'GET') {
       const forceRefresh =
@@ -274,7 +365,7 @@ export async function apiRequest(endpoint, options = {}) {
         if (inFlightClassesRequests.has(reqKey)) {
           return await inFlightClassesRequests.get(reqKey);
         }
-        const cached = await getCachedClasses();
+        const cached = await getCachedClasses(CACHE_TTL_MS, { status: statusParam, search: searchParam });
         if (cached) {
           return normalizeApiResponse({
             success: true,
@@ -297,10 +388,26 @@ export async function apiRequest(endpoint, options = {}) {
           onProgress: options.onProgress,
           signal: options.signal
         });
+        if (generation !== loginGeneration) return { success: false, error: 'Đã đổi phiên LMS.' };
         if (res && res.success && Array.isArray(res.classes)) {
           const updatedAt = Date.now();
-          await setCachedClasses(res.classes, updatedAt);
-          return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
+          res.classes = visibleClasses(res.classes, res.teacherKey, updatedAt);
+          const isRoleBlindDomFallback = res.source === 'dom' && res.roleResolved === false;
+          if (!isRoleBlindDomFallback) {
+            if (res.sessionLists?.length && res.teacherKey && globalThis.chrome?.storage?.local) {
+              const entries = Object.fromEntries(res.sessionLists.map(({ classId, sessions }) =>
+                [sessionKey(res.teacherKey, classId), { sessions, updatedAt, teacherKey: res.teacherKey, schemaVersion: SESSIONS_CACHE_SCHEMA }]));
+              await chrome.storage.local.set(entries).catch(() => console.warn('Không ghi được lịch lớp.'));
+            }
+            delete res.sessionLists;
+            if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+            await setCachedClasses(res.classes, updatedAt, {
+              status: statusParam,
+              search: searchParam,
+              teacherKey: res.teacherKey || ''
+            });
+          }
+          return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, res.source || 'background');
         }
         return normalizeApiResponse(res, 'background');
       })();
@@ -314,9 +421,20 @@ export async function apiRequest(endpoint, options = {}) {
         }
       }
     }
+    if (path === '/api/automation/classes/read') {
+      if (body.rosterSession) {
+        const reply = await sendToBackground('API_READ_CLASSES', body);
+        if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+        return normalizeApiResponse(reply, 'background');
+      }
+      const task = batchQueue.then(() => readSessionsBatch(body.ids, body.refresh, generation));
+      batchQueue = task.catch(() => {});
+      return await task;
+    }
     if (path === '/api/automation/classes/select' && method === 'POST') {
       const res = await sendToBackground('API_SELECT_CLASS', body);
-      if (res && res.success && Array.isArray(res.sessions) && body && body.classId) {
+      if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+      if (generation === loginGeneration && res && res.success && Array.isArray(res.sessions) && body && body.classId) {
         await setCachedSessions(body.classId, res.sessions, Date.now());
       }
       return normalizeApiResponse(res, 'background');
@@ -340,8 +458,8 @@ export async function apiRequest(endpoint, options = {}) {
         }
       }
 
-      const res = await sendToBackground('API_GET_SESSIONS');
-      if (classId && res && res.success && Array.isArray(res.sessions)) {
+      const res = await sendToBackground('API_GET_SESSIONS', { classId });
+      if (generation === loginGeneration && classId && res && res.success && Array.isArray(res.sessions)) {
         const updatedAt = Date.now();
         await setCachedSessions(classId, res.sessions, updatedAt);
         return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, 'background');
@@ -349,19 +467,21 @@ export async function apiRequest(endpoint, options = {}) {
       return normalizeApiResponse(res, 'background');
     }
     if (path === '/api/automation/sessions/select' && method === 'POST') {
-      return normalizeApiResponse(await sendToBackground('API_SELECT_SESSION', body), 'background');
+      const selected = await sendToBackground('API_SELECT_SESSION', body);
+      if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+      return normalizeApiResponse(selected, 'background');
     }
     if (path === '/api/automation/summary' && method === 'GET') {
       const sNum = url.searchParams.get('sessionNumber');
       return normalizeApiResponse(
-        await sendToBackground('API_GET_SUMMARY', { sessionNumber: sNum ? parseInt(sNum, 10) : null }),
+        await sendToBackground('API_GET_SUMMARY', { ...options.expected, sessionNumber: options.expected?.sessionNumber || (sNum ? parseInt(sNum, 10) : null) }),
         'background'
       );
     }
     if (path === '/api/automation/students' && method === 'GET') {
       const sNum = url.searchParams.get('sessionNumber');
       return normalizeApiResponse(
-        await sendToBackground('API_GET_STUDENTS', { sessionNumber: sNum ? parseInt(sNum, 10) : null }),
+        await sendToBackground('API_GET_STUDENTS', { ...options.expected, sessionNumber: options.expected?.sessionNumber || (sNum ? parseInt(sNum, 10) : null) }),
         'background'
       );
     }
@@ -475,7 +595,8 @@ export async function apiRequest(endpoint, options = {}) {
         studentName: String(body.studentName).trim(),
         classCode: body.classCode,
         sessionNumber: body.sessionNumber,
-        campus: body.campus
+        campus: body.campus,
+        isSupply: Boolean(body.isSupply)
       }), 'teacher-point');
     }
 

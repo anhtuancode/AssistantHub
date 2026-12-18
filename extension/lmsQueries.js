@@ -62,9 +62,7 @@
             username
             code
             fullName
-            email
             phoneNumber
-            user
             imageUrl
             __typename
           }
@@ -77,36 +75,10 @@
           isActive
           __typename
         }
-        teacherAttendance {
-          _id
-          teacher {
-            id
-            username
-            code
-            fullName
-            email
-            phoneNumber
-            user
-            imageUrl
-            __typename
-          }
-          status
-          note
-          createdBy
-          createdAt
-          lastModifiedBy
-          lastModifiedAt
-          __typename
-        }
         studentAttendance {
           _id
           student {
             id
-            fullName
-            phoneNumber
-            email
-            gender
-            imageUrl
             __typename
           }
           status
@@ -120,20 +92,9 @@
         _id
         student {
           id
-          customer {
-            fullName
-            phoneNumber
-            email
-            facebook
-            zalo
-            __typename
-          }
           __typename
         }
-        note
         activeInClass
-        createdBy
-        createdAt
         __typename
       }
       teachers {
@@ -143,9 +104,7 @@
           username
           code
           fullName
-          email
           phoneNumber
-          user
           imageUrl
           __typename
         }
@@ -244,9 +203,7 @@
             username
             code
             fullName
-            email
             phoneNumber
-            user
             imageUrl
             __typename
           }
@@ -259,36 +216,10 @@
           isActive
           __typename
         }
-        teacherAttendance {
-          _id
-          teacher {
-            id
-            username
-            code
-            fullName
-            email
-            phoneNumber
-            user
-            imageUrl
-            __typename
-          }
-          status
-          note
-          createdBy
-          createdAt
-          lastModifiedBy
-          lastModifiedAt
-          __typename
-        }
         studentAttendance {
           _id
           student {
             id
-            fullName
-            phoneNumber
-            email
-            gender
-            imageUrl
             __typename
           }
           status
@@ -314,20 +245,9 @@
         student {
           id
           status
-          customer {
-            fullName
-            phoneNumber
-            email
-            facebook
-            zalo
-            __typename
-          }
           __typename
         }
-        note
         activeInClass
-        createdBy
-        createdAt
         __typename
       }
       teachers {
@@ -698,6 +618,8 @@
           username
           code
           fullName
+          email
+          user
           __typename
         }
         role {
@@ -707,6 +629,21 @@
           __typename
         }
         isActive
+        __typename
+      }
+      teacherAttendance {
+        _id
+        teacher {
+          id
+          username
+          code
+          fullName
+          email
+          user
+          __typename
+        }
+        status
+        note
         __typename
       }
       studentAttendance {
@@ -787,6 +724,26 @@
         name
         __typename
       }
+      __typename
+    }
+    teachers {
+      _id
+      teacher {
+        id
+        username
+        code
+        fullName
+        email
+        user
+        __typename
+      }
+      role {
+        id
+        name
+        shortName
+        __typename
+      }
+      isActive
       __typename
     }
     classSites {
@@ -1408,6 +1365,15 @@
   }
 }`
   };
+
+  LMS_GRAPHQL_QUERIES.GET_CLASSES_QUERY_MINIMAL = LMS_GRAPHQL_QUERIES.GET_CLASSES_QUERY_BASE
+    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+studentAttendance/, '\n        studentAttendance')
+    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+operator/, '\n      operator');
+
+  LMS_GRAPHQL_QUERIES.GET_CLASS_BY_ID_QUERY_BASE = LMS_GRAPHQL_QUERIES.GET_CLASS_BY_ID_QUERY
+    .replace(/\n\s+email\n\s+user\n/g, '\n')
+    .replace(/\n\s+teacherAttendance\s*\{[\s\S]*?\n\s+note\n\s+__typename\n\s+\}/, '')
+    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+classSites/, '\n    classSites');
 
   globalThis.LMS_GRAPHQL_QUERIES = LMS_GRAPHQL_QUERIES;
   if (typeof module !== 'undefined' && module.exports) {

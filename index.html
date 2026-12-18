@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tuấn Mèo Hub — Trợ lý Giáo viên • v1.0</title>
+  <title>Tuấn Mèo Hub — Trợ lý Giáo viên • v1.1.0</title>
   <link rel="icon" type="image/png" href="./icons/icon-48.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +20,7 @@
         </div>
         <div class="brand-info">
           <h2>Tuấn Mèo Hub</h2>
-          <span>Trợ lý Giáo viên • v1.0</span>
+          <span>Trợ lý Giáo viên • v1.1.0</span>
         </div>
       </div>
 
@@ -136,6 +136,11 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
                     Mở trình duyệt & Đăng nhập LMS
                   </button>
+                  <button type="button" id="gmail-grant" class="btn btn-secondary btn-sm" style="display:none" title="Gửi tổng hợp nhận xét còn thiếu đến email MindX lúc 08:00 thứ Hai">Cấp quyền Gmail cho báo cáo tuần</button>
+                  <details id="report-tools" hidden style="width:100%">
+                    <summary style="cursor:pointer">Công cụ báo cáo nâng cao</summary>
+                    <button type="button" id="gmail-test" class="btn btn-secondary btn-sm" style="display:none">Gửi thử báo cáo đến email MindX</button>
+                  </details>
                 </div>
               </div>
             </div>
@@ -273,9 +278,10 @@
 
             <!-- Cột phải: Buổi học của lớp đã chọn -->
             <div>
-              <div class="column-card-header">
+              <div class="column-card-header column-card-header-wrap">
                 <h3>Buổi học của lớp đã chọn</h3>
-                <div style="display: flex; align-items: center; gap: 6px;">
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" id="btn-toggle-supply-all-sessions" class="btn btn-secondary btn-xs" style="display: none;" aria-pressed="false">Xem tất cả buổi (tham khảo)</button>
                   <button type="button" id="btn-refresh-sessions" class="btn btn-secondary btn-xs" style="display: none;">↻ Tải lại buổi</button>
                   <span id="selected-class-code-badge" class="tag tag-blue" style="display: none;">-</span>
                 </div>
@@ -296,6 +302,7 @@
             <div class="students-header-title-row">
               <h1 class="students-page-heading">Học viên &amp; Ghi chú</h1>
               <span id="students-selected-pill" class="tag tag-gray">Chưa chọn buổi học</span>
+              <span id="students-role-badge" class="tag tag-blue" style="display: none;">Chủ nhiệm (LEC)</span>
               <span id="students-checkpoint-badge" class="tag tag-red" style="display: none;">Buổi Checkpoint</span>
               <span id="students-draft-badge" class="tag tag-amber" style="display: none;">Đã khôi phục bản nháp</span>
             </div>
@@ -418,7 +425,10 @@
             <!-- Cột trái: Danh sách học viên -->
             <div class="card">
               <div class="card-header space-between" style="padding: 12px 16px;">
-                <h3 style="margin: 0; font-size: 14px;">Danh sách học viên</h3>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <h3 style="margin: 0; font-size: 14px;">Danh sách học viên</h3>
+                  <span id="review-role-badge" class="tag tag-blue" style="display: none; font-size: 10.5px;">Chủ nhiệm (LEC)</span>
+                </div>
                 <span id="review-students-count-badge" class="tag tag-gray">0 HS có mặt</span>
               </div>
               <div id="review-students-left-list" style="max-height: calc(100vh - 240px); overflow-y: auto;">
@@ -787,6 +797,7 @@
 
               <!-- Nội dung khi đủ điều kiện -->
               <div id="tp-active-box" style="display: none;">
+                <div id="tp-other-supply-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; color: #92400E; font-size: 13px; font-weight: 500;"></div>
                 <div id="tp-submitted-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 8px; color: #065F46; font-size: 13px; font-weight: 500;"></div>
             <div class="card" style="margin-bottom: 16px;">
               <div class="card-header space-between">

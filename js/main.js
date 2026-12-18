@@ -1,16 +1,17 @@
+import { initWeeklyReport } from './tabs/weeklyReport.js';
 /**
- * MindX Assistant — Teacher Automation v1.0
+ * MindX Assistant — Teacher Automation v1.1.0
  * Main Application Orchestrator (ES Module)
  */
 
 import { initConfigTab } from './tabs/config.js';
-import { initClassesTab, preloadClassesTab } from './tabs/classes.js';
+import { initClassesTab, preloadClassesTab, reloadClassesAfterLogin } from './tabs/classes.js';
 import { initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
-import { initReviewTab } from './tabs/review.js';
+import { initReviewTab, setReviewData } from './tabs/review.js';
 import { initCurriculumTab } from './tabs/curriculum.js';
 import { initZaloTab } from './tabs/zalo.js';
-import { initTeacherPointTab, preloadTeacherPointClasses } from './tabs/teacherPoint.js';
-import { initFinalProjectTab, preloadFinalProjectClasses } from './tabs/finalProject.js';
+import { initTeacherPointTab, preloadTeacherPointClasses, expireTeacherPoints } from './tabs/teacherPoint.js';
+import { initFinalProjectTab, preloadFinalProjectClasses, expireFinalProjects } from './tabs/finalProject.js';
 import { apiRequest } from './services/apiBridge.js';
 
 let activeTab = 'tab-config';
@@ -110,6 +111,22 @@ export function switchTab(tabId, params = null) {
 
 document.addEventListener('DOMContentLoaded', () => {
   cleanupExpiredSessionDrafts();
+  initWeeklyReport();
+  window.addEventListener('mindx-class-expiry', () => {
+    expireTeacherPoints();
+    expireFinalProjects();
+  });
+  window.addEventListener('mindx-account-changed', () => {
+    // Reset tab-local selections, roster and pending requests after external LMS account switches.
+    localStorage.removeItem('mindx_last_active_workspace');
+    window.location.reload();
+  });
+  window.addEventListener('mindx-login-success', async () => {
+    setReviewData(null, null, '', []);
+    await reloadClassesAfterLogin();
+    preloadFinalProjectClasses(true);
+    preloadTeacherPointClasses(true);
+  });
   Promise.resolve(preloadClassesTab()).finally(() => {
     preloadFinalProjectClasses();
     preloadTeacherPointClasses();

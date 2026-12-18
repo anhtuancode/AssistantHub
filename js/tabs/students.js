@@ -1,3 +1,4 @@
+import { visibleClasses } from '../services/classVisibility.js';
 /**
  * Page 3: Học viên & Ghi chú (Students Tab Controller)
  * Quản lý thông tin lớp, chỉnh sửa Summary buổi học, danh sách học viên và sinh nhận xét.
@@ -583,7 +584,7 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 function getDraftKey(cls = currentClass, sess = currentSession) {
   if (!cls || !sess) return null;
   const code = cls.classCode || cls.code || cls.classId || cls.id || 'unknown';
-  return `mindx_session_draft_${code}_${sess.sessionNumber}`;
+  return `mindx_session_draft_${cls.teacherKey ? encodeURIComponent(cls.teacherKey) + ":" : ""}${code}_${sess.sessionNumber}`;
 }
 
 function getStudentStatusKey(student, idx) {
@@ -628,6 +629,8 @@ export function saveCurrentDraft(options = {}) {
       currentDraftStatus = 'draft';
     }
     const payload = {
+      teacherKey: currentClass?.teacherKey,
+      slotId: currentSession?.slotId,
       status: currentDraftStatus,
       savedAt: currentDraftStatus === 'saved' ? currentSavedAt : (currentSavedAt || null),
       updatedAt: Date.now(),
@@ -682,20 +685,6 @@ export function markSessionSavedToLms(studentsList = null) {
       }
     } catch (_) {}
   }
-
-  // Nếu là lớp dạy thay (Supply), đánh dấu buổi này đã nhận xét xong để tự ẩn khỏi Lớp & Buổi học
-  if (currentClass && currentClass.isSupply && currentSession && currentSession.sessionNumber) {
-    try {
-      if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
-        const key = 'mindx_completed_supply_sessions';
-        const raw = localStorage.getItem(key);
-        const list = raw ? JSON.parse(raw) : [];
-        const set = new Set(Array.isArray(list) ? list : []);
-        set.add(`${code}_B${sNum}`);
-        localStorage.setItem(key, JSON.stringify(Array.from(set)));
-      }
-    } catch (_) {}
-  }
 }
 
 export function syncStudentStatusesToDraft(studentsList = null) {
@@ -710,6 +699,8 @@ export function syncStudentStatusesToDraft(studentsList = null) {
     const statusToKeep = existing.status || currentDraftStatus || 'draft';
     const payload = {
       ...existing,
+      teacherKey: currentClass?.teacherKey,
+      slotId: currentSession?.slotId,
       status: statusToKeep,
       savedAt: existing.savedAt || currentSavedAt || null,
       updatedAt: Date.now(),
@@ -738,7 +729,8 @@ export function cleanupExpiredSessionDrafts() {
         const raw = localStorage.getItem(k);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        const ts = Number((parsed && (parsed.savedAt || parsed.updatedAt)) || 0);
+        if (parsed?.status !== 'saved') continue;
+        const ts = Math.max(Number(parsed.savedAt || 0), Number(parsed.updatedAt || 0));
         if (ts > 0 && (now - ts) > SEVEN_DAYS_MS) {
           keysToRemove.push(k);
         }
@@ -775,10 +767,30 @@ function tryRestoreDraftIfExists() {
   const key = getDraftKey();
   if (!key) return false;
   try {
-    const raw = localStorage.getItem(key);
+    let raw = localStorage.getItem(key);
+    if (!raw && currentClass?.teacherKey && currentStudents.length) {
+      // Legacy drafts have no owner. Only offer recovery with matching LMS student IDs.
+      const oldKey = getDraftKey({ ...currentClass, teacherKey: '' }, currentSession);
+      const legacy = localStorage.getItem(oldKey);
+      if (legacy) {
+        const prior = JSON.parse(legacy);
+        const ids = new Set(currentStudents.map(s => s.studentId || s.id).filter(Boolean));
+        if (prior?.students?.length && prior.students.every(s => ids.has(s.studentId || s.id)) &&
+            (!prior.teacherKey || prior.teacherKey === currentClass.teacherKey) &&
+            (!prior.slotId || prior.slotId === currentSession.slotId) &&
+            (prior.teacherKey || window.confirm('Có bản nháp phiên bản cũ trùng danh sách học viên nhưng chưa xác định tài khoản. Khôi phục vào buổi này?'))) {
+          raw = JSON.stringify({ ...prior, teacherKey: currentClass.teacherKey, slotId: currentSession.slotId });
+          localStorage.setItem(key, raw);
+        }
+      }
+    }
     if (!raw) return false;
     const draft = JSON.parse(raw);
     if (!draft || !Array.isArray(draft.students)) return false;
+    if (draft.teacherKey && draft.teacherKey !== currentClass?.teacherKey) return false;
+    if (draft.slotId && draft.slotId !== currentSession?.slotId) return false;
+    const ids = new Set(currentStudents.map(s => s.studentId || s.id).filter(Boolean));
+    if (ids.size && draft.students.some(s => (s.studentId || s.id) && !ids.has(s.studentId || s.id))) return false;
 
     const summaryBox = document.getElementById('students-summary-editor');
     if (typeof draft.summary === 'string') {
@@ -948,13 +960,18 @@ async function loadSessionDataFromLms() {
   }
 
   try {
+    let selectedData;
+    const requestedClass = currentClass;
+    const requestedSession = currentSession;
     // 1. BẮT BUỘC chạy SELECT_SESSION & VERIFY_SESSION_ACTIVE trước khi LOAD_SUMMARY và LOAD_STUDENTS
     if (currentSession && currentSession.sessionNumber) {
       const selData = await apiRequest('/api/automation/sessions/select', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionNumber: currentSession.sessionNumber })
+        body: JSON.stringify({ classId: currentClass?.classId || currentClass?.id, sessionNumber: currentSession.sessionNumber, slotId: currentSession.slotId })
       });
+      if (requestedClass !== currentClass || requestedSession !== currentSession) return;
+      selectedData = selData;
       if (!selData.success) {
         if (await handleSessionExpiredIfAny(selData)) return;
         const errMsg = selData.message || selData.error || 'Không thể chọn buổi học trên LMS.';
@@ -990,7 +1007,8 @@ async function loadSessionDataFromLms() {
 
     // 2. LOAD_SUMMARY từ LMS
     try {
-      const sumData = await apiRequest('/api/automation/summary');
+      const sumData = selectedData?.summary !== undefined ? selectedData : await apiRequest('/api/automation/summary', { expected: { classId: requestedClass?.classId || requestedClass?.id, sessionNumber: requestedSession?.sessionNumber, slotId: requestedSession?.slotId } });
+      if (requestedClass !== currentClass || requestedSession !== currentSession) return;
       if (sumData.success && sumData.summary && summaryBox) {
         summaryBox.value = sumData.summary;
         currentSummary = sumData.summary;
@@ -1002,9 +1020,10 @@ async function loadSessionDataFromLms() {
       await loadDefaultSummaryForSession();
     }
 
-    // 3. LOAD_STUDENTS từ LMS
-    await loadStudentsForSession();
+    if (requestedClass !== currentClass || requestedSession !== currentSession) return;
+    await loadStudentsForSession(selectedData);
 
+    if (requestedClass !== currentClass || requestedSession !== currentSession) return;
     // 4. Kiểm tra và khôi phục bản nháp nếu có (chống mất dữ liệu khi F5)
     tryRestoreDraftIfExists();
   } catch (err) {
@@ -1012,18 +1031,32 @@ async function loadSessionDataFromLms() {
   }
 }
 
+function isSupplyWorkspaceExpired(cls, session) {
+  if (cls?.classExpiryMs && Date.now() >= cls.classExpiryMs) return true;
+  if (!cls?.isSupply) return false;
+  const active = visibleClasses([cls])[0];
+  return !active || !active.activeSupplySessions.includes(Number(session?.sessionNumber));
+}
+
 export async function initStudentsTab() {
   bindStudentsEvents();
   currentStyleConfig = await loadCommentStyleConfig();
+  if (isSupplyWorkspaceExpired(currentClass, currentSession)) resetStudentsWorkspace();
   if (!currentClass || !currentSession) {
     try {
       const lastRaw = localStorage.getItem('mindx_last_active_workspace');
       if (lastRaw) {
         const parsed = JSON.parse(lastRaw);
         if (parsed && parsed.cls && parsed.session) {
-          currentClass = parsed.cls;
-          currentSession = parsed.session;
-          tryRestoreDraftIfExists();
+          const active = await globalThis.chrome?.storage?.local?.get('mindx_active_teacher_key');
+          if ((active && (!parsed.cls.teacherKey || parsed.cls.teacherKey !== active.mindx_active_teacher_key)) ||
+              isSupplyWorkspaceExpired(parsed.cls, parsed.session)) {
+            localStorage.removeItem('mindx_last_active_workspace');
+          } else {
+            currentClass = parsed.cls;
+            currentSession = parsed.session;
+            tryRestoreDraftIfExists();
+          }
         }
       }
     } catch (_) {}
@@ -1043,6 +1076,7 @@ export async function initStudentsTab() {
 
 function updateHeaderInfo() {
   const pill = document.getElementById('students-selected-pill');
+  const roleBadge = document.getElementById('students-role-badge');
   const cpBadge = document.getElementById('students-checkpoint-badge');
   const desc = document.getElementById('students-selected-desc');
 
@@ -1050,6 +1084,18 @@ function updateHeaderInfo() {
     if (pill) {
       pill.textContent = `${currentClass.title.split('—')[0].trim()} — ${currentSession.title || `Buổi ${currentSession.sessionNumber}`}`;
       pill.className = 'tag tag-blue';
+    }
+    if (roleBadge) {
+      if (currentClass.isSupply) {
+        roleBadge.className = 'tag tag-yellow';
+        roleBadge.textContent = currentSession.sessionNumber
+          ? `Dạy thay (Supply • Buổi ${currentSession.sessionNumber})`
+          : 'Dạy thay (Supply)';
+      } else {
+        roleBadge.className = 'tag tag-blue';
+        roleBadge.textContent = 'Chủ nhiệm (LEC)';
+      }
+      roleBadge.style.display = 'inline-block';
     }
     if (cpBadge) {
       const cpNum = getCheckpointNumber(getCurrentClassCode(), currentSession.sessionNumber, getCurrentCourseName());
@@ -1068,6 +1114,7 @@ function updateHeaderInfo() {
       pill.textContent = 'Chưa chọn buổi học';
       pill.className = 'tag tag-gray';
     }
+    if (roleBadge) roleBadge.style.display = 'none';
     if (cpBadge) cpBadge.style.display = 'none';
     if (desc) {
       desc.textContent = 'Chọn lớp và buổi học ở bước trước để tải danh sách học viên.';
@@ -1091,6 +1138,8 @@ async function loadDefaultSummaryForSession() {
     });
     const result = await apiRequest(`/api/curriculum/session-summary?${params.toString()}`);
 
+    if (classCode !== (currentClass?.classCode || currentClass?.code || currentClass?.title) ||
+        sessionParam !== (currentSession?.sessionNumber || currentSession?.title)) return;
     if (result.success && result.data && result.data.formattedSummary && !summaryBox.value.trim()) {
       summaryBox.value = result.data.formattedSummary;
       currentSummary = result.data.formattedSummary;
@@ -1172,7 +1221,7 @@ function renderStudentsErrorBanner(errorInfo = {}) {
   }
 }
 
-async function loadStudentsForSession() {
+async function loadStudentsForSession(selectedData) {
   const tbody = document.getElementById('students-table-body');
   const countBadge = document.getElementById('students-count-header');
   if (tbody) {
@@ -1186,7 +1235,11 @@ async function loadStudentsForSession() {
   }
 
   try {
-    const res = await apiRequest('/api/automation/students');
+    const selected = currentSession;
+    const res = Array.isArray(selectedData?.students) ? selectedData : await apiRequest('/api/automation/students', {
+      expected: { classId: currentClass?.classId || currentClass?.id, sessionNumber: selected?.sessionNumber, slotId: selected?.slotId }
+    });
+    if (currentSession !== selected) return;
     const studentsList = (res && res.data && Array.isArray(res.data.students))
       ? res.data.students
       : (res && Array.isArray(res.students) ? res.students : null);

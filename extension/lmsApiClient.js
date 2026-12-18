@@ -13,13 +13,14 @@
   let activeSessionContext = null;
 
   async function persistContext(key, value) {
-    const area = getSessionStorageArea();
+    if (key === SESSION_CTX_KEY && value && value !== activeSessionContext) return;
+    const area = globalThis.chrome?.storage?.session || getSessionStorageArea();
     if (!area) return;
-    await area.set({ [key]: value }).catch(() => {});
+    await area.set({ [key]: value }).catch(() => console.warn('Không ghi được ngữ cảnh LMS.'));
   }
 
   async function loadContext(key) {
-    const area = getSessionStorageArea();
+    const area = globalThis.chrome?.storage?.session || getSessionStorageArea();
     if (!area) return null;
     try {
       const res = await area.get(key);
@@ -31,13 +32,19 @@
 
   async function ensureClassContext() {
     if (activeClassContext) return activeClassContext;
-    activeClassContext = await loadContext(CLASS_CTX_KEY);
+    const epoch = classEpoch;
+    const stored = await loadContext(CLASS_CTX_KEY);
+    if (epoch !== classEpoch) throw contextError();
+    activeClassContext ||= stored;
     return activeClassContext;
   }
 
   async function ensureSessionContext() {
     if (activeSessionContext) return activeSessionContext;
-    activeSessionContext = await loadContext(SESSION_CTX_KEY);
+    const epoch = sessionEpoch;
+    const stored = await loadContext(SESSION_CTX_KEY);
+    if (epoch !== sessionEpoch) throw contextError();
+    activeSessionContext ||= stored;
     return activeSessionContext;
   }
 
@@ -89,29 +96,43 @@
     const area = getSessionStorageArea();
     const payload = parseJwtPayload(token) || {};
     const existing = await getStoredAuth();
+    const nextUserId = payload.id || payload.user_id || payload.sub || (existing && existing.userId) || null;
+    const sameUser = Boolean(existing && nextUserId && nextUserId === existing.userId);
+    const nextEmail = payload.email || extra.email || (sameUser && existing.email) || null;
     const record = {
       token,
       expMs: payload.exp ? payload.exp * 1000 : null,
-      userId: payload.id || (existing && existing.userId) || null,
-      email: payload.email || (existing && existing.email) || null,
-      teacherId: extra.teacherId || (existing && existing.teacherId) || null,
+      userId: nextUserId,
+      email: nextEmail,
+      teacherId: extra.teacherId || (sameUser && existing ? existing.teacherId : null) || null,
+      username: extra.username || payload.username || (sameUser && existing ? existing.username : '') || '',
+      fullName: extra.fullName || payload.name || (sameUser && existing ? existing.fullName : '') || '',
+      profileResolved: Boolean(extra.profileResolved || (sameUser && existing && existing.profileResolved)),
       savedAt: Date.now()
     };
+    if (existing && !sameUser && nextUserId) {
+      resetContexts();
+      await Promise.all([persistContext(CLASS_CTX_KEY, null), persistContext(SESSION_CTX_KEY, null)]);
+      await area.set({ mindx_classes_cache: null, mindx_active_teacher_key: '' });
+    }
     if (area) {
       await area.set({ [JWT_SESSION_KEY]: record }).catch(() => {});
     }
     return record;
   }
 
-  async function saveTeacherId(teacherId, extraProfile = {}) {
+  async function saveTeacherId(teacherId, extraProfile = {}, expectedUser = null) {
     if (!teacherId) return;
     const area = getSessionStorageArea();
     const existing = await getStoredAuth();
-    if (!existing || !area) return;
+    if (!existing || !area || (expectedUser && existing.userId !== expectedUser)) return;
     existing.teacherId = teacherId;
     if (extraProfile.email) existing.email = extraProfile.email;
     if (extraProfile.username) existing.username = extraProfile.username;
     if (extraProfile.fullName) existing.fullName = extraProfile.fullName;
+    if (extraProfile.profileResolved || extraProfile.username || extraProfile.fullName) {
+      existing.profileResolved = true;
+    }
     await area.set({ [JWT_SESSION_KEY]: existing }).catch(() => {});
   }
 
@@ -169,7 +190,12 @@
                       const token = val && val.stsTokenManager && val.stsTokenManager.accessToken;
                       const exp = val && val.stsTokenManager && val.stsTokenManager.expirationTime;
                       if (token) {
-                        resolve({ token, expMs: exp || null });
+                        resolve({
+                          token,
+                          expMs: exp || null,
+                          email: val.email || '',
+                          fullName: val.displayName || ''
+                        });
                         return;
                       }
                     }
@@ -187,7 +213,10 @@
       });
       const data = results && results[0] && results[0].result;
       if (data && data.token) {
-        return await saveJwtToken(data.token);
+        return await saveJwtToken(data.token, {
+          email: data.email || '',
+          fullName: data.fullName || ''
+        });
       }
     } catch (_) {}
     return null;
@@ -273,15 +302,22 @@
       headers.Authorization = token;
     }
 
+    const started = globalThis.performance?.now();
     const res = await fetch(endpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({ operationName, variables, query })
     });
 
+    if (globalThis.MEO_PERF && started != null) {
+      console.debug('[Hub]', operationName, Math.round(performance.now() - started), 'ms', res.status, res.headers?.get('content-length'));
+    }
     if (res.status === 401 || res.status === 403) {
       if (!_retriedAuth && endpoint === LMS_GRAPHQL_URL) {
         const refreshed = await getValidAuth({ forceRefresh: true });
+        const before = parseJwtPayload(token);
+        const owner = before?.id || before?.user_id || before?.sub;
+        if (owner && owner !== refreshed.userId) throw contextError();
         return await graphqlRequest(endpoint, operationName, variables, query, {
           token: refreshed.token,
           _retriedAuth: true
@@ -306,6 +342,9 @@
       const isAuthErr = /unauthenticated|unauthorized|jwt|token expired|invalid token/i.test(msg);
       if (isAuthErr && !_retriedAuth && endpoint === LMS_GRAPHQL_URL) {
         const refreshed = await getValidAuth({ forceRefresh: true });
+        const before = parseJwtPayload(token);
+        const owner = before?.id || before?.user_id || before?.sub;
+        if (owner && owner !== refreshed.userId) throw contextError();
         return await graphqlRequest(endpoint, operationName, variables, query, {
           token: refreshed.token,
           _retriedAuth: true
@@ -327,10 +366,11 @@
   }
 
   async function resolveTeacherId(auth) {
-    if (auth.teacherId) return auth.teacherId;
-    if (!auth.userId) return null;
+    const hasProfileInfo = Boolean(auth.username || auth.fullName || auth.profileResolved);
+    if (auth.teacherId && hasProfileInfo) return auth.teacherId;
+    if (!auth.userId) return auth.teacherId || null;
     const queries = getQueries();
-    if (!queries.FIND_INFO_IN_ROLE_BY_ID_MUTATION) return null;
+    if (!queries.FIND_INFO_IN_ROLE_BY_ID_MUTATION) return auth.teacherId || null;
     try {
       const data = await graphqlRequest(
         LMS_GRAPHQL_URL,
@@ -340,17 +380,18 @@
         { token: auth.token }
       );
       const info = data?.users?.findInfoInRoleById?.info;
-      const teacherId = (info && (info.id || info._id)) || null;
+      const teacherId = (info && (info.id || info._id)) || auth.teacherId || null;
       if (teacherId) {
         await saveTeacherId(teacherId, {
-          email: info.email || '',
-          username: info.username || '',
-          fullName: info.fullName || ''
-        });
+          email: info?.email || '',
+          username: info?.username || '',
+          fullName: info?.fullName || '',
+          profileResolved: true
+        }, auth.userId);
       }
       return teacherId;
     } catch (_) {
-      return null;
+      return auth.teacherId || null;
     }
   }
 
@@ -1802,14 +1843,28 @@
     });
 
     const isSupply = Boolean(roleInfo && roleInfo.isSupply);
-    const supplySet = new Set(
-      isSupply && Array.isArray(roleInfo.supplySessions)
-        ? roleInfo.supplySessions.map(n => Number(n))
+    const activeSupplyList = (isSupply && Array.isArray(roleInfo.activeSupplySessions) && roleInfo.activeSupplySessions.length > 0)
+      ? roleInfo.activeSupplySessions
+      : (isSupply && Array.isArray(roleInfo.supplySessions) ? roleInfo.supplySessions : []);
+    const supplySet = new Set(activeSupplyList.map(n => Number(n)));
+    const otherSupplySet = new Set(
+      (!isSupply && roleInfo && Array.isArray(roleInfo.otherSupplySessions))
+        ? roleInfo.otherSupplySessions.map(n => Number(n))
         : []
     );
-    const scopedSlots = (isSupply && supplySet.size > 0)
-      ? normalized.filter(item => supplySet.has(Number(item.sessionNumber)))
-      : normalized;
+
+    let scopedSlots;
+    if (isSupply) {
+      // Nếu lớp Supply chưa được gán slot cụ thể trên LMS thì không rơi về 14 buổi của LEC
+      scopedSlots = supplySet.size > 0
+        ? normalized.filter(item => supplySet.has(Number(item.sessionNumber)))
+        : [];
+    } else if (otherSupplySet.size > 0) {
+      // Lớp LEC: bỏ qua các buổi đã có GV khác đứng SUP dạy thay khỏi cảnh báo thiếu nhận xét của LEC
+      scopedSlots = normalized.filter(item => !otherSupplySet.has(Number(item.sessionNumber)));
+    } else {
+      scopedSlots = normalized;
+    }
 
     const hasEnrolledStudents = Array.isArray(cls?.students)
       ? cls.students.some(s => s && s.activeInClass !== false)
@@ -1924,6 +1979,7 @@
       latestFinishedSlot ||
       nextUpcomingSlot ||
       scopedSlots[scopedSlots.length - 1] ||
+      (!isSupply ? normalized[normalized.length - 1] : null) ||
       null;
 
     let scheduleTiming = activeSlot ? activeSlot.timing : resolveSlotTiming({}, settings, cls?.sessionHour);
@@ -1944,32 +2000,97 @@
   }
 
   function resolveClassFinishTimeMs(cls = {}) {
-    if (cls && cls.endDate) {
-      const parsed = Date.parse(cls.endDate);
-      if (!Number.isNaN(parsed)) return parsed;
-    }
-    const slots = Array.isArray(cls?.slots) ? cls.slots : [];
-    let maxTime = NaN;
-    for (const sl of slots) {
-      const raw = sl?.endTime || sl?.date || sl?.startTime;
-      if (!raw) continue;
-      const t = Date.parse(raw);
-      if (!Number.isNaN(t) && (Number.isNaN(maxTime) || t > maxTime)) {
-        maxTime = t;
-      }
-    }
-    return maxTime;
+    const slots = sortAndNormalizeSlots(cls?.slots || []);
+    const count = Number(cls?.numberOfSessions) || 14;
+    const finished = /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(cls?.status || cls?.statusText || '');
+    const final = slots.find(x => x.sessionNumber === count) || (finished ? slots.at(-1) : null);
+    const finalEnd = final && resolveSlotTiming(final.slot, cls.scheduleSettings, cls.sessionHour).endMs;
+    const declared = Date.parse(cls?.endDate);
+    // Ưu tiên giờ kết thúc demo thực tế, không lấy buổi mới nhất của lớp đang học dở.
+    if (Number.isFinite(finalEnd) && (final.sessionNumber === count || !Number.isFinite(declared))) return finalEnd;
+    return Number.isFinite(declared) ? declared : NaN;
   }
 
-  function isFinishedWithinGrace(cls = {}, nowMs = Date.now()) {
-    const finishMs = resolveClassFinishTimeMs(cls);
-    if (Number.isNaN(finishMs)) return false;
-    return (nowMs - finishMs) <= FINISHED_CLASS_GRACE_MS;
+  function isFinishedWithinGrace(cls, nowMs) {
+    const finish = resolveClassFinishTimeMs(cls);
+    return finish <= nowMs && nowMs < finish + FINISHED_CLASS_GRACE_MS;
+  }
+
+  function isCurrentClass(cls, nowMs) {
+    const status = String(cls?.status || cls?.statusText || '').trim();
+    if (/^(finished|completed|đã kết thúc|hoàn thành)$/i.test(status)) return isFinishedWithinGrace(cls, nowMs);
+    if (!/^(running|đang diễn ra)$/i.test(status)) return false;
+    const first = sortAndNormalizeSlots(cls.slots || []).find(s => s.sessionNumber === 1);
+    const firstStart = first && resolveSlotTiming(first.slot, cls.scheduleSettings, cls.sessionHour).startMs;
+    const start = Number.isFinite(firstStart) ? firstStart : Date.parse(cls.startDate);
+    if (start > nowMs) return false;
+    const finish = resolveClassFinishTimeMs(cls);
+    return !Number.isFinite(finish) || nowMs < finish + FINISHED_CLASS_GRACE_MS;
+  }
+
+  function collectPendingRows(cls, role, nowMs) {
+    if (!Array.isArray(cls.slots) || !cls.slots.length) throw new Error('LMS thiếu danh sách buổi học.');
+    const inactive = getInactiveStudentIdSet(cls);
+    const rows = [];
+    for (const { slot, sessionNumber } of sortAndNormalizeSlots(cls.slots)) {
+      if (role.isSupply ? !(role.activeSupplySessions || role.supplySessions).includes(sessionNumber) : role.otherSupplySessions.includes(sessionNumber)) continue;
+      const { endMs } = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour);
+      if (!Number.isFinite(endMs)) throw new Error('LMS thiếu giờ học.');
+      if (endMs > nowMs) continue;
+      if (!Array.isArray(slot.studentAttendance)) throw new Error('LMS thiếu dữ liệu điểm danh.');
+      const stats = getSlotCommentStats(slot, inactive, null, {
+        isCheckpoint: isCheckpointSession(cls.name, sessionNumber, cls.course?.name)
+      });
+      if (!stats.hasAttendance && cls.students?.some(s => s && s.activeInClass !== false)) {
+        rows.push({ code: cls.name || cls.classCode, sessionNumber, endMs, supply: role.isSupply,
+          done: 0, total: 0, unmarked: true });
+      }
+      if (stats.missingCount > 0) rows.push({
+        code: cls.name || cls.classCode, sessionNumber, endMs, supply: role.isSupply,
+        done: stats.commentedCount, total: stats.nonAbsentCount
+      });
+    }
+    return rows;
   }
 
   function isSlotCommentDone(slot, inactiveStudentIds = null, options = {}) {
     const stats = getSlotCommentStats(slot, inactiveStudentIds, null, options);
-    return Boolean(stats.hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
+    return Boolean(stats.hasAttendance && stats.isDone && stats.commentedCount > 0);
+  }
+
+  function normalizePersonName(value = '') {
+    return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function buildAuthIdentityBuckets(authInfo = {}) {
+    const emailSet = new Set();
+    const userSet = new Set();
+    const nameSet = new Set();
+    const addEmail = (val) => {
+      const clean = String(val || '').trim().toLowerCase();
+      if (!clean) return;
+      emailSet.add(clean);
+      if (clean.includes('@')) {
+        const local = clean.split('@')[0].trim();
+        if (local) userSet.add(local);
+      }
+    };
+    const addUser = (val) => {
+      const clean = String(val || '').trim().toLowerCase();
+      if (clean) userSet.add(clean);
+    };
+    const addName = (val) => {
+      const clean = normalizePersonName(val);
+      if (clean) nameSet.add(clean);
+    };
+
+    addEmail(authInfo.email);
+    if (Array.isArray(authInfo.candidateEmails)) authInfo.candidateEmails.forEach(addEmail);
+    addUser(authInfo.username);
+    if (Array.isArray(authInfo.candidateUsernames)) authInfo.candidateUsernames.forEach(addUser);
+    addName(authInfo.fullName);
+    if (Array.isArray(authInfo.candidateFullNames)) authInfo.candidateFullNames.forEach(addName);
+    return { emailSet, userSet, nameSet };
   }
 
   function isCurrentTeacherMatch(teacherObj, authInfo = {}) {
@@ -1984,241 +2105,894 @@
     if (tUserRef && ((myUserId && tUserRef === myUserId) || (myTeacherId && tUserRef === myTeacherId))) {
       return true;
     }
-    const myEmail = String(authInfo.email || '').trim().toLowerCase();
+    if (tId && myTeacherId && tId !== myTeacherId) return false;
+    const { emailSet, userSet, nameSet } = buildAuthIdentityBuckets(authInfo);
+
     const tEmail = String(teacherObj.email || '').trim().toLowerCase();
-    if (myEmail && tEmail && myEmail === tEmail) return true;
+    if (tEmail && emailSet.has(tEmail)) return true;
 
-    const myUsername = String(authInfo.username || '').trim().toLowerCase();
-    const myLocal = myUsername || (myEmail.includes('@') ? myEmail.split('@')[0] : myEmail);
     const tUser = String(teacherObj.username || '').trim().toLowerCase();
-    if (myLocal && tUser && myLocal === tUser) return true;
+    const tCode = String(teacherObj.code || '').trim().toLowerCase();
+    if (tUser && userSet.has(tUser)) return true;
+    if (tCode && userSet.has(tCode)) return true;
 
-    const myFullName = String(authInfo.fullName || '').trim().toLowerCase();
-    const tFullName = String(teacherObj.fullName || '').trim().toLowerCase();
-    if (myFullName && tFullName && myFullName === tFullName) return true;
+    const tFullName = normalizePersonName(teacherObj.fullName || '');
+    if (tFullName && nameSet.has(tFullName)) return true;
     return false;
   }
 
-  const EXPLICIT_SUPPLY_ROLE_REGEX = /SUPPLY|SUBSTITUTE|\bSUB\b|DẠY THAY|THAY THẾ/i;
-  const EXPLICIT_NON_LEC_ROLE_REGEX = /SUPPLY|SUBSTITUTE|\bSUB\b|DẠY THAY|THAY THẾ|\bTA\b|TRỢ GIẢNG|TEACHING ASSISTANT|OBSERVER/i;
+  const EXPLICIT_SUPPLY_ROLE_REGEX = /\bSUP\b|SUPPLY|SUBSTITUTE|\bSUB\b|\bSP\b|\bGVDT\b|DẠY THAY|THAY THẾ/i;
+  const EXPLICIT_NON_LEC_ROLE_REGEX = /\bSUP\b|SUPPLY|SUBSTITUTE|\bSUB\b|\bSP\b|\bGVDT\b|DẠY THAY|THAY THẾ|\bTA\b|TRỢ GIẢNG|TEACHING ASSISTANT|OBSERVER|DỰ THÍNH/i;
+  const EXPLICIT_LEC_ROLE_REGEX = /\bLEC\b|LECTURER|MAIN TEACHER|CHỦ NHIỆM|GIẢNG VIÊN(?:\s+CHÍNH)?|\bGV\b/i;
 
-  function isExplicitSupplyRole(roleStr = '') {
-    return EXPLICIT_SUPPLY_ROLE_REGEX.test(String(roleStr || '').trim());
+  function getTeacherRoleText(entry) {
+    const shortName = String(entry?.role?.shortName || '').trim();
+    const fullName = String(entry?.role?.name || '').trim();
+    if (!shortName) return fullName;
+    if (!fullName) return shortName;
+    if (shortName.toLowerCase() === fullName.toLowerCase()) return fullName;
+    return `${shortName} ${fullName}`.trim();
   }
 
-  function isMainLecturerRole(roleStr = '') {
+  function classifyTeacherRole(roleStr = '') {
     const clean = String(roleStr || '').trim();
-    if (!clean) return true;
-    return !EXPLICIT_NON_LEC_ROLE_REGEX.test(clean);
+    if (!clean) return 'UNKNOWN';
+    if (EXPLICIT_SUPPLY_ROLE_REGEX.test(clean)) return 'SUPPLY';
+    if (EXPLICIT_NON_LEC_ROLE_REGEX.test(clean)) return 'NON_LEC';
+    if (EXPLICIT_LEC_ROLE_REGEX.test(clean)) return 'LEC';
+    return 'OTHER';
+  }
+
+  function isExplicitSupplyRole(roleStr = '') {
+    return classifyTeacherRole(roleStr) === 'SUPPLY';
+  }
+
+  async function getFallbackIdentityFromStorage() {
+    const area = getSessionStorageArea();
+    if (!area || typeof area.get !== 'function') return { emails: [], names: [] };
+    try {
+      const res = await area.get(['mindx_lms_config', 'mindx_teacher_name']);
+      const cfg = res?.mindx_lms_config && typeof res.mindx_lms_config === 'object' ? res.mindx_lms_config : null;
+      const emails = [];
+      const names = [];
+      if (cfg?.email) emails.push(String(cfg.email).trim().toLowerCase());
+      if (cfg?.name) names.push(String(cfg.name).trim());
+      if (typeof res?.mindx_teacher_name === 'string' && res.mindx_teacher_name.trim()) {
+        names.push(res.mindx_teacher_name.trim());
+      }
+      return { emails, names };
+    } catch (_) {
+      return { emails: [], names: [] };
+    }
+  }
+
+  async function buildTeacherAuthInfo(auth) {
+    const teacherId = await resolveTeacherId(auth);
+    const freshAuth = (await getStoredAuth()) || auth;
+    const fallback = await getFallbackIdentityFromStorage();
+    const candidateEmails = Array.from(new Set([freshAuth.email, auth.email, ...(!teacherId ? fallback.emails : [])]
+      .map(v => String(v || '').trim().toLowerCase())
+      .filter(Boolean)));
+    const candidateUsernames = Array.from(new Set([
+      freshAuth.username,
+      ...candidateEmails.map(em => (em.includes('@') ? em.split('@')[0] : em))
+    ].map(v => String(v || '').trim().toLowerCase()).filter(Boolean)));
+    const candidateFullNames = Array.from(new Set([freshAuth.fullName || (!freshAuth.email && !auth.email ? fallback.names[0] : null)]
+      .map(v => String(v || '').trim())
+      .filter(Boolean)));
+
+    return {
+      teacherId,
+      userId: freshAuth.userId || auth.userId,
+      email: freshAuth.email || auth.email || candidateEmails[0] || '',
+      username: freshAuth.username || candidateUsernames[0] || '',
+      fullName: freshAuth.fullName || candidateFullNames[0] || '',
+      candidateEmails,
+      candidateUsernames,
+      candidateFullNames
+    };
+  }
+
+  function enrichAuthFromTeacherObj(authInfo, teacherObj) {
+    if (!authInfo || !teacherObj || typeof teacherObj !== 'object') return false;
+    let changed = false;
+    const tid = String(teacherObj.id || teacherObj._id || '').trim();
+    const uRef = String(teacherObj.user || '').trim();
+    const uname = String(teacherObj.username || '').trim().toLowerCase();
+    const email = String(teacherObj.email || '').trim().toLowerCase();
+    const fullName = String(teacherObj.fullName || '').trim();
+
+    if (tid && !authInfo.teacherId) {
+      authInfo.teacherId = tid;
+      changed = true;
+    }
+    if (uRef && !authInfo.userId) {
+      authInfo.userId = uRef;
+      changed = true;
+    }
+    if (uname && !authInfo.username) {
+      authInfo.username = uname;
+      changed = true;
+    }
+    if (fullName && !authInfo.fullName) {
+      authInfo.fullName = fullName;
+      changed = true;
+    }
+    if (email) {
+      if (!authInfo.email) authInfo.email = email;
+      if (!Array.isArray(authInfo.candidateEmails)) authInfo.candidateEmails = [];
+      if (!authInfo.candidateEmails.includes(email)) {
+        authInfo.candidateEmails.push(email);
+        changed = true;
+      }
+    }
+    if (uname) {
+      if (!Array.isArray(authInfo.candidateUsernames)) authInfo.candidateUsernames = [];
+      if (!authInfo.candidateUsernames.includes(uname)) {
+        authInfo.candidateUsernames.push(uname);
+        changed = true;
+      }
+    }
+    if (fullName) {
+      if (!Array.isArray(authInfo.candidateFullNames)) authInfo.candidateFullNames = [];
+      if (!authInfo.candidateFullNames.includes(fullName)) {
+        authInfo.candidateFullNames.push(fullName);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function enrichAuthFromClassesList(classesList = [], authInfo = {}) {
+    let anyTeacherIdDiscovered = null;
+    let discoveredProfile = null;
+    for (const cls of classesList) {
+      if (!cls || typeof cls !== 'object') continue;
+      const entries = [];
+      if (Array.isArray(cls.teachers)) {
+        cls.teachers.forEach(t => { if (t?.teacher) entries.push(t.teacher); });
+      }
+      if (Array.isArray(cls.slots)) {
+        cls.slots.forEach((sl) => {
+          if (Array.isArray(sl?.teachers)) sl.teachers.forEach(t => { if (t?.teacher) entries.push(t.teacher); });
+          if (Array.isArray(sl?.teacherAttendance)) sl.teacherAttendance.forEach(ta => { if (ta?.teacher) entries.push(ta.teacher); });
+        });
+      }
+      for (const tObj of entries) {
+        if (!isCurrentTeacherMatch(tObj, authInfo)) continue;
+        const tid = String(tObj.id || tObj._id || '').trim();
+        const changed = enrichAuthFromTeacherObj(authInfo, tObj);
+        if (changed && tid) {
+          anyTeacherIdDiscovered = tid;
+          discoveredProfile = {
+            email: tObj.email || authInfo.email || '',
+            username: tObj.username || authInfo.username || '',
+            fullName: tObj.fullName || authInfo.fullName || '',
+            profileResolved: true
+          };
+        }
+      }
+    }
+    return anyTeacherIdDiscovered ? { teacherId: anyTeacherIdDiscovered, profile: discoveredProfile } : null;
+  }
+
+  function pickMainTeacherName(cls = {}) {
+    const list = Array.isArray(cls?.teachers) ? cls.teachers : [];
+    const activeLec = list.find(t => t && t.isActive !== false && !isExplicitSupplyRole(getTeacherRoleText(t)));
+    const first = activeLec || list[0] || null;
+    return first?.teacher?.fullName || first?.teacher?.username || '';
   }
 
   function analyzeClassTeacherRole(cls, authInfo = {}, nowMs = Date.now()) {
-    const defaultResult = { isSupply: false, isLec: true, supplySessions: [], isSupplyCompleted: false };
-    if (!cls || typeof cls !== 'object') return defaultResult;
+    const buildLecResult = (otherEntries = [], extraMeta = {}) => {
+      const otherMap = {};
+      const otherSet = new Set();
+      for (const item of otherEntries) {
+        const sNum = Number(item?.sessionNumber);
+        if (!Number.isFinite(sNum)) continue;
+        otherSet.add(sNum);
+        if (item.teacherName && !otherMap[sNum]) {
+          otherMap[sNum] = item.teacherName;
+        }
+      }
+      return {
+        roleType: 'LEC',
+        isSupply: false,
+        isLec: true,
+        supplySessions: [],
+        activeSupplySessions: [],
+        otherSupplySessions: Array.from(otherSet).sort((a, b) => a - b),
+        otherSupplyBySession: otherMap,
+        supplyUnassignedSlots: false,
+        isSupplyCompleted: false,
+        supplyExpiryMs: null,
+        roleResolved: extraMeta.roleResolved !== false,
+        needsRoleHydration: Boolean(extraMeta.needsRoleHydration),
+        _otherExplicitLecSlotCount: Number(extraMeta.otherExplicitLecSlotCount || 0),
+        _classOtherExplicitLecCount: Number(extraMeta.classOtherExplicitLecCount || 0),
+        _otherSupplyEntries: Array.isArray(extraMeta.rawOtherEntries) ? extraMeta.rawOtherEntries : []
+      };
+    };
+
+    if (!cls || typeof cls !== 'object') return buildLecResult();
 
     let matchedCount = 0;
-    let hasExplicitLec = false;
-    let hasNullRoleClassMatch = false;
-    let anotherTeacherHasLec = false;
-    const explicitSupplySlots = [];
-    const attendanceOnlySlots = [];
+    let classMeExplicitLec = false;
+    let classMeExplicitSupply = false;
+    let classOtherExplicitLecCount = 0;
+
+    let inactiveMatchedCount = 0;
+    let inactiveClassMeExplicitLec = false;
+    let inactiveClassMeExplicitSupply = false;
 
     const classTeachers = Array.isArray(cls.teachers) ? cls.teachers : [];
     for (const entry of classTeachers) {
-      if (!entry || entry.isActive === false) continue;
-      const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim();
-      if (isCurrentTeacherMatch(entry.teacher, authInfo)) {
-        matchedCount++;
-        if (roleStr && isMainLecturerRole(roleStr)) {
-          hasExplicitLec = true;
-        } else if (!roleStr) {
-          hasNullRoleClassMatch = true;
+      if (!entry) continue;
+      const roleStr = getTeacherRoleText(entry);
+      const roleKind = classifyTeacherRole(roleStr);
+      const matched = isCurrentTeacherMatch(entry.teacher, authInfo);
+      if (entry.isActive === false) {
+        if (matched) {
+          inactiveMatchedCount++;
+          if (roleKind === 'LEC') inactiveClassMeExplicitLec = true;
+          else if (roleKind === 'SUPPLY') inactiveClassMeExplicitSupply = true;
         }
-      } else if (isMainLecturerRole(roleStr)) {
-        anotherTeacherHasLec = true;
+        continue;
+      }
+      if (matched) {
+        matchedCount++;
+        if (roleKind === 'LEC') {
+          classMeExplicitLec = true;
+        } else if (roleKind === 'SUPPLY') {
+          classMeExplicitSupply = true;
+        }
+      } else if (roleKind === 'LEC') {
+        classOtherExplicitLecCount++;
       }
     }
 
     const rawSlots = Array.isArray(cls.slots) ? cls.slots : [];
+    const hasSlotTeacherData = rawSlots.some(s => Array.isArray(s?.teachers) && s.teachers.length > 0);
+    const myExplicitLecSlots = [];
+    const myExplicitSupplySlots = [];
+    const myAmbiguousSlots = [];
+    const attendanceOnlySlots = [];
+    const otherSupplySlotEntries = [];
+    let otherExplicitLecSlotCount = 0;
+    let otherMainCandidateSlotCount = 0;
+
+    const inactiveExplicitLecSlots = [];
+    const inactiveExplicitSupplySlots = [];
+    const inactiveAmbiguousSlots = [];
+
     if (rawSlots.length > 0) {
       const normalized = sortAndNormalizeSlots(rawSlots);
       for (const { slot, sessionNumber } of normalized) {
         const slotTeachers = Array.isArray(slot && slot.teachers) ? slot.teachers : [];
         let slotMeMatched = false;
+        let slotMeExplicitLec = false;
         let slotMeExplicitSupply = false;
+        let slotMeAmbiguous = false;
+        let slotOtherExplicitLec = false;
+        let slotOtherMainCandidate = false;
+        let slotOtherExplicitSupply = false;
+        let otherSupplyTeacherName = '';
+        let otherSupplyTeacherObj = null;
+
+        let slotMeInactiveLec = false;
+        let slotMeInactiveSupply = false;
+        let slotMeInactiveAmbiguous = false;
 
         for (const entry of slotTeachers) {
-          if (!entry || entry.isActive === false) continue;
-          const roleStr = String(entry.role?.shortName || entry.role?.name || '').trim();
-          if (isCurrentTeacherMatch(entry.teacher, authInfo)) {
+          if (!entry) continue;
+          const roleStr = getTeacherRoleText(entry);
+          const roleKind = classifyTeacherRole(roleStr);
+          const matched = isCurrentTeacherMatch(entry.teacher, authInfo);
+          if (entry.isActive === false) {
+            if (matched) {
+              inactiveMatchedCount++;
+              if (roleKind === 'LEC') slotMeInactiveLec = true;
+              else if (roleKind === 'SUPPLY') slotMeInactiveSupply = true;
+              else if (roleKind === 'OTHER' || roleKind === 'UNKNOWN') slotMeInactiveAmbiguous = true;
+            }
+            continue;
+          }
+          if (matched) {
             matchedCount++;
             slotMeMatched = true;
-            if (isMainLecturerRole(roleStr)) {
-              hasExplicitLec = true;
-            } else if (isExplicitSupplyRole(roleStr)) {
+            if (roleKind === 'LEC') {
+              slotMeExplicitLec = true;
+            } else if (roleKind === 'SUPPLY') {
               slotMeExplicitSupply = true;
+            } else if (roleKind === 'OTHER' || roleKind === 'UNKNOWN') {
+              slotMeAmbiguous = true;
             }
-          } else if (isMainLecturerRole(roleStr)) {
-            anotherTeacherHasLec = true;
+          } else if (roleKind === 'SUPPLY') {
+            slotOtherExplicitSupply = true;
+            if (!otherSupplyTeacherName) {
+              otherSupplyTeacherName = entry.teacher?.fullName || entry.teacher?.username || '';
+            }
+            if (!otherSupplyTeacherObj && entry.teacher) {
+              otherSupplyTeacherObj = entry.teacher;
+            }
+          } else if (roleKind === 'LEC') {
+            slotOtherExplicitLec = true;
+            slotOtherMainCandidate = true;
+          } else if (roleKind === 'OTHER' || roleKind === 'UNKNOWN') {
+            slotOtherMainCandidate = true;
           }
         }
 
-        if (slotMeMatched && slotMeExplicitSupply) {
-          explicitSupplySlots.push({ sessionNumber, slot, roleStr: 'SUPPLY' });
+        if (slotMeInactiveLec) inactiveExplicitLecSlots.push({ sessionNumber, slot });
+        else if (slotMeInactiveSupply) inactiveExplicitSupplySlots.push({ sessionNumber, slot });
+        else if (slotMeInactiveAmbiguous) inactiveAmbiguousSlots.push({ sessionNumber, slot });
+
+        let attMatch = false;
+        if (slotMeExplicitLec) {
+          myExplicitLecSlots.push({ sessionNumber, slot });
+        } else if (slotMeExplicitSupply) {
+          myExplicitSupplySlots.push({ sessionNumber, slot });
+        } else if (slotMeAmbiguous) {
+          myAmbiguousSlots.push({ sessionNumber, slot });
         } else if (!slotMeMatched && Array.isArray(slot && slot.teacherAttendance)) {
-          const attMatch = slot.teacherAttendance.some(ta => ta && isCurrentTeacherMatch(ta.teacher, authInfo));
+          attMatch = slot.teacherAttendance.some(ta => ta && isCurrentTeacherMatch(ta.teacher, authInfo));
           if (attMatch) {
             matchedCount++;
-            attendanceOnlySlots.push({ sessionNumber, slot, roleStr: 'SUPPLY' });
+            attendanceOnlySlots.push({ sessionNumber, slot });
           }
+        }
+
+        if (!slotMeExplicitLec && !slotMeExplicitSupply && !attMatch && slotOtherExplicitSupply) {
+          otherSupplySlotEntries.push({ sessionNumber, slot, teacherName: otherSupplyTeacherName, teacherObj: otherSupplyTeacherObj });
+        }
+
+        if (!slotMeExplicitLec) {
+          if (slotOtherExplicitLec) otherExplicitLecSlotCount++;
+          if (slotOtherMainCandidate) otherMainCandidateSlotCount++;
         }
       }
     }
 
-    const hasLec = hasExplicitLec || (
-      hasNullRoleClassMatch &&
-      explicitSupplySlots.length === 0 &&
-      !(anotherTeacherHasLec && attendanceOnlySlots.length > 0 && attendanceOnlySlots.length <= Math.max(2, Math.floor(rawSlots.length / 4)))
-    );
+    // Fallback cho trường hợp LMS đánh dấu entry cũ (buổi Supply hoặc LEC đã qua) là isActive: false
+    const hasAnyActiveSlotAssignment =
+      myExplicitLecSlots.length > 0 ||
+      myExplicitSupplySlots.length > 0 ||
+      myAmbiguousSlots.length > 0 ||
+      attendanceOnlySlots.length > 0;
 
-    if (matchedCount === 0 || hasLec) {
-      return defaultResult;
+    if (
+      inactiveMatchedCount > 0 &&
+      (matchedCount === 0 || (!hasAnyActiveSlotAssignment && !classMeExplicitLec && !classMeExplicitSupply))
+    ) {
+      matchedCount += inactiveMatchedCount;
+      if (inactiveClassMeExplicitLec) classMeExplicitLec = true;
+      if (inactiveClassMeExplicitSupply) classMeExplicitSupply = true;
+      myExplicitLecSlots.push(...inactiveExplicitLecSlots);
+      myExplicitSupplySlots.push(...inactiveExplicitSupplySlots);
+      myAmbiguousSlots.push(...inactiveAmbiguousSlots);
     }
+
+    const hasAnyExplicitOrAmbSlot =
+      myExplicitLecSlots.length > 0 ||
+      myExplicitSupplySlots.length > 0 ||
+      myAmbiguousSlots.length > 0 ||
+      attendanceOnlySlots.length > 0;
+
+    const slotDominantOtherLec =
+      hasSlotTeacherData &&
+      (otherExplicitLecSlotCount >= Math.max(3, Math.ceil(rawSlots.length / 2)) ||
+       (otherExplicitLecSlotCount >= 2 && otherSupplySlotEntries.length > 0));
+
+    if (matchedCount === 0) {
+      const hasOtherTeacherEvidence =
+        otherExplicitLecSlotCount > 0 ||
+        classOtherExplicitLecCount > 0 ||
+        otherSupplySlotEntries.length > 0;
+      const needsRoleHydration = Boolean(rawSlots.length === 0 || !hasSlotTeacherData || hasOtherTeacherEvidence);
+      if (slotDominantOtherLec) {
+        return {
+          ...buildLecResult(otherSupplySlotEntries, {
+            roleResolved: false,
+            needsRoleHydration,
+            otherExplicitLecSlotCount,
+            classOtherExplicitLecCount,
+            rawOtherEntries: otherSupplySlotEntries
+          }),
+          roleType: 'OTHER_LEC',
+          isLec: false,
+          isOtherTeacherClass: true
+        };
+      }
+      return buildLecResult(otherSupplySlotEntries, {
+        roleResolved: false,
+        needsRoleHydration,
+        otherExplicitLecSlotCount,
+        classOtherExplicitLecCount,
+        rawOtherEntries: otherSupplySlotEntries
+      });
+    }
+
+    // Nếu không có slot dạy thay rõ ràng và có đánh dấu LEC -> chắc chắn là lớp LEC
+    if (classMeExplicitLec || myExplicitLecSlots.length > 0) {
+      return buildLecResult(otherSupplySlotEntries);
+    }
+
+    // Khi mới khớp qua cls.teachers với role null và chưa có slot teacher rõ ràng -> vẫn cần hydrate GetClassById
+    const onlyUnresolvedClassNullMatch =
+      !classMeExplicitLec &&
+      !classMeExplicitSupply &&
+      !hasAnyExplicitOrAmbSlot;
+    if (onlyUnresolvedClassNullMatch && (rawSlots.length === 0 || !hasSlotTeacherData || classOtherExplicitLecCount > 0 || otherExplicitLecSlotCount > 0 || otherSupplySlotEntries.length > 0)) {
+      return {
+        ...buildLecResult(otherSupplySlotEntries, {
+          roleResolved: false,
+          needsRoleHydration: true,
+          otherExplicitLecSlotCount,
+          classOtherExplicitLecCount,
+          rawOtherEntries: otherSupplySlotEntries
+        }),
+        ...(slotDominantOtherLec ? { roleType: 'OTHER_LEC', isLec: false, isOtherTeacherClass: true } : {})
+      };
+    }
+
+    const dedupeSlots = (items) => {
+      const bySession = new Map();
+      for (const item of items) {
+        if (!item || !Number.isFinite(Number(item.sessionNumber))) continue;
+        const key = Number(item.sessionNumber);
+        if (!bySession.has(key)) bySession.set(key, item);
+      }
+      return Array.from(bySession.values()).sort((a, b) => a.sessionNumber - b.sessionNumber);
+    };
+
+    const supplyThreshold = Math.max(2, Math.floor(rawSlots.length / 4));
+    const candidateIsolatedSlots = dedupeSlots([
+      ...myExplicitSupplySlots,
+      ...myAmbiguousSlots,
+      ...attendanceOnlySlots
+    ]);
 
     let assignedSlots = [];
-    if (explicitSupplySlots.length > 0) {
-      assignedSlots = explicitSupplySlots;
-    } else if (
-      anotherTeacherHasLec &&
-      attendanceOnlySlots.length > 0 &&
-      attendanceOnlySlots.length <= Math.max(2, Math.floor(rawSlots.length / 4))
-    ) {
-      assignedSlots = attendanceOnlySlots;
+    let isConfirmedSupply = false;
+
+    if (myExplicitSupplySlots.length > 0) {
+      assignedSlots = dedupeSlots([
+        ...myExplicitSupplySlots,
+        ...(otherMainCandidateSlotCount >= 2 && candidateIsolatedSlots.length <= supplyThreshold
+          ? candidateIsolatedSlots
+          : attendanceOnlySlots)
+      ]);
+      isConfirmedSupply = true;
+    } else if (classMeExplicitSupply) {
+      assignedSlots = candidateIsolatedSlots;
+      isConfirmedSupply = true;
     } else {
-      // Không có bằng chứng rõ ràng là Supply (VD: chưa gắn GV trong slot.teachers nhưng tự điểm danh giáo viên) -> giữ là lớp LEC
-      return defaultResult;
+      const otherDominantCount = Math.max(otherExplicitLecSlotCount, otherMainCandidateSlotCount);
+      const hasOtherDominantLec =
+        otherExplicitLecSlotCount >= 2 ||
+        (rawSlots.length > 0 && otherMainCandidateSlotCount >= Math.max(3, Math.ceil(rawSlots.length / 2)));
+
+      if (
+        hasOtherDominantLec &&
+        candidateIsolatedSlots.length > 0 &&
+        candidateIsolatedSlots.length <= supplyThreshold &&
+        candidateIsolatedSlots.length * 2 < otherDominantCount
+      ) {
+        assignedSlots = candidateIsolatedSlots;
+        isConfirmedSupply = true;
+      }
     }
 
-    // Không có vai trò LEC ở lớp/buổi nào -> lớp dạy thay (Supply / non-LEC)
-    const inactiveStudentIds = getInactiveStudentIdSet(cls);
+    // Khi LMS giữ phân công cũ, đối chiếu giáo viên thực tế của từng buổi.
+    // Chỉ xét các buổi đã kết thúc, không tính buổi tương lai vào tỷ lệ.
+    const elapsed = new Set(rawSlots.filter(slot => {
+      const end = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour).endMs;
+      return Number.isFinite(end) && end <= nowMs;
+    }));
+    const taught = attendanceOnlySlots.filter(({ slot }) => elapsed.has(slot));
+    if (!isConfirmedSupply && !classMeExplicitSupply && !myExplicitSupplySlots.length &&
+        taught.length >= 3 && taught.length > supplyThreshold && taught.length * 3 >= elapsed.size * 2 &&
+        taught.every(({ slot }) => {
+          const active = (slot.teachers || []).filter(t => t && t.isActive !== false);
+          return active.length === 1 && classifyTeacherRole(getTeacherRoleText(active[0])) === 'LEC'
+            && slot.teacherAttendance.length === 1;
+        })) {
+      return buildLecResult(otherSupplySlotEntries);
+    }
+    if (!isConfirmedSupply) {
+      return buildLecResult(otherSupplySlotEntries, { roleResolved: false, needsRoleHydration: true });
+    }
+    return buildSupplyRoleFromAssignedSlots(cls, assignedSlots, nowMs);
+  }
+
+  function getSupplyDeadlines(cls, assignments) {
+    const deadlines = {};
+    for (const { slot, sessionNumber } of assignments) {
+      const { endMs } = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour);
+      if (Number.isFinite(endMs)) deadlines[sessionNumber] = endMs + FINISHED_CLASS_GRACE_MS;
+    }
+    return deadlines;
+  }
+
+  function buildSupplyRoleFromAssignedSlots(cls, assignedSlots = [], nowMs = Date.now()) {
     const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
-    const isSupplyCompleted = assignedSlots.length > 0 && assignedSlots.every(({ slot, sessionNumber }) => {
-      const isCp = isCheckpointSession(cls.name || '', sessionNumber, cls.course?.name || '');
-      if (isSlotCommentDone(slot, inactiveStudentIds, { isCheckpoint: isCp })) return true;
-      const slotTime = slot && (slot.date || slot.startTime) ? new Date(slot.date || slot.startTime).getTime() : 0;
-      // Buổi dạy thay đã qua hơn 7 ngày -> tự động xem như đã xong / hết hạn
-      if (Number.isFinite(slotTime) && slotTime > 0 && (nowMs - slotTime) > FINISHED_CLASS_GRACE_MS) {
-        return true;
-      }
-      return false;
-    });
+    const supplyDeadlines = getSupplyDeadlines(cls, assignedSlots);
+    const activeSupplySessions = uniqueSessions.filter(n => !supplyDeadlines[n] || nowMs < supplyDeadlines[n]);
+    const inactive = getInactiveStudentIdSet(cls);
+    const filledSupplySessions = assignedSlots
+      .filter(({ slot, sessionNumber }) => isSlotCommentDone(slot, inactive, {
+        isCheckpoint: isCheckpointSession(cls.name, sessionNumber, cls.course?.name)
+      }))
+      .map(item => item.sessionNumber);
+
     return {
+      roleType: 'SUPPLY',
       isSupply: true,
       isLec: false,
       supplySessions: uniqueSessions,
-      isSupplyCompleted
+      activeSupplySessions,
+      supplyDeadlines,
+      filledSupplySessions,
+      otherSupplySessions: [],
+      otherSupplyBySession: {},
+      supplyUnassignedSlots: assignedSlots.length === 0,
+      isSupplyCompleted: uniqueSessions.length > 0 && !activeSupplySessions.length,
+      supplyExpiryMs: activeSupplySessions.length && activeSupplySessions.every(n => supplyDeadlines[n])
+        ? Math.max(...activeSupplySessions.map(n => supplyDeadlines[n])) : null,
+      roleResolved: true,
+      needsRoleHydration: assignedSlots.length === 0
     };
   }
 
-  async function scanClasses({ status = 'running', search = '', now = Date.now() } = {}) {
-    const auth = await getValidAuth();
-    const queries = getQueries();
-    const teacherId = await resolveTeacherId(auth);
-    const freshAuth = (await getStoredAuth()) || auth;
-    const teacherAuthInfo = {
-      teacherId,
-      userId: freshAuth.userId || auth.userId,
-      email: freshAuth.email || auth.email,
-      username: freshAuth.username || '',
-      fullName: freshAuth.fullName || ''
-    };
-    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
-
-    const variables = {
-      pageIndex: 0,
-      itemsPerPage: 100,
-      orderBy: 'createdAt_desc'
-    };
-    if (teacherId) variables.teacherId = teacherId;
-    if (search) variables.search = search;
-
-    let data;
+  async function fetchClassByIdWithFallback(queries, classId, token) {
     try {
-      data = await graphqlRequest(
+      return await graphqlRequest(
         LMS_GRAPHQL_URL,
-        'GetClasses',
-        variables,
-        queries.GET_CLASSES_QUERY,
-        { token: auth.token }
+        'GetClassById',
+        { id: classId },
+        queries.GET_CLASS_BY_ID_QUERY,
+        { token }
       );
     } catch (err) {
       const msg = String(err?.message || '');
-      if (queries.GET_CLASSES_QUERY_BASE && /cannot query field|unknown argument|validation/i.test(msg)) {
-        data = await graphqlRequest(
+      if (queries.GET_CLASS_BY_ID_QUERY_BASE && /cannot query field|unknown argument|validation/i.test(msg)) {
+        return await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClassById',
+          { id: classId },
+          queries.GET_CLASS_BY_ID_QUERY_BASE,
+          { token }
+        );
+      }
+      throw err;
+    }
+  }
+
+  async function fetchClassesPageWithFallback(queries, variables, token) {
+    const queryChain = [
+      queries.GET_CLASSES_QUERY,
+      queries.GET_CLASSES_QUERY_BASE,
+      queries.GET_CLASSES_QUERY_MINIMAL
+    ].filter(Boolean);
+
+    let lastErr = null;
+    for (let i = 0; i < queryChain.length; i++) {
+      try {
+        return await graphqlRequest(
           LMS_GRAPHQL_URL,
           'GetClasses',
           variables,
-          queries.GET_CLASSES_QUERY_BASE,
-          { token: auth.token }
+          queryChain[i],
+          { token }
         );
-      } else {
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err?.message || '');
+        const hasNext = i + 1 < queryChain.length;
+        const isSchemaOrFieldPermErr =
+          err?.errorCode === 'GRAPHQL_ERROR' &&
+          /cannot query field|unknown argument|validation|forbidden/i.test(msg);
+        if (hasNext && isSchemaOrFieldPermErr) {
+          continue;
+        }
         throw err;
       }
     }
+    throw lastErr;
+  }
 
-    const list = Array.isArray(data?.classes?.data) ? data.classes.data : [];
-    const mapped = list.map((cls) => {
-      const cleanCode = String(cls.name || '').trim();
-      const courseName = cls.course?.name || '';
-      const teacherName = cls.teachers?.[0]?.teacher?.fullName || cls.teachers?.[0]?.teacher?.username || '';
-      const statusText = String(cls.status || '').trim();
-      const finishTimeMs = resolveClassFinishTimeMs(cls);
-      const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs);
-      const scheduleInfo = analyzeClassScheduleAndDeadline(cls, roleInfo, nowMs);
+  async function mapWithConcurrency(items, concurrency, worker) {
+    const results = new Array(items.length);
+    let nextIdx = 0;
+    const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (nextIdx < items.length) {
+        const cur = nextIdx++;
+        results[cur] = await worker(items[cur], cur);
+      }
+    });
+    await Promise.all(runners);
+    return results;
+  }
 
-      return {
-        id: cls.id,
-        classId: cls.id,
-        code: cleanCode,
-        classCode: cleanCode,
-        courseName,
-        teacherName,
-        isSupply: roleInfo.isSupply,
-        isLec: roleInfo.isLec,
-        supplySessions: roleInfo.supplySessions,
-        isSupplyCompleted: roleInfo.isSupplyCompleted,
-        weekdayOrder: scheduleInfo.weekdayOrder,
-        weekdayLabel: scheduleInfo.weekdayLabel,
-        startMinutes: scheduleInfo.startMinutes,
-        endMinutes: scheduleInfo.endMinutes,
-        timeRangeText: scheduleInfo.timeRangeText,
-        scheduleLabel: scheduleInfo.scheduleLabel,
-        commentStatus: scheduleInfo.commentStatus,
-        title: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
-        className: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
-        scheduleText: scheduleInfo.scheduleLabel ? `${scheduleInfo.scheduleLabel} | Mã: ${cleanCode}` : `Mã: ${cleanCode}`,
-        statusText,
-        endDate: cls.endDate || (Number.isNaN(finishTimeMs) ? null : new Date(finishTimeMs).toISOString()),
-        _rawFinishTimeMs: finishTimeMs,
-        _rawCls: cls,
-        numberOfSessions: cls.numberOfSessions || (Array.isArray(cls.slots) ? cls.slots.length : 14)
-      };
+  function mergeClassWithDetails(cls, freshCls) {
+    if (!freshCls || typeof freshCls !== 'object') return cls;
+    return {
+      ...cls,
+      course: freshCls.course || cls.course,
+      status: freshCls.status || cls.status,
+      endDate: freshCls.endDate || cls.endDate,
+      sessionHour: freshCls.sessionHour || cls.sessionHour,
+      scheduleSettings: (Array.isArray(freshCls.scheduleSettings) && freshCls.scheduleSettings.length > 0)
+        ? freshCls.scheduleSettings
+        : cls.scheduleSettings,
+      teachers: (Array.isArray(freshCls.teachers) && freshCls.teachers.length > 0)
+        ? freshCls.teachers
+        : cls.teachers,
+      slots: (Array.isArray(freshCls.slots) && freshCls.slots.length > 0)
+        ? freshCls.slots
+        : cls.slots,
+      students: (Array.isArray(freshCls.students) && freshCls.students.length > 0)
+        ? freshCls.students
+        : cls.students
+    };
+  }
+
+  function buildScannedClassItem(cls, roleInfo, scheduleInfo) {
+    const cleanCode = String(cls.name || cls.classCode || cls.code || '').trim();
+    const courseName = cls.course?.name || cls.courseName || '';
+    const teacherName = pickMainTeacherName(cls) || cls.teacherName || '';
+    const statusText = String(cls.status || cls.statusText || '').trim();
+    const finishTimeMs = resolveClassFinishTimeMs(cls);
+    const scheduleLabel = scheduleInfo.scheduleLabel || '';
+    return {
+      id: cls.id || cls.classId,
+      classId: cls.id || cls.classId,
+      code: cleanCode,
+      classCode: cleanCode,
+      courseName,
+      teacherName,
+      roleType: roleInfo.roleType,
+      isSupply: roleInfo.isSupply,
+      isLec: roleInfo.isLec,
+      isOtherTeacherClass: Boolean(roleInfo.isOtherTeacherClass),
+      roleResolved: roleInfo.roleResolved !== false,
+      supplySessions: roleInfo.supplySessions,
+      activeSupplySessions: roleInfo.activeSupplySessions,
+      supplyDeadlines: roleInfo.supplyDeadlines,
+      filledSupplySessions: roleInfo.filledSupplySessions || [],
+      otherSupplySessions: roleInfo.otherSupplySessions,
+      otherSupplyBySession: roleInfo.otherSupplyBySession,
+      supplyUnassignedSlots: roleInfo.supplyUnassignedSlots,
+      isSupplyCompleted: roleInfo.isSupplyCompleted,
+      supplyExpiryMs: roleInfo.supplyExpiryMs,
+      weekdayOrder: scheduleInfo.weekdayOrder,
+      weekdayLabel: scheduleInfo.weekdayLabel,
+      startMinutes: scheduleInfo.startMinutes,
+      endMinutes: scheduleInfo.endMinutes,
+      timeRangeText: scheduleInfo.timeRangeText,
+      scheduleLabel,
+      commentStatus: scheduleInfo.commentStatus,
+      title: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
+      className: courseName ? `${cleanCode} — ${courseName}` : cleanCode,
+      scheduleText: scheduleLabel ? `${scheduleLabel} | Mã: ${cleanCode}` : (cls.scheduleText || `Mã: ${cleanCode}`),
+      statusText,
+      endDate: cls.endDate || (Number.isNaN(finishTimeMs) ? null : new Date(finishTimeMs).toISOString()),
+      classExpiryMs: Number.isFinite(finishTimeMs) ? finishTimeMs + FINISHED_CLASS_GRACE_MS : null,
+      _rawFinishTimeMs: finishTimeMs,
+      _rawCls: cls,
+      numberOfSessions: cls.numberOfSessions || (Array.isArray(cls.slots) ? cls.slots.length : (cls.numberOfSessions || 14))
+    };
+  }
+
+  function shouldIncludeClassInStatusFilter(c, rawCls, status = 'running', nowMs = Date.now()) {
+    if (c.roleResolved !== true || c.isOtherTeacherClass) return false;
+    if (c.isSupply ? c.isSupplyCompleted || !c.supplySessions?.length : c.isLec !== true) return false;
+    if (!status || status === 'all') return true;
+    if (!rawCls && c.classExpiryMs) return nowMs < c.classExpiryMs;
+    return status !== 'running' || isCurrentClass(rawCls || c, nowMs);
+  }
+
+  async function hydrateClassesRoles(classesList = [], { status = 'running', now = Date.now(), maxHydrate = 20, concurrency = 4 } = {}) {
+    if (!Array.isArray(classesList) || classesList.length === 0) return { classes: [], roleResolved: false };
+    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    let auth;
+    try {
+      auth = await getValidAuth();
+    } catch (_) {
+      return { classes: classesList, roleResolved: classesList.some(c => c.roleResolved !== false) };
+    }
+    const queries = getQueries();
+    if (!queries.GET_CLASS_BY_ID_QUERY) {
+      return { classes: classesList, roleResolved: classesList.some(c => c.roleResolved !== false) };
+    }
+    const teacherAuthInfo = await buildTeacherAuthInfo(auth);
+
+    const targets = [];
+    for (let i = 0; i < classesList.length; i++) {
+      const c = classesList[i];
+      if (!c) continue;
+      const cid = c.classId || c.id;
+      const needsHydrate = c.roleResolved === false || (c.isSupply === true && c.isSupplyCompleted === undefined);
+      if (cid && needsHydrate && targets.length < maxHydrate) {
+        targets.push({ index: i, cid, item: c });
+      }
+    }
+
+    if (targets.length === 0) {
+      const filtered = classesList.filter(c => shouldIncludeClassInStatusFilter(c, null, status, nowMs));
+      return { classes: filtered, roleResolved: filtered.some(c => c.roleResolved !== false) };
+    }
+
+    const updated = [...classesList];
+    await mapWithConcurrency(targets, concurrency, async ({ index, cid, item }) => {
+      try {
+        const res = await fetchClassByIdWithFallback(queries, cid, auth.token);
+        const freshCls = res?.classesById;
+        if (!freshCls) return;
+        enrichAuthFromClassesList([freshCls], teacherAuthInfo);
+        const roleInfo = analyzeClassTeacherRole(freshCls, teacherAuthInfo, nowMs);
+        const scheduleInfo = analyzeClassScheduleAndDeadline(freshCls, roleInfo, nowMs);
+        const scanned = buildScannedClassItem(freshCls, roleInfo, scheduleInfo);
+        const { _rawCls, _rawFinishTimeMs, ...clean } = scanned;
+        updated[index] = {
+          ...item,
+          ...clean,
+          scheduleText: clean.scheduleLabel ? clean.scheduleText : (item.scheduleText || clean.scheduleText),
+          _rawClsForFilter: freshCls
+        };
+      } catch (_) {}
     });
 
-    const filtered = mapped.filter((c) => {
-      if (!status || status === 'all') return true;
-      const s = (c.statusText || '').toLowerCase();
-      if (status === 'running') {
-        const isRunning = s === 'running' || s === 'đang diễn ra';
-        if (isRunning) return true;
-        const isFinished = s === 'finished' || s === 'đã kết thúc' || s === 'completed' || s === 'hoàn thành';
-        if (isFinished) return isFinishedWithinGrace(c._rawCls, nowMs);
-        return false;
-      }
-      return true;
-    }).map(({ _rawCls, _rawFinishTimeMs, ...rest }) => rest);
+    const filtered = updated
+      .filter(c => shouldIncludeClassInStatusFilter(c, c._rawClsForFilter || c, status, nowMs))
+      .map(({ _rawClsForFilter, ...rest }) => rest);
+    const anyResolved = filtered.some(c => c.roleResolved !== false);
+    const teacherKey = String(teacherAuthInfo.teacherId || teacherAuthInfo.userId || teacherAuthInfo.email || '').trim();
+    return { classes: filtered, roleResolved: anyResolved, teacherKey };
+  }
 
-    return { success: true, classes: filtered };
+  async function scanClasses({ status = 'running', search = '', now = Date.now(), report = null } = {}) {
+    const auth = await getValidAuth();
+    const queries = getQueries();
+    const teacherAuthInfo = await buildTeacherAuthInfo(auth);
+    let teacherId = teacherAuthInfo.teacherId;
+    const nowMs = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+
+    const itemsPerPage = 100;
+    const maxPages = 50;
+    async function fetchGroup(filter) {
+      const list = [];
+      const seenIds = new Set();
+
+      for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+        const variables = {
+          pageIndex,
+          itemsPerPage,
+          orderBy: 'createdAt_desc'
+        };
+        if (teacherId) variables.teacherId = teacherId;
+        Object.assign(variables, filter);
+        if (search) variables.search = search;
+
+        const pageRes = await fetchClassesPageWithFallback(queries, variables, auth.token);
+        if (!Array.isArray(pageRes?.classes?.data)) throw new Error('Thiếu dữ liệu lớp.');
+        const pageData = pageRes.classes.data;
+        const before = seenIds.size;
+        for (const item of pageData) {
+          if (!item) continue;
+          const itemId = item.id || item._id || item.name;
+          if (!itemId || seenIds.has(itemId)) continue;
+          seenIds.add(itemId);
+          // Không giữ dữ liệu học viên của lớp cũ trong các trang kết quả tiếp theo.
+          if (status !== 'running' || isCurrentClass(item, nowMs)) list.push(item);
+        }
+        const total = Number(pageRes.classes.pagination?.total);
+        if (total > 0 && seenIds.size >= total) break;
+        if (pageData.length < itemsPerPage && !(total > seenIds.size)) break;
+        if (seenIds.size === before || pageIndex + 1 === maxPages) {
+          throw new Error('Danh sách lớp chưa đầy đủ.');
+        }
+      }
+
+      return list;
+    }
+
+    // Tách truy vấn để lớp Running thiếu endDate vẫn được lấy. Chừa một ngày
+    // cho LMS lưu ngày cuối ở 00:00, sau đó kiểm tra đúng giờ kết thúc demo.
+    const groups = status === 'running' ? await Promise.all([
+      fetchGroup({ statusIn: ['RUNNING'] }),
+      fetchGroup({ statusIn: ['FINISHED', 'COMPLETED'],
+        endDateFrom: new Date(nowMs - FINISHED_CLASS_GRACE_MS - 86400000).toISOString() })
+    ]) : [await fetchGroup({})];
+    const list = [...new Map(groups.flat().map(c => [c.id || c._id || c.name, c])).values()];
+    const discovered = enrichAuthFromClassesList(list, teacherAuthInfo);
+    if (discovered && discovered.teacherId) {
+      teacherId = discovered.teacherId;
+      saveTeacherId(discovered.teacherId, discovered.profile, auth.userId).catch(() => {});
+    }
+
+    // Hydrate bổ sung via GetClassById cho các lớp Running/gần đây nhưng chưa đọc được role từ GetClasses
+    const initialRoles = list.map(cls => analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs));
+    const hydrateTargets = [];
+    if (queries.GET_CLASS_BY_ID_QUERY) {
+      for (let i = 0; i < list.length; i++) {
+        const cls = list[i];
+        const r = initialRoles[i];
+        if (!cls?.id || !r?.needsRoleHydration) continue;
+        const s = String(cls.status || '').trim().toLowerCase();
+        const isRunning = s === 'running' || s === 'đang diễn ra';
+        const isRecentFinished = (s === 'finished' || s === 'đã kết thúc' || s === 'completed' || s === 'hoàn thành')
+          && isFinishedWithinGrace(cls, nowMs);
+        if ((status !== 'running' || isRunning || isRecentFinished)) {
+          hydrateTargets.push({ index: i, cls });
+        }
+      }
+    }
+
+    const workingList = [...list];
+    if (hydrateTargets.length > 0) {
+      await mapWithConcurrency(hydrateTargets, 4, async ({ index, cls }) => {
+        try {
+          const detailRes = await fetchClassByIdWithFallback(queries, cls.id, auth.token);
+          if (detailRes?.classesById) {
+            const merged = mergeClassWithDetails(cls, detailRes.classesById);
+            // Một số phiên bản GetClassById lược bỏ teachers ở slot.
+            const prior = new Map(sortAndNormalizeSlots(cls.slots || []).map(s => [s.sessionNumber, s.slot]));
+            for (const { slot, sessionNumber } of sortAndNormalizeSlots(merged.slots || [])) {
+              const original = prior.get(sessionNumber);
+              if (!slot.teachers?.length && original?.teachers?.length) slot.teachers = original.teachers;
+            }
+            workingList[index] = merged;
+          }
+          else if (report) throw new Error('Thiếu chi tiết lớp.');
+        } catch (error) {
+          if (report) throw error;
+        }
+      });
+      const postHydrateDiscovered = enrichAuthFromClassesList(workingList, teacherAuthInfo);
+      if (postHydrateDiscovered && postHydrateDiscovered.teacherId) {
+        teacherId = postHydrateDiscovered.teacherId;
+        saveTeacherId(postHydrateDiscovered.teacherId, postHydrateDiscovered.profile, auth.userId).catch(() => {});
+      }
+    }
+
+    const mapped = workingList.map((cls) => {
+      const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs);
+      const scheduleInfo = analyzeClassScheduleAndDeadline(cls, roleInfo, nowMs);
+      return buildScannedClassItem(cls, roleInfo, scheduleInfo);
+    });
+
+    const filtered = mapped
+      .filter(c => shouldIncludeClassInStatusFilter(c, c._rawCls, status, nowMs))
+      .map(({ _rawCls, _rawFinishTimeMs, ...rest }) => rest);
+
+    const teacherKey = String(teacherId || teacherAuthInfo.userId || teacherAuthInfo.email || '').trim();
+    if (report) {
+      const rows = mapped.filter(c => shouldIncludeClassInStatusFilter(c, c._rawCls, status, nowMs))
+        .filter(c => c.isSupply ? report.supply : report.lec)
+        .flatMap(c => collectPendingRows(c._rawCls, c, nowMs).map(row => ({
+          ...row,
+          completionKey: row.supply && !c.supplyDeadlines?.[row.sessionNumber] ? 'mindx_supply_done_' +
+            JSON.stringify([teacherKey, c.classId || c.classCode, row.sessionNumber]) : null
+        })));
+      const keys = rows.map(row => row.supply && row.completionKey).filter(Boolean);
+      const saved = keys.length ? await getSessionStorageArea().get(keys) : {};
+      const pending = rows.filter(row => !row.completionKey || !saved[row.completionKey] ||
+        nowMs < saved[row.completionKey] + FINISHED_CLASS_GRACE_MS);
+      return { success: true, rows: pending.map(({ completionKey, ...row }) => row), teacherKey };
+    }
+    // Reuse only complete schedules. The UI still loads full details before editing.
+    const sessionLists = [];
+    const included = new Set(filtered.map(c => c.classId));
+    for (const item of mapped) {
+      const cls = item._rawCls;
+      if (!included.has(item.classId) || !cls.slots?.length ||
+          !cls.slots.every(s => s?._id && s.date && Array.isArray(s.studentAttendance))) continue;
+      const sessions = mapSessionList(cls, item, nowMs, sortAndNormalizeSlots(cls.slots), cls.course?.name, item.classId);
+      sessionLists.push({ classId: item.classId, sessions });
+    }
+    verifyContext({ owner: auth.userId || auth.teacherId }, {}, await getValidAuth());
+    return { success: true, classes: filtered, teacherKey, sessionLists };
   }
 
   function sortAndNormalizeSlots(rawSlots = []) {
@@ -2248,18 +3022,122 @@
     });
   }
 
-  async function selectClassAndScanSessions(classId) {
+  function mapSessionList(cls, roleInfoForClass, now, normalizedSlots, courseName, classId) {
+    const supplySessionSet = new Set(
+      roleInfoForClass.isSupply && Array.isArray(roleInfoForClass.supplySessions)
+        ? roleInfoForClass.supplySessions.map(n => Number(n))
+        : []
+    );
+    const activeSupplySet = new Set(
+      roleInfoForClass.isSupply && Array.isArray(roleInfoForClass.activeSupplySessions)
+        ? roleInfoForClass.activeSupplySessions.map(n => Number(n))
+        : []
+    );
+    const otherSupplySessionSet = new Set(
+      !roleInfoForClass.isSupply && Array.isArray(roleInfoForClass.otherSupplySessions)
+        ? roleInfoForClass.otherSupplySessions.map(n => Number(n))
+        : []
+    );
+    const otherSupplyBySession = roleInfoForClass.otherSupplyBySession || {};
+
+    const inactiveStudentIds = getInactiveStudentIdSet(cls);
+    const sessions = normalizedSlots.map(({ slot, sessionNumber }) => {
+      const dateStr = formatDateShort(slot.date);
+      const isCp = isCheckpointSession(cls.name || classId, sessionNumber, courseName);
+      const stats = getSlotCommentStats(slot, inactiveStudentIds, null, { isCheckpoint: isCp });
+      const hasAttendance = stats.hasAttendance;
+      const slotTime = slot.date ? new Date(slot.date).getTime() : 0;
+      const isAvailable = Boolean(hasAttendance || slot.summary || (slotTime > 0 && slotTime <= now));
+      const isCompleted = Boolean(hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
+      const isMySupplySlot = Boolean(roleInfoForClass.isSupply && supplySessionSet.has(Number(sessionNumber)));
+      const isExpiredSupplySlot = Boolean(isMySupplySlot && activeSupplySet.size > 0 && !activeSupplySet.has(Number(sessionNumber)));
+      const taughtByOtherSupply = Boolean(!roleInfoForClass.isSupply && otherSupplySessionSet.has(Number(sessionNumber)));
+      const otherSupplyTeacherName = taughtByOtherSupply ? (otherSupplyBySession[sessionNumber] || '') : '';
+      const slotRole = isMySupplySlot ? 'SUPPLY' : (taughtByOtherSupply ? 'OTHER_SUPPLY' : 'LEC');
+
+      return {
+        sessionNumber,
+        slotId: slot._id,
+        sessionId: slot._id,
+        slotType: 'Default',
+        slotRole,
+        isMySupplySlot,
+        isExpiredSupplySlot,
+        taughtByOtherSupply,
+        otherSupplyTeacherName,
+        title: `Buổi ${sessionNumber}${dateStr ? ` (${dateStr})` : ''}`,
+        subtext: dateStr ? `Buổi ${sessionNumber} | Ngày ${dateStr}` : `Buổi ${sessionNumber} | Sẵn sàng điểm danh & nhận xét`,
+        isAvailable,
+        hasAttendance,
+        isCompleted,
+        missingCount: stats.missingCount,
+        commentedCount: stats.commentedCount,
+        nonAbsentCount: stats.nonAbsentCount,
+        summary: stripHtmlToText(slot.summary || '')
+      };
+    });
+
+    return sessions;
+  }
+
+  let classEpoch = 0;
+  let sessionEpoch = 0;
+
+  function contextError() {
+    return Object.assign(new Error('Tài khoản, lớp hoặc buổi đã thay đổi. Hãy mở lại buổi học.'), { errorCode: 'CONTEXT_CHANGED' });
+  }
+
+  function verifyContext(ctx, expected, auth) {
+    if (!ctx || (ctx.owner && ctx.owner !== (auth.userId || auth.teacherId)) ||
+        (expected.classId && expected.classId !== ctx.classId) ||
+        (expected.sessionNumber && Number(expected.sessionNumber) !== Number(ctx.sessionNumber)) ||
+        (expected.slotId && expected.slotId !== ctx.slotId)) throw contextError();
+  }
+
+  async function readClassBatch(ids) {
+    const auth = await getValidAuth();
+    const results = await mapWithConcurrency([...new Set(ids)], 3, async classId => {
+      try {
+        const { sessions } = await selectClassAndScanSessions(classId, null, { readOnly: true });
+        return { classId, sessions };
+      } catch (err) {
+        return { classId, error: err.message };
+      }
+    });
+    verifyContext({ owner: auth.userId || auth.teacherId }, {}, await getValidAuth());
+    return results;
+  }
+
+  async function selectClassAndScanSessions(classId, knownRoleMeta = null, { readOnly = false, rosterSession = null } = {}) {
+    const epoch = readOnly ? classEpoch : ++classEpoch;
+    if (!readOnly) sessionEpoch++;
     if (!classId) throw new Error('Class ID không được để trống.');
     const auth = await getValidAuth();
     const queries = getQueries();
 
-    const data = await graphqlRequest(
-      LMS_GRAPHQL_URL,
-      'GetClassById',
-      { id: classId },
-      queries.GET_CLASS_BY_ID_QUERY,
-      { token: auth.token }
-    );
+    let data;
+    try {
+      data = await graphqlRequest(
+        LMS_GRAPHQL_URL,
+        'GetClassById',
+        { id: classId },
+        queries.GET_CLASS_BY_ID_QUERY,
+        { token: auth.token }
+      );
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (queries.GET_CLASS_BY_ID_QUERY_BASE && /cannot query field|unknown argument|validation/i.test(msg)) {
+        data = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClassById',
+          { id: classId },
+          queries.GET_CLASS_BY_ID_QUERY_BASE,
+          { token: auth.token }
+        );
+      } else {
+        throw err;
+      }
+    }
 
     const cls = data?.classesById;
     if (!cls) {
@@ -2311,7 +3189,9 @@
 
     const normalizedSlots = sortAndNormalizeSlots(Array.isArray(cls.slots) ? cls.slots : []);
 
-    activeClassContext = {
+    if (String(cls.id) !== String(classId)) throw contextError();
+    const localClass = {
+      owner: auth.userId || auth.teacherId,
       classId: cls.id,
       classCode: cls.name || classId,
       className: cls.name || classId,
@@ -2333,45 +3213,68 @@
     };
 
     const now = Date.now();
-    const inactiveStudentIds = getInactiveStudentIdSet(cls);
-    const sessions = normalizedSlots.map(({ slot, sessionNumber }) => {
-      const dateStr = formatDateShort(slot.date);
-      const isCp = isCheckpointSession(cls.name || classId, sessionNumber, courseName);
-      const stats = getSlotCommentStats(slot, inactiveStudentIds, null, { isCheckpoint: isCp });
-      const hasAttendance = stats.hasAttendance;
-      const slotTime = slot.date ? new Date(slot.date).getTime() : 0;
-      const isAvailable = Boolean(hasAttendance || slot.summary || (slotTime > 0 && slotTime <= now));
-      const isCompleted = Boolean(hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
-
-      return {
-        sessionNumber,
-        slotId: slot._id,
-        sessionId: slot._id,
-        slotType: 'Default',
-        title: `Buổi ${sessionNumber}${dateStr ? ` (${dateStr})` : ''}`,
-        subtext: dateStr ? `Buổi ${sessionNumber} | Ngày ${dateStr}` : `Buổi ${sessionNumber} | Sẵn sàng điểm danh & nhận xét`,
-        isAvailable,
-        hasAttendance,
-        isCompleted,
-        missingCount: stats.missingCount,
-        commentedCount: stats.commentedCount,
-        nonAbsentCount: stats.nonAbsentCount,
-        summary: stripHtmlToText(slot.summary || '')
-      };
-    });
-
-    let roleInfoForClass = { isSupply: false, isLec: true, supplySessions: [] };
+    let roleInfoForClass = {
+      roleType: 'LEC',
+      isSupply: false,
+      isLec: true,
+      supplySessions: [],
+      activeSupplySessions: [],
+      otherSupplySessions: [],
+      otherSupplyBySession: {},
+      supplyUnassignedSlots: false,
+      isSupplyCompleted: false,
+      supplyExpiryMs: null
+    };
     try {
-      const storedAuth = await getStoredAuth();
-      if (storedAuth) {
-        roleInfoForClass = analyzeClassTeacherRole(cls, storedAuth, now);
-      }
+      const teacherAuthInfo = await buildTeacherAuthInfo(auth);
+      roleInfoForClass = analyzeClassTeacherRole(cls, teacherAuthInfo, now);
     } catch (_) {}
-    const scheduleMeta = analyzeClassScheduleAndDeadline(cls, roleInfoForClass, now);
 
-    activeClassContext.mappedSessions = sessions;
-    activeClassContext.classMeta = scheduleMeta;
-    await persistContext(CLASS_CTX_KEY, activeClassContext);
+    // Bảo toàn ngữ cảnh Supply đã nhận diện từ scanClasses nếu GetClassById thiếu trường phân vai
+    if (knownRoleMeta && typeof knownRoleMeta === 'object' && knownRoleMeta.isSupply && !roleInfoForClass.isSupply) {
+      const knownSupList = Array.isArray(knownRoleMeta.supplySessions) ? knownRoleMeta.supplySessions.map(n => Number(n)).filter(Number.isFinite) : [];
+      const knownActiveList = Array.isArray(knownRoleMeta.activeSupplySessions) && knownRoleMeta.activeSupplySessions.length > 0
+        ? knownRoleMeta.activeSupplySessions.map(n => Number(n)).filter(Number.isFinite)
+        : knownSupList;
+      roleInfoForClass = {
+        ...roleInfoForClass,
+        roleType: 'SUPPLY',
+        isSupply: true,
+        isLec: false,
+        supplySessions: knownSupList,
+        activeSupplySessions: knownActiveList,
+        otherSupplySessions: [],
+        otherSupplyBySession: {},
+        supplyUnassignedSlots: knownSupList.length === 0,
+        isSupplyCompleted: Boolean(knownRoleMeta.isSupplyCompleted),
+        supplyExpiryMs: knownRoleMeta.supplyExpiryMs ?? null
+      };
+    }
+
+    const sessions = mapSessionList(cls, roleInfoForClass, now, normalizedSlots, courseName, classId);
+    const scheduleMeta = analyzeClassScheduleAndDeadline(cls, roleInfoForClass, now);
+    scheduleMeta.roleType = roleInfoForClass.roleType;
+    scheduleMeta.isSupply = roleInfoForClass.isSupply;
+    scheduleMeta.isLec = roleInfoForClass.isLec;
+    scheduleMeta.supplySessions = roleInfoForClass.supplySessions;
+    scheduleMeta.activeSupplySessions = roleInfoForClass.activeSupplySessions;
+    scheduleMeta.otherSupplySessions = roleInfoForClass.otherSupplySessions;
+    scheduleMeta.otherSupplyBySession = roleInfoForClass.otherSupplyBySession;
+    scheduleMeta.supplyUnassignedSlots = roleInfoForClass.supplyUnassignedSlots;
+    scheduleMeta.isSupplyCompleted = roleInfoForClass.isSupplyCompleted;
+    scheduleMeta.supplyExpiryMs = roleInfoForClass.supplyExpiryMs;
+
+    localClass.mappedSessions = sessions;
+    localClass.classMeta = scheduleMeta;
+    verifyContext(localClass, {}, await getValidAuth());
+    if (readOnly && rosterSession) return selectSessionAndReadData(rosterSession, { classId }, localClass);
+    if (!readOnly) {
+      if (epoch !== classEpoch) throw contextError();
+      activeClassContext = localClass;
+      activeSessionContext = null;
+      await persistContext(CLASS_CTX_KEY, localClass);
+      await persistContext(SESSION_CTX_KEY, null);
+    }
 
     return {
       success: true,
@@ -2380,15 +3283,18 @@
         classCode: cls.name || classId,
         className: cls.name || classId,
         classSiteId,
-        courseProcessId
+        courseProcessId,
+        roleType: roleInfoForClass.roleType,
+        isSupply: roleInfoForClass.isSupply
       },
       classMeta: scheduleMeta,
       sessions
     };
   }
 
-  async function getCachedSessionsFromContext() {
+  async function getCachedSessionsFromContext(expected = {}) {
     const clsCtx = await ensureClassContext();
+    if (clsCtx) verifyContext(clsCtx, expected, await getValidAuth());
     if (!clsCtx || !Array.isArray(clsCtx.mappedSessions)) {
       const err = new Error('Chưa có dữ liệu lớp học trong bộ nhớ.');
       err.errorCode = 'GRAPHQL_ERROR';
@@ -2401,8 +3307,10 @@
     };
   }
 
-  async function selectSessionAndReadData(sessionNumber) {
-    const clsCtx = await ensureClassContext();
+  async function selectSessionAndReadData(sessionNumber, expected = {}, detached = null) {
+    const epoch = detached ? sessionEpoch : ++sessionEpoch;
+    const clsCtx = detached || await ensureClassContext();
+    if (clsCtx || expected.classId) verifyContext(clsCtx, { classId: expected.classId }, await getValidAuth());
     if (!clsCtx) {
       const err = new Error('Chưa chọn lớp học.');
       err.errorCode = 'GRAPHQL_ERROR';
@@ -2421,6 +3329,7 @@
     }
 
     const slot = matched.slot;
+    if (expected.slotId && expected.slotId !== slot._id) throw contextError();
     const isStudentWork = isStudentWorkSession(clsCtx.classCode, targetNum);
     const isFinal = isFinalSession(clsCtx.classCode, targetNum);
 
@@ -2446,7 +3355,7 @@
             ? pProc.gradingStandard
             : (Array.isArray(fProc.gradingStandard) ? fProc.gradingStandard : (clsCtx.gradingStandard || []));
           clsCtx.scoreConfiguration = freshCls.scoreConfiguration || clsCtx.scoreConfiguration || null;
-          await persistContext(CLASS_CTX_KEY, clsCtx);
+          if (!detached && epoch === sessionEpoch) await persistContext(CLASS_CTX_KEY, clsCtx);
         }
       } catch (_) {}
     }
@@ -2769,7 +3678,8 @@
 
     const summary = stripHtmlToText(slot.summary || '');
 
-    activeSessionContext = {
+    const localSession = {
+      owner: auth.userId || auth.teacherId,
       classId: clsCtx.classId,
       classCode: clsCtx.classCode,
       courseName: clsCtx.courseName || '',
@@ -2796,7 +3706,12 @@
       summary,
       students
     };
-    await persistContext(SESSION_CTX_KEY, activeSessionContext);
+    verifyContext(localSession, expected, await getValidAuth());
+    if (!detached) {
+      if (epoch !== sessionEpoch || clsCtx !== activeClassContext) throw contextError();
+      activeSessionContext = localSession;
+      await persistContext(SESSION_CTX_KEY, localSession);
+    }
 
     return {
       success: true,
@@ -2823,8 +3738,9 @@
     };
   }
 
-  async function getCachedSummaryFromContext() {
+  async function getCachedSummaryFromContext(expected = {}) {
     const sessCtx = await ensureSessionContext();
+    if (sessCtx) verifyContext(sessCtx, expected, await getValidAuth());
     if (!sessCtx) {
       const err = new Error('Chưa chọn buổi học.');
       err.errorCode = 'GRAPHQL_ERROR';
@@ -2833,8 +3749,9 @@
     return { success: true, summary: sessCtx.summary || '' };
   }
 
-  async function getCachedStudentsFromContext() {
+  async function getCachedStudentsFromContext(expected = {}) {
     const sessCtx = await ensureSessionContext();
+    if (sessCtx) verifyContext(sessCtx, expected, await getValidAuth());
     if (!sessCtx) {
       const err = new Error('Chưa chọn buổi học.');
       err.errorCode = 'GRAPHQL_ERROR';
@@ -2863,7 +3780,7 @@
     };
   }
 
-  async function saveSummary({ content }) {
+  async function saveSummary({ content, expected = {} }) {
     const sessCtx = await ensureSessionContext();
     if (!sessCtx) {
       const err = new Error('Chưa có ngữ cảnh buổi học để lưu Summary.');
@@ -2873,6 +3790,7 @@
     const auth = await getValidAuth();
     const queries = getQueries();
 
+    verifyContext(sessCtx, expected, auth);
     const htmlSummary = toHtmlParagraphs(content);
     const payload = {
       slotId: sessCtx.slotId,
@@ -3580,7 +4498,7 @@
     };
   }
 
-  async function saveSingleComment({ studentName, studentId, commentText, rating = 'Khá', checkpointData = null, finalData = null, studentLetter = null }) {
+  async function saveSingleComment({ expected = {}, studentName, studentId, commentText, rating = 'Khá', checkpointData = null, finalData = null, studentLetter = null }) {
     const sessCtx = await ensureSessionContext();
     if (!sessCtx) {
       const err = new Error('Chưa có ngữ cảnh buổi học để lưu nhận xét.');
@@ -3591,11 +4509,11 @@
     const auth = await getValidAuth();
     const queries = getQueries();
 
+    verifyContext(sessCtx, expected, auth);
     const targetNorm = normalizeName(studentName);
-    const st = sessCtx.students.find(s =>
-      (studentId && s.studentId === studentId) ||
-      (targetNorm && normalizeName(s.studentName) === targetNorm)
-    );
+    const matches = sessCtx.students.filter(s => studentId ? s.studentId === studentId :
+      targetNorm && normalizeName(s.studentName) === targetNorm);
+    const st = matches.length === 1 ? matches[0] : null;
 
     if (!st || !st.studentAttendanceId || !st.studentId) {
       const err = new Error(`Không tìm thấy thông tin học viên "${studentName}" trong buổi ${sessCtx.sessionNumber}.`);
@@ -3681,7 +4599,7 @@
       .map(u => ({ name: String(u.name || ''), url: String(u.url || '') }));
   }
 
-  async function saveStudentWork({ studentName, studentId, studentWorkData = null, commentText = '' }) {
+  async function saveStudentWork({ expected = {}, studentName, studentId, studentWorkData = null, commentText = '' }) {
     const sessCtx = await ensureSessionContext();
     if (!sessCtx) {
       const err = new Error('Chưa có ngữ cảnh buổi học để lưu sản phẩm học viên.');
@@ -3692,11 +4610,11 @@
     const auth = await getValidAuth();
     const queries = getQueries();
 
+    verifyContext(sessCtx, expected, auth);
     const targetNorm = normalizeName(studentName);
-    const st = sessCtx.students.find(s =>
-      (studentId && s.studentId === studentId) ||
-      (targetNorm && normalizeName(s.studentName) === targetNorm)
-    );
+    const matches = sessCtx.students.filter(s => studentId ? s.studentId === studentId :
+      targetNorm && normalizeName(s.studentName) === targetNorm);
+    const st = matches.length === 1 ? matches[0] : null;
 
     if (!st || !st.studentId) {
       const err = new Error(`Không tìm thấy thông tin học viên "${studentName}" trong buổi ${sessCtx.sessionNumber}.`);
@@ -3848,6 +4766,8 @@
   }
 
   function resetContexts() {
+    classEpoch++;
+    sessionEpoch++;
     activeClassContext = null;
     activeSessionContext = null;
   }
@@ -3861,7 +4781,14 @@
     refreshTokenFromBaseApi,
     analyzeClassTeacherRole,
     analyzeClassScheduleAndDeadline,
+    isCurrentClass,
+    collectPendingRows,
+    getSupplyDeadlines,
+    sortAndNormalizeSlots,
+    resolveClassFinishTimeMs,
+    hydrateClassesRoles,
     scanClasses,
+    readClassBatch,
     selectClassAndScanSessions,
     getCachedSessionsFromContext,
     selectSessionAndReadData,

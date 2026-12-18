@@ -6,8 +6,10 @@
 
 if (typeof importScripts === 'function') {
   try {
-    importScripts('lmsQueries.js', 'lmsApiClient.js');
-  } catch (_) {}
+    importScripts('lmsQueries.js', 'lmsApiClient.js', 'reportTemplate.js', 'weeklyReport.js');
+  } catch (error) {
+    console.error('Không nạp được module nền của Hub', error.message);
+  }
 }
 
 const LMS_CLASSES_URL = 'https://lms.mindx.edu.vn/admin/classes';
@@ -286,6 +288,57 @@ async function handleLogin(email, password) {
   return { success: false, error: 'Đăng nhập không thành công (Hết thời gian chờ phản hồi từ LMS).' };
 }
 
+async function buildDomTeacherAuth() {
+  const storedAuth = await globalThis.lmsApiClient?.getStoredAuth?.().catch(() => null);
+  let lmsCfg = null;
+  let savedTeacherName = '';
+  try {
+    const cfgRes = await chrome.storage.local.get(['mindx_lms_config', 'mindx_teacher_name']);
+    lmsCfg = cfgRes?.mindx_lms_config && typeof cfgRes.mindx_lms_config === 'object' ? cfgRes.mindx_lms_config : null;
+    if (typeof cfgRes?.mindx_teacher_name === 'string') savedTeacherName = cfgRes.mindx_teacher_name.trim();
+  } catch (_) {}
+
+  const candidateEmails = Array.from(new Set([storedAuth?.email, storedAuth?.teacherId ? null : lmsCfg?.email]
+    .map(v => String(v || '').trim().toLowerCase())
+    .filter(Boolean)));
+  const candidateUsernames = Array.from(new Set([
+    storedAuth?.username,
+    ...candidateEmails.map(em => (em.includes('@') ? em.split('@')[0] : em))
+  ].map(v => String(v || '').trim().toLowerCase()).filter(Boolean)));
+  const candidateFullNames = Array.from(new Set([storedAuth?.fullName || (!storedAuth?.email ? lmsCfg?.name || savedTeacherName : null)]
+    .map(v => String(v || '').trim())
+    .filter(Boolean)));
+
+  if (!storedAuth && candidateEmails.length === 0 && candidateFullNames.length === 0) return null;
+  return {
+    teacherId: storedAuth?.teacherId || null,
+    userId: storedAuth?.userId || null,
+    email: storedAuth?.email || candidateEmails[0] || '',
+    username: storedAuth?.username || candidateUsernames[0] || '',
+    fullName: storedAuth?.fullName || candidateFullNames[0] || '',
+    candidateEmails,
+    candidateUsernames,
+    candidateFullNames
+  };
+}
+
+async function hydrateDomClassesResultIfNeeded(res, status = 'running') {
+  if (!res || !res.success || !Array.isArray(res.classes)) return res;
+  const hydrator = globalThis.lmsApiClient?.hydrateClassesRoles;
+  const needsHydrate = res.roleResolved === false || res.classes.some(c => c.roleResolved === false || (c.isSupply && c.isSupplyCompleted === undefined));
+  if (needsHydrate && typeof hydrator === 'function') {
+    const hydrated = await hydrator(res.classes, { status }).catch(() => null);
+    if (hydrated && Array.isArray(hydrated.classes)) {
+      res.classes = hydrated.classes;
+      res.roleResolved = hydrated.roleResolved;
+      if (hydrated.teacherKey && !res.teacherKey) {
+        res.teacherKey = hydrated.teacherKey;
+      }
+    }
+  }
+  return res;
+}
+
 async function handleGetClasses(filterStatus = 'running', searchKeyword = '') {
   await setState({ state: 'LOAD_CLASSES', currentTask: 'Đang tải danh sách lớp học' });
   let tab = await findLmsTab();
@@ -305,13 +358,35 @@ async function handleGetClasses(filterStatus = 'running', searchKeyword = '') {
     };
   }
 
+  const teacherAuth = await buildDomTeacherAuth();
+
   const res = await sendToLmsContent(tab.id, {
     action: 'LMS_GET_CLASSES',
     filterStatus,
-    searchKeyword
+    searchKeyword,
+    teacherAuth
   });
 
   if (res && res.success) {
+    res.source = 'dom';
+    if (teacherAuth && (teacherAuth.teacherId || teacherAuth.userId || teacherAuth.email)) {
+      res.teacherKey = String(teacherAuth.teacherId || teacherAuth.userId || teacherAuth.email || '').trim();
+    }
+    const api = globalThis.lmsApiClient;
+    if (api?.isCurrentClass && filterStatus === 'running') {
+      res.classes = res.classes.filter(c => api.isCurrentClass(c.timingData || c, Date.now()))
+        .map(({ timingData, ...c }) => {
+          const finish = api.resolveClassFinishTimeMs(timingData || c);
+          if (c.isSupply && timingData) {
+            const slots = api.sortAndNormalizeSlots(timingData.slots).filter(s => c.supplySessions.includes(s.sessionNumber));
+            c.supplyDeadlines = api.getSupplyDeadlines(timingData, slots);
+            c.activeSupplySessions = c.supplySessions.filter(n => !c.supplyDeadlines[n] || Date.now() < c.supplyDeadlines[n]);
+            c.isSupplyCompleted = !c.activeSupplySessions.length;
+          }
+          return { ...c, classExpiryMs: Number.isFinite(finish) ? finish + 7 * 86400000 : null };
+        });
+    }
+    await hydrateDomClassesResultIfNeeded(res, filterStatus);
     await setState({ state: 'IDLE', currentTask: null, hasSavedSession: true });
   } else if (res && res.errorCode === 'SESSION_EXPIRED') {
     await setState({ state: 'SESSION_EXPIRED', hasSavedSession: false });
@@ -400,6 +475,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     try {
       const { type, payload = {} } = message || {};
 
+      if (type === 'WEEKLY_REPORT') {
+        if (sender.url !== chrome.runtime.getURL('index.html')) throw new Error('Nguồn yêu cầu không hợp lệ.');
+        if (!['status', 'authorize', 'test', 'preview'].includes(payload.action)) throw new Error('Thao tác không hợp lệ.');
+        const result = await globalThis.weeklyReport.request(payload.action);
+        sendResponse({ success: true, ...result });
+        return;
+      }
+
       if (type === 'BG_LOG') {
         await appendLog(payload.level || 'INFO', payload.message || '');
         sendResponse({ success: true });
@@ -429,7 +512,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (type === 'API_LOGIN') {
-        sendResponse(await handleLogin(payload.email, payload.password));
+        const login = await handleLogin(payload.email, payload.password);
+        if (login.success) globalThis.weeklyReport?.wake();
+        sendResponse(login);
         return;
       }
 
@@ -450,16 +535,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (type === 'API_READ_CLASSES') {
+        const api = globalThis.lmsApiClient;
+        if (payload.rosterSession) {
+          sendResponse(await api.selectClassAndScanSessions(payload.classId, null, { readOnly: true, rosterSession: payload.rosterSession }));
+        } else {
+          sendResponse({ success: true, results: await api.readClassBatch(payload.ids) });
+        }
+        return;
+      }
       if (type === 'API_SELECT_CLASS') {
         const api = globalThis.lmsApiClient;
         if (api && payload.classId) {
           try {
             await setState({ state: 'SELECT_CLASS', currentTask: `Đang tải lớp: ${payload.classCode || payload.classId}` });
-            const res = await api.selectClassAndScanSessions(payload.classId);
+            const res = await api.selectClassAndScanSessions(payload.classId, payload.roleMeta || null);
             await setState({ state: 'IDLE', currentTask: null });
             sendResponse(res);
             return;
           } catch (err) {
+            if (err.errorCode === 'CONTEXT_CHANGED') throw err;
             await appendLog('WARN', `[GraphQL] GetClassById fallback DOM: ${err.message}`);
           }
         }
@@ -471,11 +566,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const api = globalThis.lmsApiClient;
         if (api) {
           try {
-            const res = await api.getCachedSessionsFromContext();
+            const res = await api.getCachedSessionsFromContext(payload);
             await setState({ state: 'IDLE', currentTask: null });
             sendResponse(res);
             return;
-          } catch (_) {}
+          } catch (err) {
+            if (err.errorCode === 'CONTEXT_CHANGED') throw err;
+          }
         }
         await setState({ state: 'LOAD_SESSIONS', currentTask: 'Đang tải danh sách buổi học' });
         const res = await forwardToActiveLmsTab('LMS_GET_SESSIONS');
@@ -489,11 +586,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (api && payload.sessionNumber) {
           try {
             await setState({ state: 'SELECT_SESSION', currentTask: `Đang tải Buổi ${payload.sessionNumber} (API)` });
-            const res = await api.selectSessionAndReadData(payload.sessionNumber);
+            const res = await api.selectSessionAndReadData(payload.sessionNumber, { classId: payload.classId, slotId: payload.slotId });
             await setState({ state: 'IDLE', currentTask: null });
             sendResponse(res);
             return;
           } catch (err) {
+            if (err.errorCode === 'CONTEXT_CHANGED') throw err;
             await appendLog('WARN', `[GraphQL] SelectSession fallback DOM: ${err.message}`);
           }
         }
@@ -508,11 +606,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const api = globalThis.lmsApiClient;
         if (api) {
           try {
-            const res = await api.getCachedSummaryFromContext();
+            const res = await api.getCachedSummaryFromContext(payload);
             await setState({ state: 'IDLE', currentTask: null });
             sendResponse(res);
             return;
-          } catch (_) {}
+          } catch (err) {
+            if (err.errorCode === 'CONTEXT_CHANGED') throw err;
+          }
         }
         await setState({ state: 'LOAD_SUMMARY', currentTask: 'Đang đọc Summary buổi học' });
         const res = await forwardToActiveLmsTab('LMS_GET_SUMMARY', { sessionNumber: payload.sessionNumber });
@@ -525,11 +625,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const api = globalThis.lmsApiClient;
         if (api) {
           try {
-            const res = await api.getCachedStudentsFromContext();
+            const res = await api.getCachedStudentsFromContext(payload);
             await setState({ state: 'IDLE', currentTask: null });
             sendResponse(res);
             return;
-          } catch (_) {}
+          } catch (err) {
+            if (err.errorCode === 'CONTEXT_CHANGED') throw err;
+          }
         }
         await setState({ state: 'LOAD_STUDENTS', currentTask: 'Đang quét danh sách học viên' });
         const res = await forwardToActiveLmsTab('LMS_GET_STUDENTS', { sessionNumber: payload.sessionNumber });
@@ -556,6 +658,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           await setState({ state: 'PROCESS_STUDENTS', currentTask: `Đang lưu nhận xét qua API: ${payload.studentName}` });
           const res = await api.saveSingleComment({
+            expected: { classId: payload.classId, sessionNumber: payload.sessionNumber, slotId: payload.slotId },
             studentName: payload.studentName,
             studentId: payload.studentId,
             commentText: payload.commentText,
@@ -565,7 +668,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             studentLetter: payload.studentLetter || null,
             forceOverwrite: payload.forceOverwrite !== false
           });
-          const activeMeta = typeof api.getActiveSessionMeta === 'function' ? api.getActiveSessionMeta() : null;
+          const activeMeta = typeof api.getActiveSessionMeta === 'function' ? await api.getActiveSessionMeta() : null;
           const isSwSession = Number(payload.sessionNumber || activeMeta?.sessionNumber) === 14 || Boolean(payload.studentWork);
           if (
             isSwSession &&
@@ -575,6 +678,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ) {
             try {
               const swRes = await api.saveStudentWork({
+                expected: { classId: payload.classId, sessionNumber: payload.sessionNumber, slotId: payload.slotId },
                 studentName: payload.studentName,
                 studentId: payload.studentId,
                 studentWorkData: payload.studentWork || null,
@@ -673,6 +777,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           try {
             const res = await api.saveSingleComment({
+              expected: { classId: payload.classId, sessionNumber: payload.sessionNumber, slotId: payload.slotId },
               studentName,
               studentId: item.studentId || item.id,
               commentText,
@@ -831,25 +936,10 @@ if (typeof chrome !== 'undefined' && chrome.webRequest) {
     types: ['xmlhttprequest']
   };
 
-  chrome.webRequest.onBeforeRequest.addListener(
-    (details) => {
-      if (details.method !== 'POST' || !details.requestBody?.raw?.length) return;
-      try {
-        const decoder = new TextDecoder('utf-8');
-        const text = details.requestBody.raw.map(p => (p?.bytes ? decoder.decode(p.bytes) : '')).join('');
-        const parsed = JSON.parse(text);
-        if (parsed && parsed.operationName === 'GetClasses' && parsed.variables?.teacherId) {
-          globalThis.lmsApiClient?.saveTeacherId(parsed.variables.teacherId);
-        }
-      } catch (_) {}
-    },
-    lmsApiFilter,
-    ['requestBody']
-  );
-
+  // teacherId trong bộ lọc tìm kiếm không xác định danh tính người đang đăng nhập.
   chrome.webRequest.onBeforeSendHeaders.addListener(
     (details) => {
-      if (details.method === 'OPTIONS') return;
+      if (details.method === 'OPTIONS' || details.initiator?.startsWith('chrome-extension://')) return;
       const headers = Array.isArray(details.requestHeaders) ? details.requestHeaders : [];
       const authHeader = headers.find(h => String(h.name || '').toLowerCase() === 'authorization');
       if (authHeader && authHeader.value) {
@@ -1000,7 +1090,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
             studentName: 'Tóm tắt buổi học (Summary)'
           });
           try {
-            const sumRes = await api.saveSummary({ content: summaryContent, forceOverwrite });
+            const sumRes = await api.saveSummary({ content: summaryContent, forceOverwrite, expected: payload });
             report.summarySaved = Boolean(sumRes && sumRes.success);
           } catch (gqlErr) {
             const code = gqlErr?.errorCode || gqlErr?.code || 'GRAPHQL_ERROR';
@@ -1069,6 +1159,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
 
           try {
             const res = await api.saveSingleComment({
+              expected: { classId: payload.classId, sessionNumber: payload.sessionNumber, slotId: payload.slotId },
               studentName,
               studentId: item.studentId || item.id,
               commentText: item.comment,
@@ -1085,7 +1176,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
               return;
             }
 
-            const activeMeta = typeof api.getActiveSessionMeta === 'function' ? api.getActiveSessionMeta() : null;
+            const activeMeta = typeof api.getActiveSessionMeta === 'function' ? await api.getActiveSessionMeta() : null;
             const isSwSession = Number(payload.sessionNumber || activeMeta?.sessionNumber) === 14 || Boolean(item.studentWork);
             if (
               isSwSession &&
@@ -1095,6 +1186,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
             ) {
               try {
                 const swRes = await api.saveStudentWork({
+                  expected: { classId: payload.classId, sessionNumber: payload.sessionNumber, slotId: payload.slotId },
                   studentName,
                   studentId: item.studentId || item.id,
                   studentWorkData: item.studentWork || null,

@@ -34,10 +34,42 @@
 
       if (!realRowData) return { idx, found: false };
 
+      const mapTeacherEntries = (list) => (
+        Array.isArray(list)
+          ? list
+              .filter(Boolean)
+              .map(entry => ({
+                isActive: entry.isActive !== false,
+                role: entry.role ? { shortName: entry.role.shortName || '', name: entry.role.name || '' } : null,
+                teacher: entry.teacher
+                  ? {
+                      id: entry.teacher.id || entry.teacher._id || null,
+                      user: entry.teacher.user || null,
+                      username: entry.teacher.username || '',
+                      email: entry.teacher.email || '',
+                      fullName: entry.teacher.fullName || ''
+                    }
+                  : null
+              }))
+          : []
+      );
+
       let teacherName = '';
       if (realRowData.teachers && realRowData.teachers.length > 0 && realRowData.teachers[0].teacher) {
         teacherName = realRowData.teachers[0].teacher.fullName || realRowData.teachers[0].teacher.username || '';
       }
+
+      const slotsSummary = Array.isArray(realRowData.slots)
+        ? realRowData.slots.map((sl, sIdx) => ({
+            index: sl?.index ?? sIdx,
+            date: sl?.date || null,
+            startTime: sl?.startTime || null,
+            endTime: sl?.endTime || null,
+            sessionHour: sl?.sessionHour || null,
+            teachers: mapTeacherEntries(sl?.teachers),
+            teacherAttendance: mapTeacherEntries(sl?.teacherAttendance)
+          }))
+        : [];
 
       return {
         idx,
@@ -46,6 +78,13 @@
         classCode: realRowData.name || '',
         courseName: realRowData.course ? (realRowData.course.name || '') : '',
         teacherName,
+        teachers: mapTeacherEntries(realRowData.teachers),
+        slots: slotsSummary,
+        scheduleSettings: Array.isArray(realRowData.scheduleSettings) ? realRowData.scheduleSettings : [],
+        sessionHour: realRowData.sessionHour || null,
+        startDate: realRowData.startDate || null,
+        numberOfSessions: realRowData.numberOfSessions || null,
+        endDate: realRowData.endDate || null,
         fiberStatus: realRowData.status ? String(realRowData.status).trim() : '',
         slotsCount: realRowData.slots ? realRowData.slots.length : (realRowData.numberOfSessions || 14)
       };

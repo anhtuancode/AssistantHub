@@ -1,3 +1,4 @@
+import { recordSupplyCompletion } from '../services/classVisibility.js';
 /**
  * Page 4: Duyệt & Lưu nhận xét LMS (Review Tab Controller)
  * Hiển thị 2 cột rà soát nhận xét, thanh tiến trình trực quan và lưu lên MindX LMS.
@@ -94,6 +95,16 @@ function isReviewCheckpoint() {
     reviewSession.sessionNumber,
     reviewClass.courseName || reviewClass.title || ''
   );
+}
+
+function markCompletedReview() {
+  const required = reviewStudents.filter(s => isStudentRequiredForReview(s, isReviewCheckpoint()));
+  if (!required.length || !required.every(s => s.saveStatus === 'saved')) return;
+  markSessionSavedToLms(reviewStudents);
+  if (reviewClass?.isSupply) {
+    recordSupplyCompletion(reviewClass, reviewSession?.sessionNumber);
+    window.dispatchEvent(new Event('mindx-supply-saved'));
+  }
 }
 
 function isStudentRequiredForReview(st, isCp = isReviewCheckpoint()) {
@@ -228,20 +239,34 @@ function showResultModal({ totalCount, savedCount, failedStudents }) {
       tpNoteEl.style.display = 'none';
     }
 
-    actionsEl.appendChild(
-      createModalButton('Ở lại trang này', 'result-modal-btn-secondary', () => {
-        closeResultModal();
-      })
-    );
-    actionsEl.appendChild(
-      createModalButton(`<span>Sang Báo bài Zalo</span>${ICONS.arrowRight(16)}`, 'result-modal-btn-primary', () => {
-        closeResultModal();
-        switchTab('tab-zalo', {
-          classCode: classCode === 'N/A' ? '' : classCode,
-          sessionNumber
-        });
-      }, true)
-    );
+    if (reviewClass && reviewClass.isSupply) {
+      actionsEl.appendChild(
+        createModalButton('Về Lớp & Buổi học', 'result-modal-btn-secondary', () => {
+          closeResultModal();
+          switchTab('tab-classes');
+        })
+      );
+      actionsEl.appendChild(
+        createModalButton('Hoàn tất', 'result-modal-btn-primary', () => {
+          closeResultModal();
+        })
+      );
+    } else {
+      actionsEl.appendChild(
+        createModalButton('Ở lại trang này', 'result-modal-btn-secondary', () => {
+          closeResultModal();
+        })
+      );
+      actionsEl.appendChild(
+        createModalButton(`<span>Sang Báo bài Zalo</span>${ICONS.arrowRight(16)}`, 'result-modal-btn-primary', () => {
+          closeResultModal();
+          switchTab('tab-zalo', {
+            classCode: classCode === 'N/A' ? '' : classCode,
+            sessionNumber
+          });
+        }, true)
+      );
+    }
   } else {
     iconEl.className = 'result-modal-icon warning';
     iconEl.innerHTML = ICONS.alertTriangle(26);
@@ -357,6 +382,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
       body: JSON.stringify({
         classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
         classCode: getReviewClassCode(),
+        slotId: reviewSession?.slotId,
         sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
         summary: shouldSaveSummary ? reviewSummary : '',
         students: batchStudents,
@@ -395,7 +421,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
 
     if (failedStudents.length === 0) {
       if (totalSaved > 0) {
-        markSessionSavedToLms(reviewStudents);
+        markCompletedReview();
       }
       toast.success(`Đã lưu thành công Summary và ${totalSaved}/${allPresent.length} nhận xét lên LMS.`, 4000);
     } else {
@@ -419,6 +445,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
 }
 
 export function initReviewTab() {
+  if (reviewClass?.classExpiryMs && Date.now() >= reviewClass.classExpiryMs) setReviewData(null, null, '', []);
   bindReviewEvents();
   bindResultModalEvents();
   renderReviewUI();
@@ -453,10 +480,27 @@ function renderStatusBadge(st, idx) {
 function renderReviewUI() {
   const leftList = document.getElementById('review-students-left-list');
   const countBadge = document.getElementById('review-students-count-badge');
+  const roleBadge = document.getElementById('review-role-badge');
   const emptyRight = document.getElementById('review-empty-state-box');
   const contentRight = document.getElementById('review-active-content-box');
 
   if (countBadge) countBadge.textContent = `${reviewStudents.length} HS có mặt`;
+  if (roleBadge) {
+    if (reviewClass) {
+      if (reviewClass.isSupply) {
+        roleBadge.className = 'tag tag-yellow';
+        roleBadge.textContent = reviewSession?.sessionNumber
+          ? `Dạy thay (Supply • Buổi ${reviewSession.sessionNumber})`
+          : 'Dạy thay (Supply)';
+      } else {
+        roleBadge.className = 'tag tag-blue';
+        roleBadge.textContent = 'Chủ nhiệm (LEC)';
+      }
+      roleBadge.style.display = 'inline-block';
+    } else {
+      roleBadge.style.display = 'none';
+    }
+  }
 
   const hasComments = isAiStreaming || reviewStudents.some(s => s.comment && s.comment.trim());
 
@@ -611,6 +655,7 @@ async function saveSingleStudentToLms(idx) {
       body: JSON.stringify({
         classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
         classCode: getReviewClassCode(),
+        slotId: reviewSession?.slotId,
         sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
         studentName: student.name,
         studentId: student.studentId || student.id,
@@ -639,7 +684,7 @@ async function saveSingleStudentToLms(idx) {
         s => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim()
       );
       if (allPresent.length > 0 && allPresent.every(s => s.saveStatus === 'saved')) {
-        markSessionSavedToLms(reviewStudents);
+        markCompletedReview();
       } else {
         syncStudentStatusesToDraft(reviewStudents);
       }

@@ -183,7 +183,192 @@
     }
   }
 
-  async function handleGetClasses(filterStatus = 'running', searchKeyword = '') {
+  const SUPPLY_ROLE_REGEX = /\bSUP\b|SUPPLY|SUBSTITUTE|\bSUB\b|\bSP\b|\bGVDT\b|DẠY THAY|THAY THẾ/i;
+  function matchesTeacherProfile(teacherObj, authInfo) {
+    if (!teacherObj || !authInfo) return false;
+    const tId = String(teacherObj.id || teacherObj._id || '').trim();
+    const tUserRef = String(teacherObj.user || '').trim();
+    const myTeacherId = String(authInfo.teacherId || '').trim();
+    const myUserId = String(authInfo.userId || '').trim();
+    if (tId && ((myTeacherId && tId === myTeacherId) || (myUserId && tId === myUserId))) return true;
+    if (tUserRef && ((myUserId && tUserRef === myUserId) || (myTeacherId && tUserRef === myTeacherId))) return true;
+
+    if (tId && myTeacherId && tId !== myTeacherId) return false;
+    const emailSet = new Set(
+      [authInfo.email, ...(Array.isArray(authInfo.candidateEmails) ? authInfo.candidateEmails : [])]
+        .map(v => String(v || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const tEmail = String(teacherObj.email || '').trim().toLowerCase();
+    if (tEmail && emailSet.has(tEmail)) return true;
+
+    const userSet = new Set(
+      [
+        authInfo.username,
+        ...(Array.isArray(authInfo.candidateUsernames) ? authInfo.candidateUsernames : []),
+        ...Array.from(emailSet).map(e => (e.includes('@') ? e.split('@')[0] : e))
+      ].map(v => String(v || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const tUser = String(teacherObj.username || '').trim().toLowerCase();
+    if (tUser && userSet.has(tUser)) return true;
+
+    const norm = v => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const nameSet = new Set(
+      [authInfo.fullName, ...(Array.isArray(authInfo.candidateFullNames) ? authInfo.candidateFullNames : [])]
+        .map(norm)
+        .filter(Boolean)
+    );
+    const tName = norm(teacherObj.fullName || '');
+    return Boolean(tName && nameSet.has(tName));
+  }
+
+  function inferFiberRoleInfo(fiberInfo = {}, teacherAuth = null, nowMs = Date.now()) {
+    if (!fiberInfo || !fiberInfo.found || !teacherAuth) {
+      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+    }
+    const slots = Array.isArray(fiberInfo.slots) ? fiberInfo.slots : [];
+    const classTeachers = Array.isArray(fiberInfo.teachers) ? fiberInfo.teachers : [];
+    if (slots.length === 0 && classTeachers.length === 0) {
+      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+    }
+    const isZeroBased = slots.some(s => Number(s?.index) === 0);
+    const supplySlotItems = [];
+    const inactiveSupplySlotItems = [];
+    let matchedCount = 0;
+    let hasExplicitSupClass = false;
+    let hasExplicitLecClass = false;
+    let hasExplicitLecSlot = false;
+    let classOtherExplicitLecCount = 0;
+    let otherExplicitLecSlotCount = 0;
+    let otherSupplySlotCount = 0;
+    let meMatchedSlotCount = 0;
+    let inactiveSupClass = false;
+    let inactiveLecSlot = false;
+
+    for (const ct of classTeachers) {
+      if (!ct) continue;
+      const rText = `${ct.role?.shortName || ''} ${ct.role?.name || ''}`;
+      const matched = matchesTeacherProfile(ct.teacher, teacherAuth);
+      const isLecRole = /\bLEC\b|LECTURER|MAIN TEACHER|CHỦ NHIỆM|GIẢNG VIÊN(?:\s+CHÍNH)?|\bGV\b/i.test(rText);
+      if (ct.isActive === false) {
+        if (matched && SUPPLY_ROLE_REGEX.test(rText)) inactiveSupClass = true;
+        continue;
+      }
+      if (!matched) {
+        if (isLecRole) classOtherExplicitLecCount++;
+        continue;
+      }
+      matchedCount++;
+      if (SUPPLY_ROLE_REGEX.test(rText)) hasExplicitSupClass = true;
+      else if (isLecRole) hasExplicitLecClass = true;
+    }
+
+    slots.forEach((sl, idx) => {
+      const rawIdx = Number(sl?.index);
+      const sNum = Number.isFinite(rawIdx) ? (isZeroBased ? rawIdx + 1 : Math.max(1, rawIdx)) : (idx + 1);
+      const list = Array.isArray(sl?.teachers) ? sl.teachers : [];
+      let slotMeLec = false;
+      let slotOtherLec = false;
+      let slotOtherSup = false;
+      let slotMeAny = false;
+      for (const st of list) {
+        if (!st) continue;
+        const rText = `${st.role?.shortName || ''} ${st.role?.name || ''}`;
+        const matched = matchesTeacherProfile(st.teacher, teacherAuth);
+        const isLecRole = /\bLEC\b|LECTURER|MAIN TEACHER|CHỦ NHIỆM|GIẢNG VIÊN(?:\s+CHÍNH)?|\bGV\b/i.test(rText);
+        if (st.isActive === false) {
+          if (matched) {
+            if (SUPPLY_ROLE_REGEX.test(rText)) inactiveSupplySlotItems.push({ sessionNumber: sNum, slot: sl });
+            else if (isLecRole) inactiveLecSlot = true;
+          }
+          continue;
+        }
+        if (!matched) {
+          if (isLecRole) slotOtherLec = true;
+          else if (SUPPLY_ROLE_REGEX.test(rText)) slotOtherSup = true;
+          continue;
+        }
+        matchedCount++;
+        slotMeAny = true;
+        if (SUPPLY_ROLE_REGEX.test(rText)) {
+          supplySlotItems.push({ sessionNumber: sNum, slot: sl });
+        } else if (isLecRole) {
+          hasExplicitLecSlot = true;
+          slotMeLec = true;
+        }
+      }
+      if (slotMeAny) meMatchedSlotCount++;
+      if (!slotMeLec && slotOtherLec) otherExplicitLecSlotCount++;
+      if (!slotMeAny && slotOtherSup) otherSupplySlotCount++;
+    });
+
+    if (supplySlotItems.length === 0 && !hasExplicitLecSlot && inactiveSupplySlotItems.length > 0 && !inactiveLecSlot) {
+      supplySlotItems.push(...inactiveSupplySlotItems);
+      matchedCount += inactiveSupplySlotItems.length;
+      meMatchedSlotCount += inactiveSupplySlotItems.length;
+    }
+    if (!hasExplicitSupClass && !hasExplicitLecClass && !hasExplicitLecSlot && inactiveSupClass) {
+      hasExplicitSupClass = true;
+      matchedCount++;
+    }
+
+    const hasSlotTeacherData = slots.some(s => Array.isArray(s?.teachers) && s.teachers.length > 0);
+    if (matchedCount === 0 && !hasSlotTeacherData) {
+      return { roleResolved: false, isSupply: false, isLec: true, isOtherTeacherClass: false, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+    }
+
+    if (!hasExplicitLecClass && !hasExplicitLecSlot && (hasExplicitSupClass || supplySlotItems.length > 0)) {
+      const bySession = new Map();
+      for (const item of supplySlotItems) {
+        if (!bySession.has(item.sessionNumber)) bySession.set(item.sessionNumber, item);
+      }
+      const uniqueItems = Array.from(bySession.values()).sort((a, b) => a.sessionNumber - b.sessionNumber);
+      const uniqueSessions = uniqueItems.map(x => x.sessionNumber);
+      return {
+        roleResolved: uniqueSessions.length > 0,
+        roleType: 'SUPPLY',
+        isSupply: true,
+        isLec: false,
+        supplySessions: uniqueSessions,
+        activeSupplySessions: uniqueSessions,
+        isSupplyCompleted: false,
+        supplyExpiryMs: null
+      };
+    }
+    const hasSlotOtherLecDominance =
+      hasSlotTeacherData &&
+      meMatchedSlotCount === 0 &&
+      !hasExplicitLecClass &&
+      !hasExplicitSupClass &&
+      (otherExplicitLecSlotCount >= Math.max(3, Math.ceil(slots.length / 2)) ||
+       (otherExplicitLecSlotCount >= 2 && otherSupplySlotCount > 0));
+    if (hasSlotOtherLecDominance) {
+      return {
+        roleResolved: false,
+        roleType: 'OTHER_LEC',
+        isSupply: false,
+        isLec: false,
+        isOtherTeacherClass: true,
+        supplySessions: [],
+        activeSupplySessions: [],
+        isSupplyCompleted: false,
+        supplyExpiryMs: null
+      };
+    }
+    return {
+      roleResolved: hasExplicitLecClass || hasExplicitLecSlot,
+      roleType: 'LEC',
+      isSupply: false,
+      isLec: true,
+      isOtherTeacherClass: false,
+      supplySessions: [],
+      activeSupplySessions: [],
+      isSupplyCompleted: false,
+      supplyExpiryMs: null
+    };
+  }
+
+  async function handleGetClasses(filterStatus = 'running', searchKeyword = '', teacherAuth = null) {
     if (window.location.href.includes('base.mindx.edu.vn/login')) {
       return { success: false, errorCode: 'SESSION_EXPIRED', error: 'Phiên đăng nhập đã hết hạn.' };
     }
@@ -241,6 +426,7 @@
       const cleanCourse = (courseName || '').replace(/\n+/g, ' ').trim();
       const cleanSchedule = (schedule || '').replace(/\n+/g, ' ').trim();
       const cleanTeacher = (teacherName || '').replace(/\n+/g, ' ').trim();
+      const roleInfo = inferFiberRoleInfo(fiberInfo, teacherAuth);
 
       return {
         id: realId || cleanCode || `class-row-${index}`,
@@ -249,10 +435,30 @@
         classCode: cleanCode,
         courseName: cleanCourse,
         teacherName: cleanTeacher,
+        ...(roleInfo.roleResolved || roleInfo.isOtherTeacherClass
+          ? {
+              roleType: roleInfo.roleType,
+              isSupply: roleInfo.isSupply,
+              isLec: roleInfo.isLec,
+              isOtherTeacherClass: Boolean(roleInfo.isOtherTeacherClass),
+              roleResolved: Boolean(roleInfo.roleResolved),
+              supplySessions: roleInfo.supplySessions,
+              activeSupplySessions: roleInfo.activeSupplySessions,
+              isSupplyCompleted: Boolean(roleInfo.isSupplyCompleted),
+              supplyExpiryMs: roleInfo.supplyExpiryMs ?? null
+            }
+          : { roleResolved: false }),
         title: cleanCourse ? `${cleanCode} — ${cleanCourse}` : cleanCode,
         className: cleanCourse ? `${cleanCode} — ${cleanCourse}` : cleanCode,
         scheduleText: cleanSchedule ? `Mã: ${cleanCode} | ${cleanSchedule}` : `Mã: ${cleanCode}`,
         statusText,
+        timingData: {
+          status: statusText, startDate: fiberInfo.startDate, endDate: fiberInfo.endDate,
+          scheduleSettings: fiberInfo.scheduleSettings, sessionHour: fiberInfo.sessionHour,
+          numberOfSessions: fiberInfo.numberOfSessions,
+          slots: (fiberInfo.slots || []).map(({ index, date, startTime, endTime, sessionHour }) =>
+            ({ index, date, startTime, endTime, sessionHour }))
+        },
         numberOfSessions: fiberInfo.slotsCount || 14,
         fullRowText: (row.innerText || '').trim()
       };
@@ -262,13 +468,16 @@
       if (!filterStatus || filterStatus === 'all') return true;
       const s = (c.statusText || '').trim().toLowerCase();
       if (filterStatus === 'running') {
-        return s === 'running' || s === 'đang diễn ra';
+
+        if (c.isOtherTeacherClass || (c.isLec === false && !c.isSupply)) return false;
+        return /^(running|đang diễn ra|finished|completed|đã kết thúc|hoàn thành)$/.test(s);
       }
       return true;
     });
 
+    const anyRoleResolved = filteredClasses.some(c => c.roleResolved !== false);
     log('INFO', `[ClassService] Quét được ${classes.length} lớp, lọc còn ${filteredClasses.length} lớp (${filterStatus}).`);
-    return { success: true, classes: filteredClasses };
+    return { success: true, classes: filteredClasses, roleResolved: anyRoleResolved };
   }
 
   function findDrawerElement() {
@@ -711,7 +920,7 @@
         } else if (action === 'LMS_CHECK_LOGIN_ERROR') {
           sendResponse(handleCheckLoginError());
         } else if (action === 'LMS_GET_CLASSES') {
-          sendResponse(await handleGetClasses(message.filterStatus, message.searchKeyword));
+          sendResponse(await handleGetClasses(message.filterStatus, message.searchKeyword, message.teacherAuth || null));
         } else if (action === 'LMS_SPA_SELECT_CLASS') {
           await callMainWorld('SPA_NAVIGATE_CLASS', { classId: message.classId });
           sendResponse(await handleVerifyClassDrawer(message.classId, message.classCode, { timeout: 3500 }));

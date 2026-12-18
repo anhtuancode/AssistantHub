@@ -11,6 +11,7 @@ const vm = require('vm');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '../..');
+const visibilityUrl = pathToFileURL(path.join(ROOT, 'js/services/classVisibility.js')).href;
 
 let passed = 0;
 let failed = 0;
@@ -311,7 +312,7 @@ async function main() {
         sendMessage: (msg, cb) => {
           bgCalls.push(msg);
           if (msg.type === 'API_GET_CLASSES') {
-            cb({ success: true, classes: [{ id: 'c1', classCode: 'ROB-1' }] });
+            cb({ success: true, classes: [{ id: 'c1', classCode: 'ROB-1', roleResolved: true, isLec: true }] });
           } else if (msg.type === 'API_GET_SESSIONS') {
             cb({ success: true, sessions: [{ sessionNumber: 1, title: 'Buổi 1' }] });
           } else {
@@ -321,7 +322,7 @@ async function main() {
       }
     };
 
-    const rawBridge = fs.readFileSync(path.join(ROOT, 'js/services/apiBridge.js'), 'utf8')
+    const rawBridge = fs.readFileSync(path.join(ROOT, 'js/services/apiBridge.js'), 'utf8').replace('./classVisibility.js', visibilityUrl)
       .replace("import { geminiClient } from './geminiClient.js';", 'const geminiClient = {};')
       .replace("import { teacherPointClient } from './teacherPointClient.js';", 'const teacherPointClient = {};')
       .replace("import { curriculumService } from './curriculum.js';", 'const curriculumService = {};');
@@ -358,6 +359,11 @@ async function main() {
     await setCachedClasses([{ id: 'old' }], Date.now() - (31 * 60 * 1000));
     const expired = await getCachedClasses();
     assert.strictEqual(expired, null);
+
+    // Hai tab cùng nạp buổi học không được ghi đè cache của nhau.
+    await Promise.all(['rob', 'c4k'].map(id => setCachedSessions(id, [{ sessionNumber: 10 }])));
+    assert.ok(await getCachedSessions('rob'));
+    assert.ok(await getCachedSessions('c4k'));
 
     // Sessions cache per classId
     const sRes1 = await apiRequest('/api/automation/sessions?classId=c1');
@@ -432,7 +438,7 @@ async function main() {
                     status: 'RUNNING',
                     numberOfSessions: 14,
                     course: { id: 'c1', name: 'Robotics ARM A', shortName: 'ARMA' },
-                    teachers: [{ teacher: { fullName: 'Nguyễn Anh Tuấn' } }],
+                    teachers: [{ teacher: { id: 'teacher-1', fullName: 'Nguyễn Anh Tuấn' }, role: { shortName: 'LEC' } }],
                     slots: []
                   },
                   {
@@ -2849,7 +2855,7 @@ async function main() {
     const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
     const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
 
-    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8')
+    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../main.js'", `from '${rawMain}'`)
       .replace("from './review.js'", `from '${rawReview}'`)
       .replace("from './config.js'", `from '${rawConfig}'`)
@@ -3485,7 +3491,7 @@ async function main() {
                   { id: 'c-fin-8d', name: 'TK-C4K-OLD8D', status: 'FINISHED', endDate: '2026-11-27T08:00:00.000Z', slots: [] },
                   { id: 'c-fin-nodate', name: 'TK-C4K-NODATE', status: 'FINISHED', endDate: null, slots: [] },
                   { id: 'c-rej', name: 'TK-C4K-REJ01', status: 'REJECTED', endDate: '2026-12-04T00:00:00.000Z', slots: [] }
-                ]
+                ].map(cls => ({ ...cls, teachers: [{ teacher: { id: 'user-1' }, role: { shortName: 'LEC' } }] }))
               }
             }
           })
@@ -3522,7 +3528,7 @@ async function main() {
     const rawBridge = `data:text/javascript;base64,${Buffer.from('export function apiRequest() {}', 'utf8').toString('base64')}`;
     const rawStyles = fs.readFileSync(path.join(ROOT, 'js/config/commentStyles.js'), 'utf8');
     const stylesUrl = `data:text/javascript;base64,${Buffer.from(rawStyles, 'utf8').toString('base64')}`;
-    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8')
+    const rawStudents = fs.readFileSync(path.join(ROOT, 'js/tabs/students.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../main.js'", `from '${rawMain}'`)
       .replace("from './review.js'", `from '${rawReview}'`)
       .replace("from './config.js'", `from '${rawConfig}'`)
@@ -4655,6 +4661,1147 @@ async function main() {
     assert.strictEqual(geminiClient._getAdaptiveChunkLimit(detailed5), 8);
     assert.strictEqual(geminiClient._splitTasksBalanced(new Array(12).fill({}), balanced5).length, 1, '12 students in balanced custom mode must fit in 1 request');
     assert.strictEqual(geminiClient._splitTasksBalanced(new Array(12).fill({}), detailed5).length, 2, '12 students in detailed 5-criteria mode split into 2 chunks');
+  });
+
+  // 51. Supply vs LEC classification, 7-day grace retention even when filled, and session-only UI filtering
+  await runTest('Supply vs LEC classification: catches SUP/shortName/slot-dominance, expires 7d after each assigned session, preserves real LEC', async () => {
+    const store = {};
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const me = { id: 't-tuanna3', user: 'u-tuanna3', username: 'tuanna3', email: 'tuanna3@mindx.edu.vn', fullName: 'Nguyễn Anh Tuấn' };
+    const other = { id: 't-dungvd', user: 'u-dungvd', username: 'dungvd', email: 'dungvd@mindx.edu.vn', fullName: 'Văn Đình Dũng' };
+    const buildSlots = (count, overrideByIndex = {}, startIso = '2026-11-08T03:00:00.000Z') => {
+      const startBase = Date.parse(startIso);
+      const weekMs = 7 * 24 * 60 * 60 * 1000;
+      const slots = [];
+      for (let i = 0; i < count; i++) {
+        const slotStart = new Date(startBase + i * weekMs);
+        const slotEnd = new Date(slotStart.getTime() + 2 * 60 * 60 * 1000);
+        const baseSlot = {
+          _id: `sl-${i + 1}`,
+          index: i,
+          date: slotStart.toISOString(),
+          startTime: slotStart.toISOString(),
+          endTime: slotEnd.toISOString(),
+          teachers: [{ _id: `st-${i + 1}`, isActive: true, teacher: other, role: { id: 'r-lec', shortName: 'LEC', name: 'Lecturer' } }],
+          teacherAttendance: [],
+          studentAttendance: [
+            { _id: `sa-${i + 1}`, student: { id: 'stu-1', fullName: 'Học viên A' }, status: 'PRESENT', comment: '', sendCommentStatus: null }
+          ]
+        };
+        slots.push({ ...baseSlot, ...(overrideByIndex[i] || {}) });
+      }
+      return slots;
+    };
+
+    // Case 1: PVT-JSA33 where #2 (15/11) has shortName 'SUP' + name 'Supply' AND cls.teachers has null role for tuanna3
+    const pvtJsa33Sup = {
+      id: 'cls-jsa33',
+      name: 'PVT-JSA33',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Advance' },
+      teachers: [{ _id: 'ct-1', isActive: true, teacher: me, role: null }],
+      slots: buildSlots(14, {
+        1: {
+          teachers: [{ _id: 'st-2', isActive: true, teacher: me, role: { id: 'r-sup', shortName: 'SUP', name: 'Supply' } }],
+          teacherAttendance: [{ _id: 'ta-2', teacher: me, status: 'PRESENT' }],
+          studentAttendance: [
+            { _id: 'sa-2', student: { id: 'stu-1', fullName: 'Học viên A' }, status: 'PRESENT', comment: '<p>Đã nhận xét</p>', sendCommentStatus: 'SENT' }
+          ]
+        }
+      })
+    };
+
+    // Case 2: Slot-dominance Supply (slot #2 has unknown/null role for me while other teacher has 13 LEC slots)
+    const dominanceSupply = {
+      id: 'cls-dom-sup',
+      name: 'TT-CSA04-HB',
+      status: 'RUNNING',
+      course: { name: 'Computer Scientist Advance' },
+      teachers: [{ _id: 'ct-2', isActive: true, teacher: me, role: null }],
+      slots: buildSlots(14, {
+        1: {
+          teachers: [{ _id: 'st-2', isActive: true, teacher: me, role: { id: 'r-cov', shortName: 'SP', name: '' } }]
+        }
+      }, '2026-12-06T03:00:00.000Z') // #2 is 2026-12-13 03:00Z -> 05:00Z
+    };
+
+    // Case 3: Slot-dominance without explicit SUP string (role: null on slot #2 only vs 13 LEC slots of other teacher)
+    const nullRoleSupply = {
+      id: 'cls-null-sup',
+      name: 'PVT-CSA-SUP2',
+      status: 'RUNNING',
+      course: { name: 'Computer Scientist Advance' },
+      teachers: [],
+      slots: buildSlots(14, {
+        1: {
+          teachers: [{ _id: 'st-2', isActive: true, teacher: me, role: null }]
+        }
+      }, '2026-12-06T03:00:00.000Z')
+    };
+
+    // Case 4: Real LEC active supply-like edge cases (PXL-ROB-SEMIA15, TK-C4K-PTI30 with new class/null role)
+    const realLecBrandNew = {
+      id: 'cls-pti30',
+      name: 'TK-C4K-PTI30',
+      status: 'RUNNING',
+      course: { name: 'App Producer Intensive' },
+      teachers: [{ _id: 'ct-pti', isActive: true, teacher: me, role: null }],
+      slots: [
+        {
+          _id: 'sl-pti-1',
+          index: 0,
+          date: '2026-12-13T01:00:00.000Z',
+          startTime: '2026-12-13T01:00:00.000Z',
+          endTime: '2026-12-13T03:00:00.000Z',
+          teachers: [{ _id: 'st-pti-1', isActive: true, teacher: me, role: { shortName: 'GV', name: 'Giảng viên' } }],
+          teacherAttendance: [],
+          studentAttendance: []
+        }
+      ]
+    };
+
+    // Case 5: Supply on Session #3 (ended 2026-12-13 05:00Z), ALREADY FILLED, check 7-day retention & expiry at day 7+1h
+    const supplySession3Filled = {
+      id: 'cls-rob-preb40',
+      name: 'TK-ROB-PREB40',
+      status: 'RUNNING',
+      course: { name: 'Pre-Robotics Basic' },
+      teachers: [],
+      slots: buildSlots(14, {
+        2: {
+          teachers: [{ _id: 'st-3', isActive: true, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }],
+          studentAttendance: [
+            { _id: 'sa-3', student: { id: 'stu-1', fullName: 'Học viên A' }, status: 'PRESENT', comment: '<p>Tốt</p>', sendCommentStatus: 'SENT' }
+          ]
+        }
+      }, '2026-11-29T03:00:00.000Z') // #1: 29/11, #2: 06/12, #3: 13/12 03:00..05:00Z
+    };
+
+    const nowWithinWeek = Date.parse('2026-12-17T13:00:00.000Z'); // 4 days after 13/12
+    const nowAfterWeek = Date.parse('2026-12-20T06:00:00.000Z');  // 7 days + 1h after 13/12 05:00Z
+
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'FindInfoInRoleById') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { users: { findInfoInRoleById: { info: { id: me.id, email: me.email, username: me.username, fullName: me.fullName } } } }
+          })
+        };
+      }
+      if (body.operationName === 'GetClasses') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classes: {
+                data: [pvtJsa33Sup, dominanceSupply, nullRoleSupply, realLecBrandNew, supplySession3Filled]
+              }
+            }
+          })
+        };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: me.user, email: me.email, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    // Direct role analysis checks
+    const roleJsa33 = client.analyzeClassTeacherRole(pvtJsa33Sup, me, nowWithinWeek);
+    assert.strictEqual(roleJsa33.isSupply, true, 'PVT-JSA33 with SUP shortName must be classified as Supply');
+    assert.strictEqual(roleJsa33.isLec, false);
+    assert.deepStrictEqual(roleJsa33.supplySessions, [2]);
+    assert.strictEqual(roleJsa33.isSupplyCompleted, true, 'Hết 7 ngày tính từ buổi Supply');
+
+    const roleNullSup = client.analyzeClassTeacherRole(nullRoleSupply, me, nowWithinWeek);
+    assert.strictEqual(roleNullSup.isSupply, true, 'Single slot with null role vs 13 LEC slots must be Supply');
+    assert.deepStrictEqual(roleNullSup.supplySessions, [2]);
+
+    const rolePti30 = client.analyzeClassTeacherRole(realLecBrandNew, me, nowWithinWeek);
+    assert.strictEqual(rolePti30.isSupply, false, 'Real LEC class must never be flagged as Supply');
+    assert.strictEqual(rolePti30.isLec, true);
+
+    const roleFilledWithinWeek = client.analyzeClassTeacherRole(supplySession3Filled, me, nowWithinWeek);
+    assert.strictEqual(roleFilledWithinWeek.isSupply, true);
+    assert.deepStrictEqual(roleFilledWithinWeek.supplySessions, [3]);
+    assert.strictEqual(roleFilledWithinWeek.isSupplyCompleted, false, 'Filled Supply class must stay visible for full 7 days');
+
+    const roleFilledAfterWeek = client.analyzeClassTeacherRole(supplySession3Filled, me, nowAfterWeek);
+    assert.strictEqual(roleFilledAfterWeek.isSupplyCompleted, true, 'Hết 7 ngày tính từ buổi Supply');
+
+    // scanClasses filtering at nowWithinWeek vs nowAfterWeek
+    const scanMidWeek = await client.scanClasses({ status: 'running', now: nowWithinWeek });
+    assert.strictEqual(scanMidWeek.success, true);
+    const midIds = scanMidWeek.classes.map(c => c.id);
+    assert.ok(!midIds.includes('cls-jsa33'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(midIds.includes('cls-pti30'), 'Real LEC class TK-C4K-PTI30 must remain');
+    assert.ok(midIds.includes('cls-dom-sup'), 'Recent Supply class within 7d must remain');
+    assert.ok(midIds.includes('cls-rob-preb40'), 'Filled Supply session #3 within 7d must remain');
+
+    const scanExpired = await client.scanClasses({ status: 'running', now: nowAfterWeek });
+    const expiredIds = scanExpired.classes.map(c => c.id);
+    assert.ok(!expiredIds.includes('cls-rob-preb40'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(!expiredIds.includes('cls-dom-sup'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(expiredIds.includes('cls-pti30'), 'Real LEC class remains after 7 days');
+
+    // UI tests for classes.js: isSupplyClassCompleted ignores legacy localStorage early-hide key, expires via supplyExpiryMs,
+    // and renderSessionsList shows ONLY assigned Supply session preserving original index!
+    const prevDocument = global.document;
+    const prevLocalStorage = global.localStorage;
+    const prevWindow = global.window;
+    global.window = {};
+    const lsStore = {
+      mindx_completed_supply_sessions: JSON.stringify(['TK-ROB-PREB40_B3'])
+    };
+    global.localStorage = {
+      getItem: (k) => (k in lsStore ? lsStore[k] : null),
+      setItem: (k, v) => { lsStore[k] = String(v); },
+      removeItem: (k) => { delete lsStore[k]; }
+    };
+
+    const selectHandlers = [];
+    const sessionClickHandlers = [];
+    let selectedSessionPayload = null;
+    const sessionsContainer = {
+      innerHTML: '',
+      querySelectorAll: (sel) => {
+        if (sel === '.btn-view-session:not([disabled])') {
+          const matches = Array.from(sessionsContainer.innerHTML.matchAll(/class="btn[^"]*btn-view-session"[^>]*data-session-idx="(\d+)"/g));
+          return matches.map((m) => ({
+            disabled: false,
+            textContent: 'Xem',
+            getAttribute: (attr) => (attr === 'data-session-idx' ? m[1] : null),
+            addEventListener: (_ev, fn) => sessionClickHandlers.push(fn)
+          }));
+        }
+        return [];
+      }
+    };
+    const classesContainer = {
+      innerHTML: '',
+      querySelectorAll: (sel) => {
+        if (sel === '.btn-select-class') {
+          const matches = Array.from(classesContainer.innerHTML.matchAll(/class="btn[^"]*btn-select-class"[^>]*data-class-idx="(\d+)"/g));
+          return matches.map((m) => ({
+            getAttribute: (attr) => (attr === 'data-class-idx' ? m[1] : null),
+            addEventListener: (_ev, fn) => selectHandlers.push({ idx: Number(m[1]), fn })
+          }));
+        }
+        return [];
+      }
+    };
+    const countBadge = { textContent: '' };
+    const badgeSelected = { textContent: '', style: {} };
+    global.document = {
+      getElementById: (id) => {
+        if (id === 'classes-list-cards') return classesContainer;
+        if (id === 'classes-count-badge') return countBadge;
+        if (id === 'sessions-list-cards') return sessionsContainer;
+        if (id === 'selected-class-code-badge') return badgeSelected;
+        return null;
+      },
+      querySelectorAll: () => []
+    };
+
+    const rawClassesJs = fs.readFileSync(path.join(ROOT, 'js/tabs/classes.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl);
+    const stubMain = `data:text/javascript;base64,${Buffer.from('export function switchTab() {}', 'utf8').toString('base64')}`;
+    const stubStudents = `data:text/javascript;base64,${Buffer.from(
+      `export function setSelectedClassAndSession(c, s) { globalThis.__testSelectedSession = { classCode: c.classCode, sessionNumber: s.sessionNumber }; }
+       export function resetStudentsWorkspace() {}`,
+      'utf8'
+    ).toString('base64')}`;
+    const stubToast = `data:text/javascript;base64,${Buffer.from('export const toast = { success(){}, warning(){}, error(){} };', 'utf8').toString('base64')}`;
+    const stubGuard = `data:text/javascript;base64,${Buffer.from('export async function handleSessionExpiredIfAny() { return false; }', 'utf8').toString('base64')}`;
+    const stubIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = { lock: () => "", folderOpen: () => "", clipboardList: () => "" };', 'utf8').toString('base64')}`;
+    const stubSheets = `data:text/javascript;base64,${Buffer.from('export async function cleanupExpiredClassSheets() {}', 'utf8').toString('base64')}`;
+    const supplySessionsMock = Array.from({ length: 14 }, (_, idx) => ({
+      sessionNumber: idx + 1,
+      title: `Buổi ${idx + 1} (13/12)`,
+      subtext: `Buổi ${idx + 1}`,
+      isAvailable: idx + 1 <= 4
+    }));
+    const classesForUi = scanMidWeek.classes.map(c => ({
+      ...c, supplyDeadlines: Object.fromEntries(Object.entries(c.supplyDeadlines || {})
+        .map(([n, ts]) => [n, Date.now() + ts - nowWithinWeek]))
+    }));
+    const stubBridge = `data:text/javascript;base64,${Buffer.from(
+      `export async function apiRequest(url) {
+         if (url.includes('/classes/select')) return { success: true };
+         if (url.includes('/sessions')) return { success: true, sessions: ${JSON.stringify(supplySessionsMock)} };
+         if (url.includes('/classes?')) return { success: true, classes: ${JSON.stringify(classesForUi)}, updatedAt: ${nowWithinWeek} };
+         if (url.includes('/sessions/select')) return { success: true };
+         return { success: true };
+       }
+       export async function getCachedClasses() { return null; }
+       export async function setCachedClasses() {}
+       export async function getCachedSessions() { return null; }`,
+      'utf8'
+    ).toString('base64')}`;
+
+    const patchedClassesJs = rawClassesJs
+      .replace("from '../main.js'", `from '${stubMain}'`)
+      .replace("from './students.js'", `from '${stubStudents}'`)
+      .replace("from '../services/toast.js'", `from '${stubToast}'`)
+      .replace("from '../services/sessionGuard.js'", `from '${stubGuard}'`)
+      .replace("from '../services/icons.js'", `from '${stubIcons}'`)
+      .replace("from '../services/apiBridge.js'", `from '${stubBridge}'`)
+      .replace("from '../services/googleSheetsClient.js'", `from '${stubSheets}'`);
+    const classesMod = await import(`data:text/javascript;base64,${Buffer.from(patchedClassesJs, 'utf8').toString('base64')}`);
+
+    try {
+      const { visibleClasses } = await import(visibilityUrl);
+      const supplyClassWithin7d = visibleClasses(scanMidWeek.classes, 'test', nowWithinWeek).find(c => c.id === 'cls-rob-preb40');
+      assert.deepStrictEqual(supplyClassWithin7d.filledSupplySessions, [3]);
+      assert.strictEqual(
+        classesMod.isSupplyClassCompleted(supplyClassWithin7d, nowWithinWeek),
+        false,
+        'Legacy localStorage key must NOT hide Supply class before 7 days'
+      );
+      assert.strictEqual(
+        classesMod.isSupplyClassCompleted(supplyClassWithin7d, nowWithinWeek + 7 * 86400000 + 1),
+        true,
+        'Cached Supply class must hide once nowMs > supplyExpiryMs'
+      );
+
+      await classesMod.initClassesTab();
+      await new Promise(r => setTimeout(r, 20));
+      assert.ok(classesContainer.innerHTML.includes('TK-ROB-PREB40'), 'Filled Supply class within 7d must render in list');
+      assert.ok(classesContainer.innerHTML.includes('Dạy thay (Supply • Buổi 3)'), 'Supply badge must show specific Supply session');
+
+      const supplyIdx = classesForUi.findIndex(c => c.id === 'cls-rob-preb40');
+      const selectBtnHandler = selectHandlers.find(h => h.idx === supplyIdx);
+      assert.ok(selectBtnHandler, 'Select button handler for Supply class must exist');
+      selectBtnHandler.fn();
+      await new Promise(r => setTimeout(r, 30));
+
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 3 (13/12)'), 'Right pane must render assigned Supply Buổi 3');
+      assert.ok(sessionsContainer.innerHTML.includes('★ Bạn dạy thay (Supply)'), 'Right pane must highlight Supply session');
+      assert.ok(sessionsContainer.innerHTML.includes('data-session-idx="2"'), 'Original index 2 (Buổi 3) must be preserved');
+      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 1 (13/12)'), 'Non-Supply Buổi 1 must be hidden in Supply class');
+      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 2 (13/12)'), 'Non-Supply Buổi 2 must be hidden in Supply class');
+      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 4 (13/12)'), 'Non-Supply Buổi 4 must be hidden in Supply class');
+
+      assert.strictEqual(sessionClickHandlers.length, 1, 'Only 1 View button rendered for 1 Supply session');
+      sessionClickHandlers[0]();
+      await new Promise(r => setTimeout(r, 20));
+      selectedSessionPayload = globalThis.__testSelectedSession;
+      assert.deepStrictEqual(selectedSessionPayload, { classCode: 'TK-ROB-PREB40', sessionNumber: 3 });
+    } finally {
+      delete globalThis.__testSelectedSession;
+      global.window = prevWindow;
+      global.document = prevDocument;
+      global.localStorage = prevLocalStorage;
+    }
+
+    // Also verify googleSheetsClient Final Project rejects isSupply
+    const rawSheets = fs.readFileSync(path.join(ROOT, 'js/services/googleSheetsClient.js'), 'utf8');
+    const stubCur = `data:text/javascript;base64,${Buffer.from('export const curriculumService = { extractCourseCode: () => "JSA" };', 'utf8').toString('base64')}`;
+    const patchedSheets = rawSheets.replace("from './curriculum.js'", `from '${stubCur}'`);
+    const sheetsMod = await import(`data:text/javascript;base64,${Buffer.from(patchedSheets, 'utf8').toString('base64')}`);
+    const fpCheck = sheetsMod.checkFinalProjectEligibility({ classCode: 'PVT-JSA33', isSupply: true }, { sessionNumber: 12 });
+    assert.strictEqual(fpCheck.eligible, false, 'Final Project must reject isSupply classes');
+  });
+
+  // 52. LEC vs Supply deep edge cases: GetClassById fallback preservation, empty supplySessions, mixed expired+active Supply, otherSupply on LEC, token profile preservation, pagination
+  await runTest('LEC vs Supply deep fixes: GetClassById fallback, unassigned Supply, multiple Supply sessions, otherSupply on LEC, profile hydration & pagination', async () => {
+    const store = {};
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const me = { id: 't-tuanna3', user: 'u-tuanna3', username: 'tuanna3', email: 'tuanna3@mindx.edu.vn', fullName: 'Nguyễn Anh Tuấn' };
+    const other = { id: 't-dungvd', user: 'u-dungvd', username: 'dungvd', email: 'dungvd@mindx.edu.vn', fullName: 'Văn Đình Dũng' };
+    const supOther = { id: 't-minhnh', user: 'u-minhnh', username: 'minhnh', email: 'minhnh@mindx.edu.vn', fullName: 'Nguyễn Hoàng Minh' };
+
+    const nowMs = Date.parse('2026-12-18T02:00:00.000Z');
+    const buildSlot = (idx, startIso, teachers, studentAttendance = []) => {
+      const startMs = Date.parse(startIso);
+      const endMs = startMs + 2 * 60 * 60 * 1000;
+      return {
+        _id: `slot-${idx + 1}`,
+        index: idx,
+        date: new Date(startMs).toISOString(),
+        startTime: new Date(startMs).toISOString(),
+        endTime: new Date(endMs).toISOString(),
+        teachers,
+        teacherAttendance: [],
+        studentAttendance
+      };
+    };
+
+    // 1. Class where me is LEC, and slot #5 (16/12, within 2 days) was taught by another Supply teacher without comment yet
+    const lecWithOtherSupply = {
+      id: 'cls-lec-other-sup',
+      name: 'PVT-ROB-ARMA26',
+      status: 'RUNNING',
+      course: { name: 'Robotics ARM A' },
+      teachers: [{ _id: 'ct-lec', isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: [
+        buildSlot(0, '2026-12-09T03:00:00.000Z', [{ isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }], [
+          { _id: 'a-1', student: { id: 's-1', fullName: 'HV 1' }, status: 'PRESENT', comment: '<p>Tốt</p>', sendCommentStatus: 'SENT' }
+        ]),
+        buildSlot(4, '2026-12-16T03:00:00.000Z', [{ isActive: true, teacher: supOther, role: { shortName: 'SUP', name: 'Supply' } }], [
+          { _id: 'a-5', student: { id: 's-1', fullName: 'HV 1' }, status: 'PRESENT', comment: '', sendCommentStatus: null }
+        ])
+      ]
+    };
+
+    // 2. Class where me is Supply at class-level ONLY (unassigned slots yet)
+    const supplyUnassigned = {
+      id: 'cls-sup-unassigned',
+      name: 'QT-C4K-JSB10',
+      status: 'RUNNING',
+      course: { name: 'Web Basic' },
+      teachers: [{ _id: 'ct-sup', isActive: true, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }],
+      slots: [
+        buildSlot(0, '2026-12-16T03:00:00.000Z', [{ isActive: true, teacher: other, role: { shortName: 'LEC', name: 'Lecturer' } }], [
+          { _id: 'a-u1', student: { id: 's-2', fullName: 'HV 2' }, status: 'PRESENT', comment: '', sendCommentStatus: null }
+        ])
+      ]
+    };
+
+    // 3. Class where me had 1 expired Supply slot (#2 on 01/12) and 1 active Supply slot (#4 on 17/12)
+    const supplyMixedSlots = {
+      id: 'cls-sup-mixed',
+      name: 'TK-C4K-JSA05',
+      status: 'RUNNING',
+      course: { name: 'Web Advance' },
+      teachers: [],
+      slots: [
+        buildSlot(0, '2026-11-24T03:00:00.000Z', [{ isActive: true, teacher: other, role: { shortName: 'LEC', name: 'Lecturer' } }], []),
+        buildSlot(1, '2026-12-01T03:00:00.000Z', [{ isActive: true, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }], [
+          { _id: 'a-m2', student: { id: 's-3', fullName: 'HV 3' }, status: 'PRESENT', comment: '<p>Done</p>', sendCommentStatus: 'SENT' }
+        ]),
+        buildSlot(2, '2026-12-08T03:00:00.000Z', [{ isActive: true, teacher: other, role: { shortName: 'LEC', name: 'Lecturer' } }], []),
+        buildSlot(3, '2026-12-17T08:00:00.000Z', [{ isActive: true, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }], [
+          { _id: 'a-m4', student: { id: 's-3', fullName: 'HV 3' }, status: 'PRESENT', comment: '', sendCommentStatus: null }
+        ])
+      ]
+    };
+
+    // Build 100 filler classes for page 0 + 1 Supply class on page 1 to verify pagination
+    const page0Classes = Array.from({ length: 100 }, (_, i) => (
+      i === 0 ? lecWithOtherSupply : (i === 1 ? supplyUnassigned : {
+        id: `cls-filler-${i}`,
+        name: `PVT-ROB-F${i}`,
+        status: 'FINISHED',
+        endDate: '2025-01-01T00:00:00.000Z',
+        teachers: [{ isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }],
+        slots: []
+      })
+    ));
+
+    let getClassesPages = [];
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'FindInfoInRoleById') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: { users: { findInfoInRoleById: { info: { id: me.id, email: me.email, username: me.username, fullName: me.fullName } } } }
+          })
+        };
+      }
+      if (body.operationName === 'GetClasses') {
+        if (body.variables.statusIn?.includes('FINISHED')) {
+          assert.ok(body.variables.endDateFrom);
+          return { ok: true, json: async () => ({ data: { classes: { data: [] } } }) };
+        }
+        getClassesPages.push(body.variables.pageIndex);
+        if (body.variables.pageIndex === 0) {
+          return { ok: true, status: 200, json: async () => ({ data: { classes: { data: page0Classes, pagination: { total: 101 } } } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { data: [supplyMixedSlots], pagination: { total: 101 } } } }) };
+      }
+      if (body.operationName === 'GetClassById') {
+        // Simulate schema fallback or stripped teachers on GetClassById
+        if (body.query.includes('teacherAttendance')) {
+          return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Cannot query field "teacherAttendance" on type "Slot"' }] }) };
+        }
+        if (body.variables.id === 'cls-lec-other-sup') {
+          return { ok: true, status: 200, json: async () => ({ data: { classesById: lecWithOtherSupply } }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              classesById: {
+                id: 'cls-sup-unassigned',
+                name: 'QT-C4K-JSB10',
+                slots: supplyUnassigned.slots,
+                students: []
+              }
+            }
+          })
+        };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ user_id: me.user, email: me.email, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+    // Simulate webRequest capturing teacherId before FindInfoInRoleById ran
+    await client.saveTeacherId(me.id);
+    // Token refresh must NOT wipe out username/fullName once hydrated
+    const scanRes = await client.scanClasses({ status: 'running', now: nowMs });
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+    const storedAfterRefresh = await client.getStoredAuth();
+    assert.strictEqual(storedAfterRefresh.username, me.username, 'saveJwtToken must preserve username for same user');
+    assert.strictEqual(storedAfterRefresh.fullName, me.fullName, 'saveJwtToken must preserve fullName for same user');
+
+    assert.deepStrictEqual(getClassesPages, [0, 1], 'scanClasses must paginate past 100 items');
+    const clsLec = scanRes.classes.find(c => c.id === 'cls-lec-other-sup');
+    const clsUnassigned = scanRes.classes.find(c => c.id === 'cls-sup-unassigned');
+    const clsMixed = scanRes.classes.find(c => c.id === 'cls-sup-mixed');
+
+    assert.ok(clsLec && clsLec.isLec && !clsLec.isSupply);
+    assert.deepStrictEqual(clsLec.otherSupplySessions, [5]);
+    assert.strictEqual(clsLec.commentStatus.state, 'done', 'LEC must NOT be flagged unfilled for slot #5 taught by another Supply teacher');
+
+    assert.ok(!clsUnassigned, 'Không hiển thị Supply chưa có buổi');
+    assert.ok(clsMixed && clsMixed.isSupply);
+    assert.deepStrictEqual(clsMixed.supplySessions, [4, 2].sort((a, b) => a - b));
+    assert.deepStrictEqual(clsMixed.activeSupplySessions, [4], 'Chỉ giữ buổi dạy thay chưa quá 7 ngày');
+    assert.strictEqual(clsMixed.commentStatus.sessionNumber, 4, 'Active Supply slot #4 must drive commentStatus');
+
+    // GetClassById fallback to BASE + knownRoleMeta preservation
+    const sessUnassigned = await client.selectClassAndScanSessions('cls-sup-unassigned', {
+      isSupply: true,
+      supplySessions: [],
+      isSupplyCompleted: false,
+      supplyExpiryMs: null
+    });
+    assert.strictEqual(sessUnassigned.classMeta.isSupply, true, 'knownRoleMeta must preserve Supply when GetClassById lacks teachers');
+
+    const sessLec = await client.selectClassAndScanSessions('cls-lec-other-sup');
+    const s5 = sessLec.sessions.find(s => s.sessionNumber === 5);
+    assert.strictEqual(s5.taughtByOtherSupply, true);
+    assert.strictEqual(s5.otherSupplyTeacherName, 'Nguyễn Hoàng Minh');
+    assert.strictEqual(s5.slotRole, 'OTHER_SUPPLY');
+  });
+
+  // 53. Classes Unified List UI: Tất cả / Ưu tiên fill, distinct LEC (blue) vs Supply (yellow) color pills, right-pane Supply toggle
+  await runTest('Classes UI renders unified list with Tất cả / Ưu tiên fill, distinct LEC/Supply color badges & Supply reference toggle', async () => {
+    const prevDocument = global.document;
+    const prevLocalStorage = global.localStorage;
+    const prevWindow = global.window;
+
+    const lsStore = {};
+    global.window = {};
+    global.localStorage = {
+      getItem: (k) => (k in lsStore ? lsStore[k] : null),
+      setItem: (k, v) => { lsStore[k] = String(v); },
+      removeItem: (k) => { delete lsStore[k]; }
+    };
+
+    const listeners = {};
+    const makeEl = (id) => ({
+      id,
+      innerHTML: '',
+      textContent: '',
+      disabled: false,
+      style: {},
+      tabIndex: 0,
+      attrs: {},
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      addEventListener(ev, fn) { (listeners[id] = listeners[id] || {})[ev] = fn; },
+      focus() {}
+    });
+
+    const toggleSupplyBtn = makeEl('btn-toggle-supply-all-sessions');
+    const classesContainer = makeEl('classes-list-cards');
+    const selectHandlers = {};
+    classesContainer.querySelectorAll = (sel) => {
+      if (sel === '.btn-select-class') {
+        const matches = Array.from(classesContainer.innerHTML.matchAll(/class="btn[^"]*btn-select-class"[^>]*data-class-idx="(\d+)"/g));
+        return matches.map(m => ({
+          getAttribute: (attr) => (attr === 'data-class-idx' ? m[1] : null),
+          addEventListener: (_ev, fn) => { selectHandlers[m[1]] = fn; }
+        }));
+      }
+      return [];
+    };
+
+    const sessionsContainer = makeEl('sessions-list-cards');
+    sessionsContainer.querySelectorAll = () => [];
+    const countBadge = makeEl('classes-count-badge');
+    const allBtn = makeEl('btn-classes-view-all');
+    allBtn.attrs['data-view-mode'] = 'all';
+    const priorityBtn = makeEl('btn-classes-view-priority');
+    priorityBtn.attrs['data-view-mode'] = 'priority';
+    const viewToolbar = makeEl('classes-view-toolbar');
+    viewToolbar.querySelectorAll = () => [allBtn, priorityBtn];
+    const selectedBadge = makeEl('selected-class-code-badge');
+
+    const elMap = {
+      'btn-toggle-supply-all-sessions': toggleSupplyBtn,
+      'classes-view-toolbar': viewToolbar,
+      'btn-classes-view-all': allBtn,
+      'btn-classes-view-priority': priorityBtn,
+      'classes-list-cards': classesContainer,
+      'sessions-list-cards': sessionsContainer,
+      'classes-count-badge': countBadge,
+      'selected-class-code-badge': selectedBadge
+    };
+
+    global.document = {
+      getElementById: (id) => elMap[id] || null,
+      querySelectorAll: () => []
+    };
+
+    const nowMs = Date.parse('2026-12-18T02:00:00.000Z');
+    const mockClasses = [
+      {
+        id: 'c-lec-1', roleResolved: true,
+        classId: 'c-lec-1',
+        classCode: 'PVT-ROB-ARMA26',
+        title: 'PVT-ROB-ARMA26 — Robotics ARM A',
+        isSupply: false,
+        isLec: true,
+        otherSupplySessions: [2],
+        otherSupplyBySession: { 2: 'Cô Hoa' },
+        commentStatus: { state: 'done', sessionNumber: 3, needsComment: false }
+      },
+      {
+        id: 'c-sup-1', roleResolved: true,
+        classId: 'c-sup-1',
+        classCode: 'TK-C4K-JSA05',
+        title: 'TK-C4K-JSA05 — Web Advance',
+        isSupply: true,
+        isLec: false,
+        supplySessions: [2],
+        activeSupplySessions: [2],
+        isSupplyCompleted: false,
+        supplyExpiryMs: nowMs + 5 * 24 * 60 * 60 * 1000,
+        commentStatus: { state: 'pending', sessionNumber: 2, deadlineMs: nowMs + 12 * 3600 * 1000, missingCount: 3, needsComment: true }
+      }
+    ];
+    const mockSessionsByClass = {
+      'c-lec-1': [
+        { sessionNumber: 1, title: 'Buổi 1', isAvailable: true, isCompleted: true },
+        { sessionNumber: 2, title: 'Buổi 2', isAvailable: true, isCompleted: false, taughtByOtherSupply: true, otherSupplyTeacherName: 'Cô Hoa' }
+      ],
+      'c-sup-1': [
+        { sessionNumber: 1, title: 'Buổi 1 (LEC)', isAvailable: true, isCompleted: true },
+        { sessionNumber: 2, title: 'Buổi 2 (Supply)', isAvailable: true, isCompleted: false, isMySupplySlot: true }
+      ]
+    };
+
+    const rawClassesJs = fs.readFileSync(path.join(ROOT, 'js/tabs/classes.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl);
+    const stubMain = `data:text/javascript;base64,${Buffer.from('export function switchTab() {}', 'utf8').toString('base64')}`;
+    const stubStudents = `data:text/javascript;base64,${Buffer.from('export function setSelectedClassAndSession() {} export function resetStudentsWorkspace() {}', 'utf8').toString('base64')}`;
+    const stubToast = `data:text/javascript;base64,${Buffer.from('export const toast = { success(){}, warning(){}, error(){} };', 'utf8').toString('base64')}`;
+    const stubGuard = `data:text/javascript;base64,${Buffer.from('export async function handleSessionExpiredIfAny() { return false; }', 'utf8').toString('base64')}`;
+    const stubIcons = `data:text/javascript;base64,${Buffer.from('export const ICONS = { lock: () => "", folderOpen: () => "", clipboardList: () => "" };', 'utf8').toString('base64')}`;
+    const stubSheets = `data:text/javascript;base64,${Buffer.from('export async function cleanupExpiredClassSheets() {}', 'utf8').toString('base64')}`;
+    const stubBridge = `data:text/javascript;base64,${Buffer.from(
+      `let lastCid = '';
+       export async function apiRequest(url, opts = {}) {
+         if (url.includes('/classes/select')) { lastCid = JSON.parse(opts.body).classId; return { success: true }; }
+         if (url.includes('/sessions')) { return { success: true, sessions: (${JSON.stringify(mockSessionsByClass)})[lastCid] || [] }; }
+         if (url.includes('/classes?')) { return { success: true, classes: ${JSON.stringify(mockClasses)}, updatedAt: ${nowMs} }; }
+         return { success: true };
+       }
+       export async function getCachedClasses() { return null; }
+       export async function setCachedClasses() {}
+       export async function getCachedSessions() { return null; }`,
+      'utf8'
+    ).toString('base64')}`;
+
+    const patched = rawClassesJs
+      .replace("from '../main.js'", `from '${stubMain}'`)
+      .replace("from './students.js'", `from '${stubStudents}'`)
+      .replace("from '../services/toast.js'", `from '${stubToast}'`)
+      .replace("from '../services/sessionGuard.js'", `from '${stubGuard}'`)
+      .replace("from '../services/icons.js'", `from '${stubIcons}'`)
+      .replace("from '../services/apiBridge.js'", `from '${stubBridge}'`)
+      .replace("from '../services/googleSheetsClient.js'", `from '${stubSheets}'`);
+    const classesMod = await import(`data:text/javascript;base64,${Buffer.from(patched, 'utf8').toString('base64')}`);
+
+    try {
+      await classesMod.initClassesTab();
+      await new Promise(r => setTimeout(r, 25));
+
+      // Single unified list: both classes rendered with distinct role colors below class title
+      assert.strictEqual(countBadge.textContent, '2');
+      assert.ok(classesContainer.innerHTML.includes('PVT-ROB-ARMA26'), 'Unified list must show LEC class');
+      assert.ok(classesContainer.innerHTML.includes('TK-C4K-JSA05'), 'Unified list must show Supply class');
+      assert.ok(classesContainer.innerHTML.includes('class="tag tag-blue"'), 'LEC badge must use blue tag');
+      assert.ok(classesContainer.innerHTML.includes('class="tag tag-yellow"'), 'Supply badge must use yellow tag');
+      assert.ok(priorityBtn.innerHTML.includes('1'), 'Ưu tiên fill pill must count unfilled class');
+
+      // Select LEC class -> check Buổi 2 shows GV khác dạy thay & Supply toggle hidden
+      selectHandlers['0']();
+      await new Promise(r => setTimeout(r, 25));
+      assert.ok(sessionsContainer.innerHTML.includes('GV khác dạy thay (Cô Hoa)'), 'LEC session taught by another Supply must show label');
+      assert.strictEqual(toggleSupplyBtn.style.display, 'none', 'Toggle Supply reference button must be hidden for LEC class');
+
+      // Switch view mode to Ưu tiên fill & verify unfilled Supply ranks first
+      listeners['btn-classes-view-priority'].click();
+      assert.ok(classesContainer.innerHTML.indexOf('TK-C4K-JSA05') < classesContainer.innerHTML.indexOf('PVT-ROB-ARMA26'), 'Unfilled class must sort first in Priority mode');
+
+      // Select Supply class -> shows only Supply Buổi 2, toggle reveals reference Buổi 1
+      selectHandlers['1']();
+      await new Promise(r => setTimeout(r, 25));
+      assert.strictEqual(toggleSupplyBtn.style.display, 'inline-flex');
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 2 (Supply)'));
+      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 1 (LEC)'), 'Reference LEC session must be hidden by default');
+
+      listeners['btn-toggle-supply-all-sessions'].click();
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 1 (LEC)'));
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi của LEC (tham khảo)'));
+    } finally {
+      global.window = prevWindow;
+      global.document = prevDocument;
+      global.localStorage = prevLocalStorage;
+    }
+  });
+
+  // 54. TeacherPoint validation + apiBridge teacherKey isolation + Zalo skips Supply workspace
+  await runTest('TeacherPoint rejects isSupply, apiBridge scopes cache by teacherKey, Zalo ignores Supply workspace', async () => {
+    const rawTpClient = fs.readFileSync(path.join(ROOT, 'js/services/teacherPointClient.js'), 'utf8');
+    const tpUrl = `data:text/javascript;base64,${Buffer.from(rawTpClient, 'utf8').toString('base64')}`;
+    const { teacherPointClient } = await import(tpUrl);
+
+    const tpCheckSup = teacherPointClient.validateEligibility('PVT-ROB-ARMA26', 4, { isSupply: true });
+    assert.strictEqual(tpCheckSup.eligible, false);
+    assert.strictEqual(tpCheckSup.isSupply, true);
+    const tpCheckLec = teacherPointClient.validateEligibility('PVT-ROB-ARMA26', 4, { isSupply: false });
+    assert.strictEqual(tpCheckLec.eligible, true);
+
+    // apiBridge teacherKey cache isolation & role-blind DOM guard
+    const store = {};
+    let currentTeacherKey = 'teacher-A';
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (k) => ({ [k]: store[k] }),
+          set: async (obj) => Object.assign(store, obj)
+        }
+      },
+      runtime: {
+        lastError: null,
+        sendMessage: (msg, cb) => {
+          if (msg.type === 'API_GET_CLASSES') {
+            cb({ success: true, classes: [{ id: `cls-${currentTeacherKey}`, roleResolved: true, isLec: true }], teacherKey: currentTeacherKey });
+          } else {
+            cb({ success: true });
+          }
+        }
+      }
+    };
+    const rawBridge = fs.readFileSync(path.join(ROOT, 'js/services/apiBridge.js'), 'utf8').replace('./classVisibility.js', visibilityUrl)
+      .replace("import { geminiClient } from './geminiClient.js';", 'const geminiClient = {};')
+      .replace("import { teacherPointClient } from './teacherPointClient.js';", 'const teacherPointClient = {};')
+      .replace("import { curriculumService } from './curriculum.js';", 'const curriculumService = {};');
+    const bridgeMod = await import(`data:text/javascript;base64,${Buffer.from(rawBridge, 'utf8').toString('base64')}`);
+
+    const resA = await bridgeMod.apiRequest('/api/automation/classes?status=running');
+    assert.strictEqual(resA.classes[0].id, 'cls-teacher-A');
+    const hitA = await bridgeMod.getCachedClasses(bridgeMod.CACHE_TTL_MS, { teacherKey: 'teacher-A' });
+    assert.ok(hitA && hitA.classes[0].id === 'cls-teacher-A');
+    const missB = await bridgeMod.getCachedClasses(bridgeMod.CACHE_TTL_MS, { teacherKey: 'teacher-B' });
+    assert.strictEqual(missB, null, 'Cache must isolate different LMS teacher accounts');
+
+    // Zalo ignores Supply in mindx_last_active_workspace
+    const prevDoc = global.document;
+    const prevLs = global.localStorage;
+    const prevWin = global.window;
+    const prevFetch = global.fetch;
+    const lsMap = {
+      mindx_last_active_workspace: JSON.stringify({
+        cls: { classCode: 'TK-C4K-JSA05', isSupply: true },
+        session: { sessionNumber: 2 }
+      })
+    };
+    global.window = { __mindxActiveClassCode: 'TK-C4K-JSA05', __mindxActiveIsSupply: true };
+    global.localStorage = {
+      getItem: (k) => (k in lsMap ? lsMap[k] : null),
+      setItem: (k, v) => { lsMap[k] = String(v); },
+      removeItem: (k) => { delete lsMap[k]; }
+    };
+    const classInp = { value: '', dataset: {}, addEventListener() {} };
+    global.document = {
+      getElementById: (id) => (id === 'input-zalo-class-code' ? classInp : null),
+      querySelectorAll: () => []
+    };
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ courses: { ARMA: { code: 'ARMA', name: 'Robotics ARM A', category: 'ROB', sessions: [] } } })
+    });
+    const rawCur = fs.readFileSync(path.join(ROOT, 'js/services/curriculum.js'), 'utf8');
+    const curUrl = `data:text/javascript;base64,${Buffer.from(rawCur, 'utf8').toString('base64')}`;
+    const rawToast = 'export const toast = { success(){}, warning(){}, error(){} };';
+    const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+      .replace("from '../services/curriculum.js'", `from '${curUrl}'`)
+      .replace("from '../services/toast.js'", `from '${toastUrl}'`);
+    const zaloMod = await import(`data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`);
+    try {
+      await zaloMod.initZaloTab();
+      assert.notStrictEqual(classInp.value, 'TK-C4K-JSA05', 'Zalo must NOT auto-load a Supply class from workspace');
+    } finally {
+      global.document = prevDoc;
+      global.localStorage = prevLs;
+      global.window = prevWin;
+      global.fetch = prevFetch;
+    }
+  });
+
+  // 55. Root-cause regressions for PVT-JSA30-HB / PVT-JSA33: FindInfoInRoleById Forbidden + mindx_lms_config fallback,
+  // inactive Supply entry fallback, stripped GetClasses -> GetClassById hydration, & DOM hydrateClassesRoles expiry
+  await runTest('PVT-JSA30-HB / PVT-JSA33 root-cause fixes: fallback identity, isActive=false Supply, GetClassById hydration & DOM retention', async () => {
+    const store = {
+      mindx_lms_config: { url: 'https://lms.mindx.edu.vn', email: 'tuanna3@mindx.edu.vn', name: 'Nguyễn Anh Tuấn', pass: 'enc:v1:stub' }
+    };
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const me = { id: 't-tuanna3', user: 'u-tuanna3', username: 'tuanna3', email: 'tuanna3@mindx.edu.vn', fullName: 'Nguyễn Anh Tuấn' };
+    const dungvd = { id: 't-dungvd', user: 'u-dungvd', username: 'dungvd', email: 'dungvd@mindx.edu.vn', fullName: 'Văn Đình Dũng' };
+    const nowMs = Date.parse('2026-12-18T02:15:00.000Z');
+
+    const makeSlot = (idx, startIso, teachers) => ({
+      _id: `slot-${idx + 1}`,
+      index: idx,
+      date: startIso,
+      startTime: startIso,
+      endTime: new Date(Date.parse(startIso) + 2 * 3600000).toISOString(),
+      teachers,
+      teacherAttendance: [],
+      studentAttendance: []
+    });
+
+    // 1. PVT-JSA30-HB (#8 Supply 10/11 marked isActive: false; dungvd LEC on #1..#7, #9..#10)
+    const jsa30InactiveSup = {
+      id: 'cls-jsa30-hb',
+      name: 'PVT-JSA30-HB',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Advance' },
+      teachers: [{ _id: 'ct-dung', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: [
+        ...Array.from({ length: 7 }, (_, i) => makeSlot(i, '2026-10-01T02:00:00.000Z', [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }])),
+        makeSlot(7, '2026-11-10T02:00:00.000Z', [{ isActive: false, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }]),
+        makeSlot(8, '2026-12-15T02:00:00.000Z', [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }]),
+        makeSlot(9, '2026-12-22T02:00:00.000Z', [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }])
+      ]
+    };
+
+    // 2. PVT-JSA33 stripped in GetClasses (no slots returned) -> must hydrate via GetClassById
+    const jsa33ListStub = {
+      id: 'cls-jsa33-real',
+      name: 'PVT-JSA33',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Advance' },
+      teachers: [{ _id: 'ct-dung-2', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: []
+    };
+    const jsa33Full = {
+      ...jsa33ListStub,
+      slots: [
+        makeSlot(0, '2026-11-08T02:00:00.000Z', [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }]),
+        makeSlot(1, '2026-11-15T02:00:00.000Z', [{ isActive: true, teacher: me, role: { shortName: 'SUP', name: 'Supply' } }]),
+        ...Array.from({ length: 7 }, (_, i) => makeSlot(i + 2, '2026-12-20T02:00:00.000Z', [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }]))
+      ]
+    };
+
+    // 3. Active LEC class (my class)
+    const activeLec = {
+      id: 'cls-my-lec',
+      name: 'PVT-ROB-ARMA25',
+      status: 'RUNNING',
+      course: { name: 'Robotics ARM A' },
+      teachers: [{ _id: 'ct-me', isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: [
+        makeSlot(0, '2026-12-16T02:00:00.000Z', [{ isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }])
+      ]
+    };
+
+    let getClassByIdCalls = [];
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'FindInfoInRoleById') {
+        // Simulate LMS Forbidden on FindInfoInRoleById
+        return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Forbidden' }] }) };
+      }
+      if (body.operationName === 'GetClasses') {
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { data: [jsa30InactiveSup, jsa33ListStub, activeLec], pagination: { total: 3 } } } }) };
+      }
+      if (body.operationName === 'GetClassById') {
+        getClassByIdCalls.push(body.variables.id);
+        if (body.variables.id === 'cls-jsa33-real') {
+          return { ok: true, status: 200, json: async () => ({ data: { classesById: jsa33Full } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: { classesById: activeLec } }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    // JWT only has Firebase UID + personal Gmail (different from MindX email), FindInfoInRoleById returns Forbidden
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ user_id: 'firebase-uid-only', email: 'personal.gmail@gmail.com', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    const scanRes = await client.scanClasses({ status: 'running', now: nowMs });
+    assert.strictEqual(scanRes.success, true);
+    const scannedIds = scanRes.classes.map(c => c.id);
+    assert.ok(!scannedIds.includes('cls-jsa30-hb'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(!scannedIds.includes('cls-jsa33-real'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(scannedIds.includes('cls-my-lec'), 'My active LEC class resolved via mindx_lms_config fallback must stay visible');
+    assert.ok(getClassByIdCalls.includes('cls-jsa33-real'), 'GetClassById hydration must be called for unresolved class');
+
+    // Verify DOM fallback hydration (`hydrateClassesRoles`) removes expired PVT-JSA33 from role-blind DOM list
+    const domBlindList = [
+      { id: 'cls-jsa33-real', classId: 'cls-jsa33-real', code: 'PVT-JSA33', statusText: 'Running', roleResolved: false },
+      { id: 'cls-my-lec', classId: 'cls-my-lec', code: 'PVT-ROB-ARMA25', statusText: 'Running', roleResolved: false }
+    ];
+    const domHydrated = await client.hydrateClassesRoles(domBlindList, { status: 'running', now: nowMs });
+    assert.strictEqual(domHydrated.roleResolved, true);
+    assert.deepStrictEqual(domHydrated.classes.map(c => c.id), ['cls-my-lec'], 'Loại Supply cũ cả khi đọc từ DOM');
+  });
+
+  // 56. Guard OTHER_LEC (class owned by dungvd LEC) + GetClassById Forbidden + Sheet cleanup for disqualified classes
+  await runTest('OTHER_LEC guard excludes classes owned by another LEC even on Forbidden/null role & purges Final Project Sheet', async () => {
+    const store = {
+      mindx_final_project_sheets: {
+        'PVT-JSA30-HB': { spreadsheetId: 'sheet-jsa30', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-jsa30' },
+        'PVT-JSI20-HB': { spreadsheetId: 'sheet-jsi20', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-jsi20' }
+      }
+    };
+    global.chrome = {
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (Array.isArray(keys)) {
+              const out = {};
+              keys.forEach(k => { if (k in store) out[k] = store[k]; });
+              return out;
+            }
+            if (typeof keys === 'string') return keys in store ? { [keys]: store[keys] } : {};
+            return { ...store };
+          },
+          set: async (obj) => { Object.assign(store, obj); }
+        }
+      },
+      runtime: {
+        getManifest: () => ({ oauth2: { client_id: 'real-client-id.apps.googleusercontent.com' } }),
+        lastError: { message: 'No silent auth' }
+      },
+      identity: {
+        getAuthToken: (_opts, cb) => cb(null)
+      },
+      tabs: { query: async () => [] }
+    };
+
+    const me = { id: 't-tuanna3', user: 'u-tuanna3', username: 'tuanna3', email: 'tuanna3@mindx.edu.vn', fullName: 'Nguyễn Anh Tuấn' };
+    const dungvd = { id: 't-dungvd', user: 'u-dungvd', username: 'dungvd', email: 'dungvd@mindx.edu.vn', fullName: 'Văn Đình Dũng' };
+    const nowMs = Date.parse('2026-12-18T02:27:00.000Z');
+
+    // Case A: PVT-JSA30-HB where cls.teachers has tuanna3 (role: null) + dungvd (LEC), GetClasses omits slots -> GetClassById provides slot proof of dungvd LEC
+    const jsa30NullRoleOtherLec = {
+      id: 'cls-jsa30-forbid',
+      name: 'PVT-JSA30-HB',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Advance' },
+      teachers: [
+        { _id: 'ct-1', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } },
+        { _id: 'ct-2', isActive: true, teacher: me, role: null }
+      ],
+      slots: []
+    };
+    const jsa30HydratedSlots = [
+      { _id: 'j30-1', index: 0, date: '2026-10-01T02:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] },
+      { _id: 'j30-2', index: 1, date: '2026-10-08T02:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] },
+      { _id: 'j30-8', index: 7, date: '2026-11-10T02:00:00.000Z', teachers: [{ isActive: true, teacher: { id: 'other-sup', username: 'unknown' }, role: { shortName: 'SUP', name: 'Supply' } }] },
+      { _id: 'j30-9', index: 8, date: '2026-12-15T02:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] }
+    ];
+
+    // Case B: PVT-JSA33 where dungvd is LEC across slots and tuanna3 wasn't matched (GetClassById fails Forbidden)
+    const jsa33UnmatchedOtherLec = {
+      id: 'cls-jsa33-forbid',
+      name: 'PVT-JSA33',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Advance' },
+      teachers: [{ _id: 'ct-3', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: [
+        { _id: 's1', index: 0, date: '2026-11-08T02:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] },
+        { _id: 's2', index: 1, date: '2026-11-15T02:00:00.000Z', teachers: [{ isActive: true, teacher: { id: 'other-x', username: 'unknown' }, role: { shortName: 'SUP', name: 'Supply' } }] },
+        { _id: 's3', index: 2, date: '2026-11-22T02:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] }
+      ]
+    };
+
+    // Case C: Monday PXL co-taught / transferred class where another LEC exists on cls.teachers & 2 early slots, while me has 4 null-role slots -> must await LEC confirmation
+    const pxlMondayCoTaught = {
+      id: 'cls-pxl-monday',
+      name: 'PXL-ROB-SEMIA15',
+      status: 'RUNNING',
+      course: { name: 'Semi Robotics Advanced' },
+      teachers: [
+        { _id: 'ct-prev', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } },
+        { _id: 'ct-me-pxl', isActive: true, teacher: me, role: null }
+      ],
+      slots: [
+        { _id: 'px1', index: 0, date: '2026-11-16T10:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] },
+        { _id: 'px2', index: 1, date: '2026-11-23T10:00:00.000Z', teachers: [{ isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } }] },
+        { _id: 'px3', index: 2, date: '2026-11-30T10:00:00.000Z', teachers: [{ isActive: true, teacher: me, role: null }] },
+        { _id: 'px4', index: 3, date: '2026-12-07T10:00:00.000Z', teachers: [{ isActive: true, teacher: me, role: null }] },
+        { _id: 'px5', index: 4, date: '2026-12-14T10:00:00.000Z', teachers: [{ isActive: true, teacher: me, role: null }] },
+        { _id: 'px6', index: 5, date: '2026-12-21T10:00:00.000Z', teachers: [{ isActive: true, teacher: me, role: null }] }
+      ]
+    };
+
+    // Case D: Monday PXL C4K class where cls.teachers has coTeacher LEC + me (role: null) and slots lack teacher details (GetClassById returns Forbidden) -> must await LEC confirmation
+    const pxlMondayEmptySlots = {
+      id: 'cls-pxl-jsi12',
+      name: 'PXL-C4K-JSI12-HB',
+      status: 'RUNNING',
+      course: { name: 'Web Developer Intensive' },
+      teachers: [
+        { _id: 'ct-co', isActive: true, teacher: dungvd, role: { shortName: 'LEC', name: 'Lecturer' } },
+        { _id: 'ct-me-2', isActive: true, teacher: me, role: null }
+      ],
+      slots: []
+    };
+
+    // Case E: Real own C4K class PVT-JSI20-HB (FINISHED within 7 days)
+    const ownJsi20 = {
+      id: 'cls-jsi20',
+      name: 'PVT-JSI20-HB',
+      status: 'FINISHED',
+      endDate: '2026-12-15T04:00:00.000Z',
+      course: { name: 'Web Intensive' },
+      teachers: [{ _id: 'ct-me', isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }],
+      slots: [
+        { _id: 's14', index: 13, date: '2026-12-15T02:00:00.000Z', teachers: [{ isActive: true, teacher: me, role: { shortName: 'LEC', name: 'Lecturer' } }] }
+      ]
+    };
+
+    let hydratedReqIds = [];
+    global.LMS_GRAPHQL_QUERIES = require(path.join(ROOT, 'extension/lmsQueries.js'));
+    global.fetch = async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (body.operationName === 'FindInfoInRoleById') {
+        return { ok: true, status: 200, json: async () => ({ data: { users: { findInfoInRoleById: { info: me } } } }) };
+      }
+      if (body.operationName === 'GetClasses') {
+        return { ok: true, status: 200, json: async () => ({ data: { classes: { data: [jsa30NullRoleOtherLec, jsa33UnmatchedOtherLec, pxlMondayCoTaught, pxlMondayEmptySlots, ownJsi20], pagination: { total: 5 } } } }) };
+      }
+      if (body.operationName === 'GetClassById') {
+        hydratedReqIds.push(body.variables.id);
+        if (body.variables.id === 'cls-jsa30-forbid') {
+          return { ok: true, status: 200, json: async () => ({ data: { classesById: { ...jsa30NullRoleOtherLec, slots: jsa30HydratedSlots } } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Forbidden' }] }) };
+      }
+      throw new Error(`Unexpected op: ${body.operationName}`);
+    };
+
+    delete require.cache[require.resolve(path.join(ROOT, 'extension/lmsApiClient.js'))];
+    const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
+    client.resetContexts();
+
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ user_id: me.user, email: me.email, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+    await client.saveJwtToken(`${header}.${payload}.sig`);
+
+    const scanRes = await client.scanClasses({ status: 'running', now: nowMs });
+    assert.strictEqual(scanRes.success, true);
+    assert.ok(hydratedReqIds.includes('cls-jsa30-forbid'), 'Null-role class with another LEC must trigger GetClassById hydration');
+    const keptIds = scanRes.classes.map(c => c.id);
+    assert.ok(!keptIds.includes('cls-jsa30-forbid'), 'PVT-JSA30-HB with hydrated slot-level dungvd LEC + Supply must be excluded');
+    assert.ok(!keptIds.includes('cls-jsa33-forbid'), 'PVT-JSA33 with slot-level dungvd LEC + Supply must be excluded');
+    assert.ok(!keptIds.includes('cls-pxl-monday'), 'Không coi vai trò trống là LEC khi không xác minh được');
+    assert.ok(!keptIds.includes('cls-pxl-jsi12'), 'Phân loại theo phân công, không dùng ngày kết thúc buổi');
+    assert.ok(keptIds.includes('cls-jsi20'), 'Valid own LEC class PVT-JSI20-HB must stay visible');
+
+    // Verify Final Project eligibility & Sheet purge for disqualified classes without Drive auth
+    const rawSheets = fs.readFileSync(path.join(ROOT, 'js/services/googleSheetsClient.js'), 'utf8');
+    const stubCur = `data:text/javascript;base64,${Buffer.from('export const curriculumService = { extractCourseCode: () => "JSA" };', 'utf8').toString('base64')}`;
+    const sheetsMod = await import(`data:text/javascript;base64,${Buffer.from(rawSheets.replace("from './curriculum.js'", `from '${stubCur}'`), 'utf8').toString('base64')}`);
+
+    const otherLecCheck = sheetsMod.checkFinalProjectEligibility({ classCode: 'PVT-JSA30-HB', isOtherTeacherClass: true, isLec: false }, { sessionNumber: 12 });
+    assert.strictEqual(otherLecCheck.eligible, false, 'Final Project must reject OTHER_LEC class');
+    const progressCheck = sheetsMod.analyzeClassSessionProgress({ classCode: 'PVT-JSA30-HB', isOtherTeacherClass: true, isLec: false }, [{ sessionNumber: 12, isAvailable: true }], 10);
+    assert.strictEqual(progressCheck.isAtLeast10, false, 'analyzeClassSessionProgress must reject OTHER_LEC class');
+
+    const cleanupRes = await sheetsMod.cleanupExpiredClassSheets(
+      [{ classCode: 'PVT-JSI20-HB', isLec: true }],
+      [{ classCode: 'PVT-JSA30-HB', isOtherTeacherClass: true, isLec: false }]
+    );
+    assert.deepStrictEqual(cleanupRes.deletedCodes, ['PVT-JSA30-HB'], 'Disqualified JSA class sheet metadata must be purged even without Google auth');
+    assert.strictEqual(Boolean(store.mindx_final_project_sheets['PVT-JSA30-HB']), false);
+    assert.ok(store.mindx_final_project_sheets['PVT-JSI20-HB'], 'Valid own LEC class sheet must remain untouched');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed.`);

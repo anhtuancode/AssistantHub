@@ -475,9 +475,10 @@ textarea.form-control {
 }
 
 .tag-green { background: var(--accent-green-bg); color: var(--accent-green); }
-.tag-amber { background: var(--accent-amber-bg); color: var(--accent-amber); }
+.tag-amber,
+.tag-yellow { background: var(--accent-amber-bg); color: var(--accent-amber); border: 1px solid #FDE68A; }
 .tag-red { background: var(--accent-red-bg); color: var(--accent-red); }
-.tag-blue { background: var(--accent-blue-bg); color: var(--accent-blue); }
+.tag-blue { background: var(--accent-blue-bg); color: var(--accent-blue); border: 1px solid #BAE6FD; }
 .tag-purple { background: var(--accent-purple-bg); color: var(--accent-purple); }
 .tag-gray { background: #F1F5F9; color: #64748B; border: 1px solid #CBD5E1; }
 
@@ -1209,6 +1210,26 @@ textarea.form-control {
   border-color: #F59E0B;
   background: #FFFBEB;
   opacity: 1;
+}
+
+.session-card-item.session-card-reference {
+  background: #F8FAFC;
+  border-color: #E2E8F0;
+  opacity: 0.72;
+}
+
+.session-supply-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  color: #92400E;
+  font-size: 12px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 @media (hover: hover) {

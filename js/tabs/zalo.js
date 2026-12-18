@@ -178,23 +178,23 @@ function getTeacherNameFromConfig() {
 export async function initZaloTab(defaultCourse = null, defaultSession = null, defaultClassCode = null) {
   allCurriculaData = await curriculumService.getAllCourses();
 
-  // Đọc ngữ cảnh lớp & buổi học đang mở ở tab Học viên / Duyệt & Lưu
+  // Đọc ngữ cảnh lớp & buổi học đang mở ở tab Học viên / Duyệt & Lưu (bỏ qua lớp Supply vì không cần báo bài)
   let workspaceClassCode = '';
   let workspaceSessionNum = null;
   try {
     const lastRaw = localStorage.getItem('mindx_last_active_workspace');
     if (lastRaw) {
       const parsed = JSON.parse(lastRaw);
-      if (parsed && parsed.cls) {
+      if (parsed && parsed.cls && !parsed.cls.isSupply && !(parsed.cls.classExpiryMs && Date.now() >= parsed.cls.classExpiryMs)) {
         workspaceClassCode = (parsed.cls.classCode || parsed.cls.code || '').trim();
-      }
-      if (parsed && parsed.session && parsed.session.sessionNumber) {
-        workspaceSessionNum = parsed.session.sessionNumber;
+        if (parsed.session && parsed.session.sessionNumber) {
+          workspaceSessionNum = parsed.session.sessionNumber;
+        }
       }
     }
   } catch (_) {}
 
-  const activeWindowClass = (typeof window !== 'undefined' && window.__mindxActiveClassCode)
+  const activeWindowClass = (typeof window !== 'undefined' && window.__mindxActiveClassCode && !window.__mindxActiveIsSupply)
     ? String(window.__mindxActiveClassCode).trim()
     : '';
 
