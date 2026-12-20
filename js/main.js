@@ -1,18 +1,18 @@
 import { initWeeklyReport } from './tabs/weeklyReport.js';
 /**
- * MindX Assistant — Teacher Automation v1.2.0
+ * MindX Assistant — Teacher Automation v1.3.0
  * Main Application Orchestrator (ES Module)
  */
 
 import { initConfigTab } from './tabs/config.js';
 import { initClassesTab, openScheduledClass, preloadClassesTab, reloadClassesAfterLogin } from './tabs/classes.js';
-import { initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
+import { activeReportContext, flushDraft, initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
 import { initReviewTab, setReviewData } from './tabs/review.js';
-import { initCurriculumTab } from './tabs/curriculum.js';
-import { initZaloTab } from './tabs/zalo.js';
-import { initTeacherPointTab, preloadTeacherPointClasses, expireTeacherPoints } from './tabs/teacherPoint.js';
-import { initFinalProjectTab, preloadFinalProjectClasses, expireFinalProjects } from './tabs/finalProject.js';
-import { apiRequest } from './services/apiBridge.js';
+
+import { initLayout } from './layout.js';
+import { initTeacherPointTab, handleSelectRobClass, getTpHistoryKey, expireTeacherPoints } from './tabs/teacherPoint.js';
+import { initFinalProjectTab, handleSelectFilteredClass, expireFinalProjects } from './tabs/finalProject.js';
+
 
 import { initDashboard } from './tabs/dashboard.js';
 
@@ -56,6 +56,7 @@ const TAB_METADATA = {
 
 export function switchTab(tabId, params = null) {
   if (!TAB_METADATA[tabId]) return;
+  if (activeTab === 'tab-students') flushDraft();
   activeTab = tabId;
 
   // Cập nhật trạng thái sidebar buttons
@@ -91,26 +92,25 @@ export function switchTab(tabId, params = null) {
   // Khởi chạy controller của tab tương ứng
   if (tabId === 'tab-dashboard') {
     initDashboard(switchTab);
-  } else if (tabId === 'tab-config') {
-    initConfigTab();
   } else if (tabId === 'tab-classes') {
-    initClassesTab().then(() => { if (params?.classId && activeTab === tabId) openScheduledClass(params.classId); });
+    initClassesTab().then(() => { if (params?.classId && activeTab === tabId) openScheduledClass(params.classId,params.number); });
   } else if (tabId === 'tab-students') {
     initStudentsTab();
   } else if (tabId === 'tab-review') {
     initReviewTab();
   } else if (tabId === 'tab-curriculum') {
-    initCurriculumTab(params && params.courseCode ? params.courseCode : null);
+    import('./tabs/curriculum.js').then(m=>{ if(activeTab===tabId) m.initCurriculumTab(params?.courseCode); });
   } else if (tabId === 'tab-zalo') {
-    initZaloTab(
-      params && params.courseCode ? params.courseCode : null,
-      params && params.sessionNumber ? params.sessionNumber : null,
-      params && params.classCode ? params.classCode : null
-    );
+    params ||= activeReportContext();
+    import('./tabs/zalo.js').then(m=>{ if(activeTab===tabId) m.initZaloTab(params?.courseCode ?? null,params?.sessionNumber ?? null,params?.classCode ?? null); });
   } else if (tabId === 'tab-teacher-point') {
-    initTeacherPointTab();
+    initTeacherPointTab().then(()=>{
+      if (params?.code && activeTab===tabId) handleSelectRobClass(getTpHistoryKey(params.code,params.number));
+    });
   } else if (tabId === 'tab-final-project') {
-    initFinalProjectTab();
+    initFinalProjectTab().then(()=>{
+      if (params?.code && activeTab===tabId) handleSelectFilteredClass(params.code);
+    });
   }
 }
 
@@ -129,13 +129,8 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('mindx-login-success', async () => {
     setReviewData(null, null, '', []);
     await reloadClassesAfterLogin();
-    preloadFinalProjectClasses(true);
-    preloadTeacherPointClasses(true);
   });
-  Promise.resolve(preloadClassesTab()).finally(() => {
-    preloadFinalProjectClasses();
-    preloadTeacherPointClasses();
-  });
+  preloadClassesTab();
 
   // Gắn sự kiện chuyển tab trên Sidebar
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -147,6 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  initLayout();
   initConfigTab();
   switchTab('tab-dashboard');
 });

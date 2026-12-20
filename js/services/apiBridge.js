@@ -1,4 +1,4 @@
-import { visibleClasses } from './classVisibility.js';
+import { visibleClasses, mergeClassLists } from './classVisibility.js';
 /**
  * ApiBridge (ES Module)
  * Lớp định tuyến thay thế toàn bộ REST API Express (/api/...) bằng Chrome Extension Messaging & Client Services.
@@ -12,8 +12,8 @@ export const CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
 export const CLASSES_CACHE_KEY = 'mindx_classes_cache';
 export const SESSIONS_CACHE_KEY = 'mindx_sessions_cache';
 const ACTIVE_TEACHER_KEY_STORAGE = 'mindx_active_teacher_key';
-const CLASSES_CACHE_SCHEMA = 16;
-const SESSIONS_CACHE_SCHEMA = 8;
+const CLASSES_CACHE_SCHEMA = 17;
+const SESSIONS_CACHE_SCHEMA = 9;
 const inFlightClassesRequests = new Map();
 let loginGeneration = 0;
 globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
@@ -64,9 +64,9 @@ export async function setCachedClasses(classes, updatedAt = Date.now(), meta = {
     if (meta.teacherKey) {
       await storageSet(ACTIVE_TEACHER_KEY_STORAGE, meta.teacherKey);
     }
-    pruneSessions().catch(() => {});
+
     await storageSet(CLASSES_CACHE_KEY, {
-      classes,
+      classes: visibleClasses(classes, existingTeacherKey, Date.now()),
       updatedAt,
       schemaVersion: CLASSES_CACHE_SCHEMA,
       status: meta.status || 'running',
@@ -104,7 +104,7 @@ async function pruneSessions(clear = false) {
   const keys = allKeys.filter(k => k.startsWith(SESSIONS_CACHE_KEY + ':'));
   if (!keys.length) return;
   const entries = clear ? {} : await area.get(keys);
-  const expired = keys.filter(k => clear || !(Date.now() - entries[k]?.updatedAt < CACHE_TTL_MS));
+  const expired = keys.filter(k => clear || !entries[k]?.sessions);
   if (expired.length) await area.remove(expired);
 }
 
@@ -126,29 +126,49 @@ async function readSessionsBatch(ids, refresh, generation, partial = false) {
   const unique = Array.from(new Set(ids));
   const area = globalThis.chrome?.storage?.local;
   const keys = unique.map(id => sessionKey(teacher, id));
-  const cache = !refresh && keys.length && area ? await area.get(keys) : {};
+  const cache = keys.length && area ? await area.get(keys) : {};
+  const staleIds = new Set();
   for (const [index, id] of unique.entries()) {
     const cached = cache[keys[index]];
-    if (validSessionEntry(cached, teacher, CACHE_TTL_MS) && cached.sessions.length) result.set(id, cached.sessions);
-    else pending.push(id);
+    const usable = validSessionEntry(cached, teacher, Infinity) && cached.sessions.length;
+    if (usable && (partial || (!refresh && validSessionEntry(cached, teacher, CACHE_TTL_MS)))) result.set(id, cached.sessions);
+    if (refresh || !usable || !validSessionEntry(cached, teacher, CACHE_TTL_MS)) {
+      pending.push(id);
+      if (usable) staleIds.add(id);
+    }
   }
   if (pending.length) {
+    const startedAt = Date.now();
     const reply = await sendToBackground('API_READ_CLASSES', { ids: pending });
-    if (!reply.success || generation !== loginGeneration) throw new Error(reply.error || 'Đã đổi phiên LMS.');
+    if (generation !== loginGeneration || teacher !== (await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '')) throw new Error('Đã đổi phiên LMS.');
+    if (!reply.success) {
+      if (!partial) throw new Error(reply.error || 'Không tải đủ buổi học.');
+      return { success: true, sessions: result, staleIds: [...staleIds], incompleteIds: pending.filter(id => !result.has(id)) };
+    }
     const writes = {};
-    for (const entry of reply.results) {
+    const latest = area ? await area.get(pending.map(id => sessionKey(teacher, id))) : {};
+    if (generation !== loginGeneration || teacher !== (await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '')) throw new Error('Đã đổi phiên LMS.');
+    for (const entry of reply.results || []) {
+      if (!pending.includes(entry.classId)) continue;
+      const key = sessionKey(teacher, entry.classId);
+      const newer = latest[key];
+      if (validSessionEntry(newer, teacher, Infinity) && newer.updatedAt > startedAt) {
+        result.set(entry.classId, newer.sessions);
+        staleIds.delete(entry.classId);
+        continue;
+      }
       if (partial && !entry.sessions?.length) continue;
       if (!entry.sessions) throw new Error(entry.error || 'Không tải đủ buổi học.');
       result.set(entry.classId, entry.sessions);
-      if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+      staleIds.delete(entry.classId);
       writes[sessionKey(teacher, entry.classId)] = {
         teacherKey: teacher, updatedAt: Date.now(), sessions: entry.sessions, schemaVersion: SESSIONS_CACHE_SCHEMA
       };
     }
-    if (area) await area.set(writes).catch(() => console.warn('Không ghi được lịch lớp.'));
+    if (area && Object.keys(writes).length) await area.set(writes).catch(() => console.warn('Không ghi được lịch lớp.'));
   }
   if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
-  return { success: true, sessions: result };
+  return { success: true, sessions: result, staleIds: [...staleIds], incompleteIds: unique.filter(id => !result.has(id)) };
 }
 
 let activePortController = null;
@@ -382,9 +402,15 @@ export async function apiRequest(endpoint, options = {}) {
       }
 
       const fetchPromise = (async () => {
+        const previous = await storageGet(CLASSES_CACHE_KEY);
+        const activeTeacher = await storageGet(ACTIVE_TEACHER_KEY_STORAGE) || '';
+        const priorClasses = previous?.teacherKey === activeTeacher && activeTeacher &&
+          (previous.status || 'running') === statusParam && (previous.search || '') === searchParam
+          ? previous.classes || [] : [];
         const res = await runViaPort('API_SYNC_CLASSES', {
           status: statusParam,
-          search: searchParam
+          search: searchParam,
+          knownClasses: priorClasses.map(c => ({ classId: c.classId || c.id, teacherKey: activeTeacher }))
         }, {
           onProgress: options.onProgress,
           signal: options.signal
@@ -392,9 +418,14 @@ export async function apiRequest(endpoint, options = {}) {
         if (generation !== loginGeneration) return { success: false, error: 'Đã đổi phiên LMS.' };
         if (res && res.success && Array.isArray(res.classes)) {
           const updatedAt = Date.now();
-          res.classes = visibleClasses(res.classes, res.teacherKey, updatedAt);
+          const sameOwner = res.teacherKey && res.teacherKey === activeTeacher;
+          res.classes = mergeClassLists(sameOwner ? priorClasses : [], res.classes,
+            res.expiredIds, res.teacherKey, updatedAt);
           const isRoleBlindDomFallback = res.source === 'dom' && res.roleResolved === false;
-          if (!isRoleBlindDomFallback) {
+          if (isRoleBlindDomFallback && sameOwner && priorClasses.length) {
+            return normalizeApiResponse({ ...res, classes: visibleClasses(priorClasses, activeTeacher), updatedAt: previous.updatedAt, fromCache: true }, 'cache');
+          }
+          if (!isRoleBlindDomFallback && (res.teacherKey || !activeTeacher)) {
             if (res.sessionLists?.length && res.teacherKey && globalThis.chrome?.storage?.local) {
               const entries = Object.fromEntries(res.sessionLists.map(({ classId, sessions }) =>
                 [sessionKey(res.teacherKey, classId), { sessions, updatedAt, teacherKey: res.teacherKey, schemaVersion: SESSIONS_CACHE_SCHEMA }]));
@@ -402,6 +433,9 @@ export async function apiRequest(endpoint, options = {}) {
             }
             delete res.sessionLists;
             if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
+            if (sameOwner && res.expiredIds?.length && globalThis.chrome?.storage?.local?.remove) {
+              await chrome.storage.local.remove(res.expiredIds.map(id => sessionKey(res.teacherKey, id))).catch(() => {});
+            }
             await setCachedClasses(res.classes, updatedAt, {
               status: statusParam,
               search: searchParam,
@@ -409,6 +443,10 @@ export async function apiRequest(endpoint, options = {}) {
             });
           }
           return normalizeApiResponse({ ...res, fromCache: false, updatedAt }, res.source || 'background');
+        }
+        if (priorClasses.length && res?.errorCode !== 'SESSION_EXPIRED' && res?.errorCode !== 'TOKEN_EXPIRED') {
+          return normalizeApiResponse({ success: true, fromCache: true,
+            classes: visibleClasses(priorClasses, activeTeacher), updatedAt: previous.updatedAt }, 'cache');
         }
         return normalizeApiResponse(res, 'background');
       })();
@@ -460,6 +498,7 @@ export async function apiRequest(endpoint, options = {}) {
       }
 
       const res = await sendToBackground('API_GET_SESSIONS', { classId });
+      if (generation !== loginGeneration) throw new Error('Đã đổi phiên LMS.');
       if (generation === loginGeneration && classId && res && res.success && Array.isArray(res.sessions)) {
         const updatedAt = Date.now();
         await setCachedSessions(classId, res.sessions, updatedAt);

@@ -1,4 +1,4 @@
-import { isOwnLec } from '../services/classVisibility.js';
+import { isOwnLec, isClassExpired } from '../services/classVisibility.js';
 /**
  * Page 8: Tiến độ Sản phẩm cuối khóa (C4K)
  * Tự động lấy danh sách lớp khi mở extension, chỉ lọc các lớp C4K đang ở Buổi >= 10 (isAvailable !== false).
@@ -65,8 +65,8 @@ export function setFinalProjectContext(cls, session, students = []) {
 }
 
 export function expireFinalProjects() {
-  fpScannedClasses = fpScannedClasses.filter(({ cls }) => !cls.classExpiryMs || cls.classExpiryMs > Date.now());
-  if (fpClass?.classExpiryMs && fpClass.classExpiryMs <= Date.now()) {
+  fpScannedClasses = fpScannedClasses.filter(({ cls }) => !isClassExpired(cls));
+  if (isClassExpired(fpClass)) {
     setFinalProjectContext(null, null);
     refreshWorkspaceUI();
   }
@@ -104,7 +104,7 @@ export async function preloadFinalProjectClasses(reset = false) {
   updateSidebarFpBadge();
   // Chỉ quét LMS nếu cache hết hạn (>30 phút) hoặc còn lớp C4K chưa có cache buổi học
   if (!allCached) {
-    handleScanLmsClasses({ silent: true, forceRefresh: false });
+    await handleScanLmsClasses({ silent: true, forceRefresh: false });
   }
 }
 
@@ -137,7 +137,7 @@ export async function initFinalProjectTab() {
 }
 
 async function loadClassesFromCacheForFilter() {
-  const cached = await getCachedClasses();
+  const cached = await getCachedClasses(Infinity);
   const classes = cached && Array.isArray(cached.classes) ? cached.classes : null;
   if (classes) clearDisqualifiedFpWorkspaceIfNeeded(classes);
   if (!classes || classes.length === 0) {
@@ -148,13 +148,14 @@ async function loadClassesFromCacheForFilter() {
   const eligibleClasses = classes.filter(isOwnLec);
   const sheetsMap = await loadSavedSheetsMap();
   const items = [];
-  let missingSessions = false;
+  let missingSessions = Date.now() - cached.updatedAt >= 300000;
 
   for (const cls of eligibleClasses) {
     const courseCode = extractC4KCourseCode(cls);
     if (!courseCode) continue;
     const classId = cls.classId || cls.id || cls.link || getClassCodeFromClass(cls);
-    const sessCache = await getCachedSessions(classId);
+    const sessCache = await getCachedSessions(classId, Infinity);
+    if (sessCache && Date.now() - sessCache.updatedAt >= 30 * 60000) missingSessions = true;
     const sessions = sessCache && Array.isArray(sessCache.sessions) ? sessCache.sessions : [];
     if (sessions.length === 0) {
       missingSessions = true;
@@ -355,7 +356,7 @@ function renderFilteredClassesList() {
   }).join('');
 }
 
-async function handleSelectFilteredClass(classCode) {
+export async function handleSelectFilteredClass(classCode) {
   const item = fpScannedClasses.find(x => x.classCode === classCode);
   if (!item) return;
 
@@ -454,6 +455,7 @@ async function refreshAuthStatusUI() {
   }
 
   if (connectBtn) connectBtn.style.display = status.connected ? 'none' : 'inline-flex';
+  if (disconnectBtn) disconnectBtn.parentElement.hidden = !status.connected;
   if (disconnectBtn) disconnectBtn.style.display = status.connected ? 'inline-flex' : 'none';
 }
 

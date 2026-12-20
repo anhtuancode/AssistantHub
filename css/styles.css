@@ -1212,26 +1212,6 @@ textarea.form-control {
   opacity: 1;
 }
 
-.session-card-item.session-card-reference {
-  background: #F8FAFC;
-  border-color: #E2E8F0;
-  opacity: 0.72;
-}
-
-.session-supply-banner {
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: #FFFBEB;
-  border: 1px solid #FDE68A;
-  color: #92400E;
-  font-size: 12px;
-  line-height: 1.45;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 @media (hover: hover) {
   .session-card-item:hover:not(.session-disabled) {
     background-color: #F8FAFC;
@@ -3435,3 +3415,77 @@ button.dash-lesson:hover,.dash-week-lesson button:hover span{text-decoration:und
 .student-progress article:empty{display:none}
 .student-progress textarea{border:1px solid #ccd6e2;width:100%;min-height:150px;resize:vertical}
 .student-progress h3{margin-top:20px}
+
+/* Hồ sơ tiến độ: bắt đầu từ tóm tắt, mở lịch sử chi tiết theo yêu cầu. */
+.student-progress { padding: 0; overflow: auto; }
+.student-progress .history-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 22px 24px 14px; background: #fff; position: sticky; top: 0; z-index: 4;
+  border-bottom: 1px solid #e2e8f0;
+}
+.history-header h2 { font-size: 19px; margin: 4px 0; }
+.student-progress .history-header p { color: #64748b; font-size: 13px; margin: 2px 0 0; }
+.student-progress .history-header form { float: none; }
+.history-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 24px 0; }
+.history-toolbar select { flex: 1; min-width: 110px; width: auto; }
+.student-progress .history-status { margin: 12px 24px 0; color: #64748b; }
+.history-body { padding: 16px 24px 28px; }
+.history-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.history-metric { min-width: 0; padding: 12px 8px; background: #f5f7fb; border: 1px solid #e2e8f0; border-radius: 9px; text-align: center; }
+.history-metric b { display: block; font-size: 21px; color: #0f172a; }
+.history-metric span { font-size: 11px; color: #64748b; }
+.history-summary { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin: 16px 0; }
+.student-progress .history-summary h3, .student-progress .history-details h3 { font-size: 14px; margin: 0 0 8px; color: #0f172a; }
+.student-progress .history-date { font-size: 12px; color: #64748b; }
+.history-details { margin-top: 20px; }
+.history-details .history-toolbar { margin: 10px 0; }
+.history-filters input { flex: 1; min-width: 150px; }
+.history-filters select { flex: 0 1 130px; }
+.history-lesson { border: 1px solid #dce5ee; margin: 8px 0; border-radius: 10px; padding: 6px 12px; }
+.history-lesson summary { padding: 9px 0; color: #1e293b; }
+.history-lesson summary .tag { margin-left: 6px; }
+.history-lesson .btn { margin: 0 0 8px; }
+.student-progress.history-matrix-mode { width: min(1080px, 96vw); }
+.history-matrix-scroll { overflow: auto; max-height: calc(100dvh - 240px); border: 1px solid #e2e8f0; border-radius: 8px; }
+.history-matrix-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; text-align: center; }
+.history-matrix-table th, .history-matrix-table td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; background: white; min-width: 76px; }
+.history-matrix-table thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }
+.history-matrix-table tr th:first-child { text-align: left; min-width: 155px; position: sticky; left: 0; z-index: 1; }
+.history-matrix-table thead tr th:first-child { z-index: 3; }
+.history-matrix-table tbody th .btn { white-space: normal; text-align: left; max-width: 220px; }
+.history-matrix-table .history-done { color: #15803d; background: #f0fdf4; border-color: #bbf7d0; }
+.history-matrix-table .history-absent { color: #b91c1c; background: #fff1f2; border-color: #fecdd3; }
+.history-matrix-table .history-pending { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+.class-role-dialog { border: 1px solid #dce5ee; border-radius: 14px; width: min(440px, 92vw); padding: 22px; box-shadow: 0 16px 50px #0f172a33; }
+.class-role-dialog::backdrop { background: #0f172a66; }
+.class-role-dialog form { float: right; }
+.class-role-dialog h3 { margin: 0 0 10px; }
+.class-role-dialog label { display: block; margin: 12px 0; font-size: 13px; font-weight: 600; }
+.class-role-dialog label[hidden], #btn-class-role[hidden], #btn-class-history[hidden] { display: none !important; }
+.class-role-dialog input, .class-role-dialog select { margin-top: 6px; width: 100%; }
+.class-role-error { color: #b91c1c; font-size: 12px; margin: 8px 0; }
+@media(max-width: 620px) {
+  .history-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-progress .history-header { padding: 16px; }
+  .history-body { padding: 12px 16px; }
+  .history-toolbar, .student-progress .history-status { margin-left: 16px; margin-right: 16px; }
+}
+
+/* Bản tóm tắt AI ngắn, ba tiêu chí luôn ở ngay đầu hồ sơ. */
+.history-ai-summary { padding: 14px; }
+.history-ai-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.student-progress .history-ai-header h3 { margin: 0; }
+.student-progress .history-ai-meta { color: #64748b; font-size: 12px; margin: 8px 0 12px; }
+.student-progress .history-ai-meta.history-ai-stale { color: #b45309; }
+.history-ai-criteria { display: grid; gap: 8px; margin: 0; }
+.history-ai-criterion { padding: 9px 11px; border-radius: 8px; border-left: 3px solid #94a3b8; background: #f8fafc; }
+.history-ai-strengths { border-left-color: #16a34a; background: #f0fdf4; }
+.history-ai-improvements { border-left-color: #d97706; background: #fffbeb; }
+.history-ai-progress { border-left-color: #2563eb; background: #eff6ff; }
+.history-ai-criterion dt { font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 3px; }
+.history-ai-criterion dd { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.history-ai-preview { margin-top: 12px; }
+.history-ai-preview[hidden], .history-ai-summary button[hidden] { display: none !important; }
+.history-ai-preview summary { font-size: 12px; padding: 0; }
+.student-progress .history-ai-preview textarea { font-size: 12px; min-height: 100px; }
+

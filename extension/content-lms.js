@@ -224,12 +224,12 @@
 
   function inferFiberRoleInfo(fiberInfo = {}, teacherAuth = null, nowMs = Date.now()) {
     if (!fiberInfo || !fiberInfo.found || !teacherAuth) {
-      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [] };
     }
     const slots = Array.isArray(fiberInfo.slots) ? fiberInfo.slots : [];
     const classTeachers = Array.isArray(fiberInfo.teachers) ? fiberInfo.teachers : [];
     if (slots.length === 0 && classTeachers.length === 0) {
-      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+      return { roleResolved: false, isSupply: false, isLec: true, supplySessions: [] };
     }
     const isZeroBased = slots.some(s => Number(s?.index) === 0);
     const supplySlotItems = [];
@@ -314,7 +314,7 @@
 
     const hasSlotTeacherData = slots.some(s => Array.isArray(s?.teachers) && s.teachers.length > 0);
     if (matchedCount === 0 && !hasSlotTeacherData) {
-      return { roleResolved: false, isSupply: false, isLec: true, isOtherTeacherClass: false, supplySessions: [], activeSupplySessions: [], isSupplyCompleted: false, supplyExpiryMs: null };
+      return { roleResolved: false, isSupply: false, isLec: true, isOtherTeacherClass: false, supplySessions: [] };
     }
 
     if (!hasExplicitLecClass && !hasExplicitLecSlot && (hasExplicitSupClass || supplySlotItems.length > 0)) {
@@ -330,9 +330,6 @@
         isSupply: true,
         isLec: false,
         supplySessions: uniqueSessions,
-        activeSupplySessions: uniqueSessions,
-        isSupplyCompleted: false,
-        supplyExpiryMs: null
       };
     }
     const hasSlotOtherLecDominance =
@@ -350,9 +347,6 @@
         isLec: false,
         isOtherTeacherClass: true,
         supplySessions: [],
-        activeSupplySessions: [],
-        isSupplyCompleted: false,
-        supplyExpiryMs: null
       };
     }
     return {
@@ -362,9 +356,6 @@
       isLec: true,
       isOtherTeacherClass: false,
       supplySessions: [],
-      activeSupplySessions: [],
-      isSupplyCompleted: false,
-      supplyExpiryMs: null
     };
   }
 
@@ -443,9 +434,6 @@
               isOtherTeacherClass: Boolean(roleInfo.isOtherTeacherClass),
               roleResolved: Boolean(roleInfo.roleResolved),
               supplySessions: roleInfo.supplySessions,
-              activeSupplySessions: roleInfo.activeSupplySessions,
-              isSupplyCompleted: Boolean(roleInfo.isSupplyCompleted),
-              supplyExpiryMs: roleInfo.supplyExpiryMs ?? null
             }
           : { roleResolved: false }),
         title: cleanCourse ? `${cleanCode} — ${cleanCourse}` : cleanCode,

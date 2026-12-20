@@ -1843,10 +1843,7 @@
     });
 
     const isSupply = Boolean(roleInfo && roleInfo.isSupply);
-    const activeSupplyList = (isSupply && Array.isArray(roleInfo.activeSupplySessions) && roleInfo.activeSupplySessions.length > 0)
-      ? roleInfo.activeSupplySessions
-      : (isSupply && Array.isArray(roleInfo.supplySessions) ? roleInfo.supplySessions : []);
-    const supplySet = new Set(activeSupplyList.map(n => Number(n)));
+    const supplySet = new Set((roleInfo?.supplySessions || []).map(Number));
     const otherSupplySet = new Set(
       (!isSupply && roleInfo && Array.isArray(roleInfo.otherSupplySessions))
         ? roleInfo.otherSupplySessions.map(n => Number(n))
@@ -2001,7 +1998,7 @@
 
   function resolveClassFinishTimeMs(cls = {}) {
     const slots = sortAndNormalizeSlots(cls?.slots || []);
-    const count = Number(cls?.numberOfSessions) || 14;
+    const count = Number(cls?.numberOfSessions || cls?.course?.numberOfSession) || 14;
     const finished = /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(cls?.status || cls?.statusText || '');
     const final = slots.find(x => x.sessionNumber === count) || (finished ? slots.at(-1) : null);
     const finalEnd = final && resolveSlotTiming(final.slot, cls.scheduleSettings, cls.sessionHour).endMs;
@@ -2013,19 +2010,14 @@
 
   function isFinishedWithinGrace(cls, nowMs) {
     const finish = resolveClassFinishTimeMs(cls);
-    return finish <= nowMs && nowMs < finish + FINISHED_CLASS_GRACE_MS;
+    return !Number.isFinite(finish) || nowMs < finish + FINISHED_CLASS_GRACE_MS;
   }
 
   function isCurrentClass(cls, nowMs) {
     const status = String(cls?.status || cls?.statusText || '').trim();
     if (/^(finished|completed|đã kết thúc|hoàn thành)$/i.test(status)) return isFinishedWithinGrace(cls, nowMs);
     if (!/^(running|đang diễn ra)$/i.test(status)) return false;
-    const first = sortAndNormalizeSlots(cls.slots || []).find(s => s.sessionNumber === 1);
-    const firstStart = first && resolveSlotTiming(first.slot, cls.scheduleSettings, cls.sessionHour).startMs;
-    const start = Number.isFinite(firstStart) ? firstStart : Date.parse(cls.startDate);
-    if (start > nowMs) return false;
-    const finish = resolveClassFinishTimeMs(cls);
-    return !Number.isFinite(finish) || nowMs < finish + FINISHED_CLASS_GRACE_MS;
+    return true;
   }
 
   function collectPendingRows(cls, role, nowMs) {
@@ -2033,7 +2025,7 @@
     const inactive = getInactiveStudentIdSet(cls);
     const rows = [];
     for (const { slot, sessionNumber } of sortAndNormalizeSlots(cls.slots)) {
-      if (role.isSupply ? !(role.activeSupplySessions || role.supplySessions).includes(sessionNumber) : role.otherSupplySessions.includes(sessionNumber)) continue;
+      if (role.isSupply ? !role.supplySessions.includes(sessionNumber) : role.otherSupplySessions.includes(sessionNumber)) continue;
       const { endMs } = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour);
       if (!Number.isFinite(endMs)) throw new Error('LMS thiếu giờ học.');
       if (endMs > nowMs) continue;
@@ -2297,15 +2289,16 @@
       }
       return {
         roleType: 'LEC',
+        roleSource: extraMeta.roleSource || 'lms',
         isSupply: false,
         isLec: true,
         supplySessions: [],
-        activeSupplySessions: [],
+
         otherSupplySessions: Array.from(otherSet).sort((a, b) => a - b),
         otherSupplyBySession: otherMap,
         supplyUnassignedSlots: false,
-        isSupplyCompleted: false,
-        supplyExpiryMs: null,
+
+
         roleResolved: extraMeta.roleResolved !== false,
         needsRoleHydration: Boolean(extraMeta.needsRoleHydration),
         _otherExplicitLecSlotCount: Number(extraMeta.otherExplicitLecSlotCount || 0),
@@ -2427,6 +2420,8 @@
         else if (slotMeInactiveSupply) inactiveExplicitSupplySlots.push({ sessionNumber, slot });
         else if (slotMeInactiveAmbiguous) inactiveAmbiguousSlots.push({ sessionNumber, slot });
 
+        const attendanceMatch = Array.isArray(slot?.teacherAttendance) && slot.teacherAttendance.some(ta =>
+          ta && isCurrentTeacherMatch(ta.teacher, authInfo) && !/^(ABSENT|NOT_ATTENDED|VẮNG)$/i.test(String(ta.status || '')));
         let attMatch = false;
         if (slotMeExplicitLec) {
           myExplicitLecSlots.push({ sessionNumber, slot });
@@ -2434,12 +2429,14 @@
           myExplicitSupplySlots.push({ sessionNumber, slot });
         } else if (slotMeAmbiguous) {
           myAmbiguousSlots.push({ sessionNumber, slot });
-        } else if (!slotMeMatched && Array.isArray(slot && slot.teacherAttendance)) {
-          attMatch = slot.teacherAttendance.some(ta => ta && isCurrentTeacherMatch(ta.teacher, authInfo));
-          if (attMatch) {
-            matchedCount++;
+          if (attendanceMatch) {
+            attMatch = true;
             attendanceOnlySlots.push({ sessionNumber, slot });
           }
+        } else if (!slotMeMatched && attendanceMatch) {
+          attMatch = true;
+          matchedCount++;
+          attendanceOnlySlots.push({ sessionNumber, slot });
         }
 
         if (!slotMeExplicitLec && !slotMeExplicitSupply && !attMatch && slotOtherExplicitSupply) {
@@ -2472,6 +2469,9 @@
       myAmbiguousSlots.push(...inactiveAmbiguousSlots);
     }
 
+    for (const assignment of inactiveExplicitSupplySlots) {
+      if (!myExplicitSupplySlots.some(item => item.sessionNumber === assignment.sessionNumber)) myExplicitSupplySlots.push(assignment);
+    }
     const hasAnyExplicitOrAmbSlot =
       myExplicitLecSlots.length > 0 ||
       myExplicitSupplySlots.length > 0 ||
@@ -2514,7 +2514,7 @@
 
     // Nếu không có slot dạy thay rõ ràng và có đánh dấu LEC -> chắc chắn là lớp LEC
     if (classMeExplicitLec || myExplicitLecSlots.length > 0) {
-      return buildLecResult(otherSupplySlotEntries);
+      return buildLecResult(otherSupplySlotEntries, { roleSource: classMeExplicitLec ? 'class-assignment' : 'slot-assignment' });
     }
 
     // Khi mới khớp qua cls.teachers với role null và chưa có slot teacher rõ ràng -> vẫn cần hydrate GetClassById
@@ -2592,53 +2592,30 @@
     const taught = attendanceOnlySlots.filter(({ slot }) => elapsed.has(slot));
     if (!isConfirmedSupply && !classMeExplicitSupply && !myExplicitSupplySlots.length &&
         taught.length >= 3 && taught.length > supplyThreshold && taught.length * 3 >= elapsed.size * 2 &&
-        taught.every(({ slot }) => {
+        ((!classOtherExplicitLecCount && !otherExplicitLecSlotCount) || taught.every(({ slot }) => {
           const active = (slot.teachers || []).filter(t => t && t.isActive !== false);
           return active.length === 1 && classifyTeacherRole(getTeacherRoleText(active[0])) === 'LEC'
             && slot.teacherAttendance.length === 1;
-        })) {
-      return buildLecResult(otherSupplySlotEntries);
+        }))) {
+      return buildLecResult(otherSupplySlotEntries, { roleSource: 'attendance' });
     }
     if (!isConfirmedSupply) {
       return buildLecResult(otherSupplySlotEntries, { roleResolved: false, needsRoleHydration: true });
     }
-    return buildSupplyRoleFromAssignedSlots(cls, assignedSlots, nowMs);
+    return buildSupplyRoleFromAssignedSlots(assignedSlots, classMeExplicitSupply ? 'class-assignment' : (myExplicitSupplySlots.length || myAmbiguousSlots.length ? 'slot-assignment' : 'attendance'));
   }
 
-  function getSupplyDeadlines(cls, assignments) {
-    const deadlines = {};
-    for (const { slot, sessionNumber } of assignments) {
-      const { endMs } = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour);
-      if (Number.isFinite(endMs)) deadlines[sessionNumber] = endMs + FINISHED_CLASS_GRACE_MS;
-    }
-    return deadlines;
-  }
-
-  function buildSupplyRoleFromAssignedSlots(cls, assignedSlots = [], nowMs = Date.now()) {
+  function buildSupplyRoleFromAssignedSlots(assignedSlots = [], roleSource = 'lms') {
     const uniqueSessions = Array.from(new Set(assignedSlots.map(x => x.sessionNumber))).sort((a, b) => a - b);
-    const supplyDeadlines = getSupplyDeadlines(cls, assignedSlots);
-    const activeSupplySessions = uniqueSessions.filter(n => !supplyDeadlines[n] || nowMs < supplyDeadlines[n]);
-    const inactive = getInactiveStudentIdSet(cls);
-    const filledSupplySessions = assignedSlots
-      .filter(({ slot, sessionNumber }) => isSlotCommentDone(slot, inactive, {
-        isCheckpoint: isCheckpointSession(cls.name, sessionNumber, cls.course?.name)
-      }))
-      .map(item => item.sessionNumber);
-
     return {
       roleType: 'SUPPLY',
+      roleSource,
       isSupply: true,
       isLec: false,
       supplySessions: uniqueSessions,
-      activeSupplySessions,
-      supplyDeadlines,
-      filledSupplySessions,
       otherSupplySessions: [],
       otherSupplyBySession: {},
       supplyUnassignedSlots: assignedSlots.length === 0,
-      isSupplyCompleted: uniqueSessions.length > 0 && !activeSupplySessions.length,
-      supplyExpiryMs: activeSupplySessions.length && activeSupplySessions.every(n => supplyDeadlines[n])
-        ? Math.max(...activeSupplySessions.map(n => supplyDeadlines[n])) : null,
       roleResolved: true,
       needsRoleHydration: assignedSlots.length === 0
     };
@@ -2753,19 +2730,15 @@
       numberOfSessions: Number(cls.numberOfSessions || cls.course?.numberOfSession) || 14,
       teacherName,
       roleType: roleInfo.roleType,
+      roleSource: roleInfo.roleSource,
       isSupply: roleInfo.isSupply,
       isLec: roleInfo.isLec,
       isOtherTeacherClass: Boolean(roleInfo.isOtherTeacherClass),
       roleResolved: roleInfo.roleResolved !== false,
       supplySessions: roleInfo.supplySessions,
-      activeSupplySessions: roleInfo.activeSupplySessions,
-      supplyDeadlines: roleInfo.supplyDeadlines,
-      filledSupplySessions: roleInfo.filledSupplySessions || [],
       otherSupplySessions: roleInfo.otherSupplySessions,
       otherSupplyBySession: roleInfo.otherSupplyBySession,
       supplyUnassignedSlots: roleInfo.supplyUnassignedSlots,
-      isSupplyCompleted: roleInfo.isSupplyCompleted,
-      supplyExpiryMs: roleInfo.supplyExpiryMs,
       weekdayOrder: scheduleInfo.weekdayOrder,
       weekdayLabel: scheduleInfo.weekdayLabel,
       startMinutes: scheduleInfo.startMinutes,
@@ -2778,18 +2751,17 @@
       scheduleText: scheduleLabel ? `${scheduleLabel} | Mã: ${cleanCode}` : (cls.scheduleText || `Mã: ${cleanCode}`),
       statusText,
       endDate: cls.endDate || (Number.isNaN(finishTimeMs) ? null : new Date(finishTimeMs).toISOString()),
-      classExpiryMs: Number.isFinite(finishTimeMs) ? finishTimeMs + FINISHED_CLASS_GRACE_MS : null,
+      classExpiryMs: /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(statusText) && Number.isFinite(finishTimeMs) ? finishTimeMs + FINISHED_CLASS_GRACE_MS : null,
       _rawFinishTimeMs: finishTimeMs,
-      _rawCls: cls,
-      numberOfSessions: cls.numberOfSessions || (Array.isArray(cls.slots) ? cls.slots.length : (cls.numberOfSessions || 14))
+      _rawCls: cls
     };
   }
 
   function shouldIncludeClassInStatusFilter(c, rawCls, status = 'running', nowMs = Date.now()) {
-    if (c.roleResolved !== true || c.isOtherTeacherClass) return false;
-    if (c.isSupply ? c.isSupplyCompleted || !c.supplySessions?.length : c.isLec !== true) return false;
+    if (!c.teacherScoped && (c.roleResolved !== true || c.isOtherTeacherClass)) return false;
+    if (!c.teacherScoped && !c.isSupply && c.isLec !== true) return false;
     if (!status || status === 'all') return true;
-    if (!rawCls && c.classExpiryMs) return nowMs < c.classExpiryMs;
+    if (!rawCls && c.classExpiryMs && /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(c.statusText || c.status || '')) return nowMs < c.classExpiryMs;
     return status !== 'running' || isCurrentClass(rawCls || c, nowMs);
   }
 
@@ -2813,7 +2785,7 @@
       const c = classesList[i];
       if (!c) continue;
       const cid = c.classId || c.id;
-      const needsHydrate = c.roleResolved === false || (c.isSupply === true && c.isSupplyCompleted === undefined);
+      const needsHydrate = c.roleResolved === false || (c.isSupply === true && !c.supplySessions?.length);
       if (cid && needsHydrate && targets.length < maxHydrate) {
         targets.push({ index: i, cid, item: c });
       }
@@ -2852,7 +2824,7 @@
     return { classes: filtered, roleResolved: anyResolved, teacherKey };
   }
 
-  async function scanClasses({ status = 'running', search = '', now = Date.now(), report = null } = {}) {
+  async function scanClasses({ status = 'running', search = '', now = Date.now(), report = null, knownClasses = [] } = {}) {
     const auth = await getValidAuth();
     const queries = getQueries();
     const teacherAuthInfo = await buildTeacherAuthInfo(auth);
@@ -2884,7 +2856,7 @@
           const itemId = item.id || item._id || item.name;
           if (!itemId || seenIds.has(itemId)) continue;
           seenIds.add(itemId);
-          // Không giữ dữ liệu học viên của lớp cũ trong các trang kết quả tiếp theo.
+          // Chỉ giữ lớp Running hoặc lớp đã kết thúc còn trong thời gian lưu trữ.
           if (status !== 'running' || isCurrentClass(item, nowMs)) list.push(item);
         }
         const total = Number(pageRes.classes.pagination?.total);
@@ -2906,6 +2878,22 @@
         endDateFrom: new Date(nowMs - FINISHED_CLASS_GRACE_MS - 86400000).toISOString() })
     ]) : [await fetchGroup({})];
     const list = [...new Map(groups.flat().map(c => [c.id || c._id || c.name, c])).values()];
+    // Kiểm tra riêng lớp đã lưu nhưng vắng mặt, kể cả khi đã kết thúc ngoài cửa sổ truy vấn.
+    const expiredIds = [];
+    const scopedTeacherId = teacherId;
+    const presentIds = new Set(list.map(c => String(c.id || c._id || c.name)));
+    if (!report && !search && status === 'running' && scopedTeacherId) {
+      const missing = knownClasses.filter(c => String(c.teacherKey) === String(scopedTeacherId) && c.classId && !presentIds.has(String(c.classId)));
+      await mapWithConcurrency(missing, 4, async c => {
+        try {
+          const detail = (await fetchClassByIdWithFallback(queries, c.classId, auth.token))?.classesById;
+          if (!detail) return;
+          const finished = /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(detail.status || '');
+          if (finished && !isFinishedWithinGrace(detail, nowMs)) expiredIds.push(c.classId);
+          else if (isCurrentClass(detail, nowMs)) list.push(detail);
+        } catch (_) { /* Giữ lớp đã lưu khi LMS không trả chi tiết. */ }
+      });
+    }
     const discovered = enrichAuthFromClassesList(list, teacherAuthInfo);
     if (discovered && discovered.teacherId) {
       teacherId = discovered.teacherId;
@@ -2960,7 +2948,7 @@
     const mapped = workingList.map((cls) => {
       const roleInfo = analyzeClassTeacherRole(cls, teacherAuthInfo, nowMs);
       const scheduleInfo = analyzeClassScheduleAndDeadline(cls, roleInfo, nowMs);
-      return buildScannedClassItem(cls, roleInfo, scheduleInfo);
+      return { ...buildScannedClassItem(cls, roleInfo, scheduleInfo), teacherScoped: Boolean(scopedTeacherId) };
     });
 
     const filtered = mapped
@@ -2969,18 +2957,11 @@
 
     const teacherKey = String(teacherId || teacherAuthInfo.userId || teacherAuthInfo.email || '').trim();
     if (report) {
-      const rows = mapped.filter(c => shouldIncludeClassInStatusFilter(c, c._rawCls, status, nowMs))
+      const rows = mapped.filter(c => c.roleResolved === true && !c.isOtherTeacherClass &&
+          (c.isLec || c.isSupply) && shouldIncludeClassInStatusFilter(c, c._rawCls, status, nowMs))
         .filter(c => c.isSupply ? report.supply : report.lec)
-        .flatMap(c => collectPendingRows(c._rawCls, c, nowMs).map(row => ({
-          ...row,
-          completionKey: row.supply && !c.supplyDeadlines?.[row.sessionNumber] ? 'mindx_supply_done_' +
-            JSON.stringify([teacherKey, c.classId || c.classCode, row.sessionNumber]) : null
-        })));
-      const keys = rows.map(row => row.supply && row.completionKey).filter(Boolean);
-      const saved = keys.length ? await getSessionStorageArea().get(keys) : {};
-      const pending = rows.filter(row => !row.completionKey || !saved[row.completionKey] ||
-        nowMs < saved[row.completionKey] + FINISHED_CLASS_GRACE_MS);
-      return { success: true, rows: pending.map(({ completionKey, ...row }) => row), teacherKey };
+        .flatMap(c => collectPendingRows(c._rawCls, c, nowMs));
+      return { success: true, rows, teacherKey };
     }
     // Reuse only complete schedules. The UI still loads full details before editing.
     const sessionLists = [];
@@ -2988,12 +2969,13 @@
     for (const item of mapped) {
       const cls = item._rawCls;
       if (!included.has(item.classId) || !cls.slots?.length ||
+          cls.slots.length < item.numberOfSessions ||
           !cls.slots.every(s => s?._id && s.date && Array.isArray(s.studentAttendance))) continue;
       const sessions = mapSessionList(cls, item, nowMs, sortAndNormalizeSlots(cls.slots), cls.course?.name, item.classId);
       sessionLists.push({ classId: item.classId, sessions });
     }
     verifyContext({ owner: auth.userId || auth.teacherId }, {}, await getValidAuth());
-    return { success: true, classes: filtered, teacherKey, sessionLists };
+    return { success: true, classes: filtered, teacherKey, sessionLists, expiredIds };
   }
 
   function sortAndNormalizeSlots(rawSlots = []) {
@@ -3029,11 +3011,6 @@
         ? roleInfoForClass.supplySessions.map(n => Number(n))
         : []
     );
-    const activeSupplySet = new Set(
-      roleInfoForClass.isSupply && Array.isArray(roleInfoForClass.activeSupplySessions)
-        ? roleInfoForClass.activeSupplySessions.map(n => Number(n))
-        : []
-    );
     const otherSupplySessionSet = new Set(
       !roleInfoForClass.isSupply && Array.isArray(roleInfoForClass.otherSupplySessions)
         ? roleInfoForClass.otherSupplySessions.map(n => Number(n))
@@ -3052,7 +3029,6 @@
       const isAvailable = Boolean(hasAttendance || slot.summary || (slotTime > 0 && slotTime <= now));
       const isCompleted = Boolean(hasAttendance && stats.isDone && (stats.nonAbsentCount > 0 || stats.totalCount > 0));
       const isMySupplySlot = Boolean(roleInfoForClass.isSupply && supplySessionSet.has(Number(sessionNumber)));
-      const isExpiredSupplySlot = Boolean(isMySupplySlot && activeSupplySet.size > 0 && !activeSupplySet.has(Number(sessionNumber)));
       const taughtByOtherSupply = Boolean(!roleInfoForClass.isSupply && otherSupplySessionSet.has(Number(sessionNumber)));
       const otherSupplyTeacherName = taughtByOtherSupply ? (otherSupplyBySession[sessionNumber] || '') : '';
       const slotRole = isMySupplySlot ? 'SUPPLY' : (taughtByOtherSupply ? 'OTHER_SUPPLY' : 'LEC');
@@ -3067,7 +3043,7 @@
         slotType: 'Default',
         slotRole,
         isMySupplySlot,
-        isExpiredSupplySlot,
+
         taughtByOtherSupply,
         otherSupplyTeacherName,
         title: `Buổi ${sessionNumber}${dateStr ? ` (${dateStr})` : ''}`,
@@ -3157,25 +3133,42 @@
       const role = analyzeClassTeacherRole(cls, info, Date.now());
       const slots = sortAndNormalizeSlots(cls.slots || []);
       const selected = slots.find(x => x.slot._id === progress.slotId);
-      const sid = progress.studentId;
-      if (!owner || owner !== progress.teacherKey || cls.id !== classId || !sid ||
-          !selected || !progress.slotId || !selected.slot.studentAttendance?.some(a=>a.student?.id === sid) ||
-          !role.isLec || role.isSupply || !shouldIncludeClassInStatusFilter(role,cls) ||
-          role.otherSupplySessions?.includes(selected.sessionNumber)) throw contextError();
-      const rows = [];
-      for (const {slot,sessionNumber} of slots) {
-        if (role.otherSupplySessions?.includes(sessionNumber)) continue;
-        const att = slot.studentAttendance?.find(a=>a.student?.id === sid);
-        if (!att) continue;
-        const start = resolveSlotTiming(slot,cls.scheduleSettings,cls.sessionHour).startMs;
+      const attendance = selected?.slot.studentAttendance || [];
+      const rosterIds = new Set([
+        ...attendance.map(a => a.student?.id),
+        ...(cls.students || []).filter(s => s.activeInClass !== false).map(s => s.student?.id)
+      ].filter(Boolean));
+      const ids = [...new Set(Array.isArray(progress.studentIds) ? progress.studentIds : [progress.studentId])];
+      const stored = await getSessionStorageArea()?.get('mindx_classes_cache');
+      const cache = stored?.mindx_classes_cache;
+      const scoped = cache?.teacherKey === owner && cache.classes?.some(c =>
+        (c.classId || c.id) === classId && c.teacherScoped === true);
+      const confirmed = role.roleResolved === true && !role.isOtherTeacherClass && (role.isLec || role.isSupply);
+      if (!owner || owner !== progress.teacherKey || cls.id !== classId || !selected ||
+          !ids.length || ids.length > rosterIds.size || ids.some(id => !id || !rosterIds.has(id)) ||
+          !isCurrentClass(cls, Date.now()) || (!scoped && !confirmed)) throw contextError();
+      const selectedTime = resolveSlotTiming(selected.slot, cls.scheduleSettings, cls.sessionHour).startMs;
+      if (!(selectedTime > 0 && selectedTime <= Date.now())) throw contextError();
+      const histories = new Map(ids.map(id => [id, []]));
+      for (const { slot, sessionNumber } of slots) {
+        const start = resolveSlotTiming(slot, cls.scheduleSettings, cls.sessionHour).startMs;
         if (!(start > 0 && start <= Date.now())) continue;
-        const comment = stripHtmlToText(att.comment || '').trim() ||
-          (att.commentByAreas || []).filter(a=>a?.content && !/survey/i.test(a.type || ''))
-            .map(a=>stripHtmlToText(a.content)).join(' ').trim();
-        rows.push({sessionNumber,start,comment,absent:mapAttendanceStatus(att.status)==='ABSENT'});
+        for (const att of slot.studentAttendance || []) {
+          const rows = histories.get(att.student?.id);
+          if (!rows) continue;
+          const comment = stripHtmlToText(att.comment || '').trim() ||
+            (att.commentByAreas || []).filter(a => a?.content && !/survey/i.test(a.type || ''))
+              .map(a => stripHtmlToText(a.content)).join(' ').trim();
+          rows.push({ sessionNumber, start, comment, absent: mapAttendanceStatus(att.status) === 'ABSENT',
+            checkpoint: isCheckpointSession(cls.name, sessionNumber, cls.course?.name),
+            demo: sessionNumber === Number(cls.numberOfSessions || cls.course?.numberOfSession || 14) });
+        }
       }
-      verifyContext({owner:auth.userId || auth.teacherId},{},await getValidAuth());
-      return {success:true,rows};
+      verifyContext({ owner: auth.userId || auth.teacherId }, {}, await getValidAuth());
+      if (Array.isArray(progress.studentIds)) {
+        return { success: true, histories: ids.map(studentId => ({ studentId, rows: histories.get(studentId) })) };
+      }
+      return { success: true, rows: histories.get(ids[0]) };
     }
 
     const classSiteId = cls.classSites?.[0]?._id || cls.students?.[0]?.classSite?._id || null;
@@ -3250,12 +3243,12 @@
       isSupply: false,
       isLec: true,
       supplySessions: [],
-      activeSupplySessions: [],
+
       otherSupplySessions: [],
       otherSupplyBySession: {},
       supplyUnassignedSlots: false,
-      isSupplyCompleted: false,
-      supplyExpiryMs: null
+
+
     };
     try {
       const teacherAuthInfo = await buildTeacherAuthInfo(auth);
@@ -3265,21 +3258,18 @@
     // Bảo toàn ngữ cảnh Supply đã nhận diện từ scanClasses nếu GetClassById thiếu trường phân vai
     if (knownRoleMeta && typeof knownRoleMeta === 'object' && knownRoleMeta.isSupply && !roleInfoForClass.isSupply) {
       const knownSupList = Array.isArray(knownRoleMeta.supplySessions) ? knownRoleMeta.supplySessions.map(n => Number(n)).filter(Number.isFinite) : [];
-      const knownActiveList = Array.isArray(knownRoleMeta.activeSupplySessions) && knownRoleMeta.activeSupplySessions.length > 0
-        ? knownRoleMeta.activeSupplySessions.map(n => Number(n)).filter(Number.isFinite)
-        : knownSupList;
       roleInfoForClass = {
         ...roleInfoForClass,
         roleType: 'SUPPLY',
         isSupply: true,
         isLec: false,
         supplySessions: knownSupList,
-        activeSupplySessions: knownActiveList,
+
         otherSupplySessions: [],
         otherSupplyBySession: {},
         supplyUnassignedSlots: knownSupList.length === 0,
-        isSupplyCompleted: Boolean(knownRoleMeta.isSupplyCompleted),
-        supplyExpiryMs: knownRoleMeta.supplyExpiryMs ?? null
+
+
       };
     }
 
@@ -3289,12 +3279,12 @@
     scheduleMeta.isSupply = roleInfoForClass.isSupply;
     scheduleMeta.isLec = roleInfoForClass.isLec;
     scheduleMeta.supplySessions = roleInfoForClass.supplySessions;
-    scheduleMeta.activeSupplySessions = roleInfoForClass.activeSupplySessions;
+
     scheduleMeta.otherSupplySessions = roleInfoForClass.otherSupplySessions;
     scheduleMeta.otherSupplyBySession = roleInfoForClass.otherSupplyBySession;
     scheduleMeta.supplyUnassignedSlots = roleInfoForClass.supplyUnassignedSlots;
-    scheduleMeta.isSupplyCompleted = roleInfoForClass.isSupplyCompleted;
-    scheduleMeta.supplyExpiryMs = roleInfoForClass.supplyExpiryMs;
+
+
 
     localClass.mappedSessions = sessions;
     localClass.classMeta = scheduleMeta;
@@ -4815,7 +4805,7 @@
     analyzeClassScheduleAndDeadline,
     isCurrentClass,
     collectPendingRows,
-    getSupplyDeadlines,
+
     sortAndNormalizeSlots,
     resolveClassFinishTimeMs,
     hydrateClassesRoles,

@@ -11,15 +11,15 @@ const last = { index: 14, date: '2026-12-13', endTime: new Date(finish).toISOStr
 const cls = { status: 'FINISHED', name: 'PVT-ROB-ARMA25', numberOfSessions: 14, slots: [last],
   endDate: '2026-12-30T00:00:00Z' };
 
-test('Mốc kết thúc demo ưu tiên hơn endDate, đúng 168 giờ kể cả lớp còn trạng thái RUNNING', () => {
+test('Chỉ lớp FINISHED hết hạn sau 168 giờ tính từ demo', () => {
   for (const status of ['RUNNING', 'FINISHED']) {
     const item = { ...cls, status };
     assert.equal(client.resolveClassFinishTimeMs(item), finish);
     assert.ok(client.isCurrentClass(item, finish + 7 * day - 1));
-    assert.ok(!client.isCurrentClass(item, finish + 7 * day));
+    assert.equal(client.isCurrentClass(item, finish + 7 * day), status === "RUNNING");
   }
-  assert.ok(!client.isCurrentClass({ status: 'RUNNING', startDate: '2027-01-01' }, monday));
-  assert.ok(!client.isCurrentClass({ status: 'FINISHED' }, monday));
+  assert.ok(client.isCurrentClass({ status: 'RUNNING', startDate: '2027-01-01' }, monday));
+  assert.ok(client.isCurrentClass({ status: 'FINISHED' }, monday));
   assert.ok(client.isCurrentClass({ status: 'RUNNING', slots: [{ ...last, index: 1 }] }, monday));
 });
 
@@ -179,8 +179,8 @@ test('SEMIA15 chỉ phân công ở từng buổi, PTA30 dạy thay lần cuối
   });
   const now = Date.UTC(2026,11,18);
   const ui = await client.scanClasses({ now });
-  assert.deepEqual(ui.classes.map(c => c.classCode), [semia.name]);
-  assert.equal(ui.classes[0].isLec, true);
+  assert.deepEqual(ui.classes.map(c => c.classCode), [pta.name, semia.name]);
+  assert.equal(ui.classes.find(c => c.classCode === semia.name).isLec, true);
   const summary = await client.scanClasses({ now, report: { lec: true, supply: true } });
   assert.ok(summary.rows.length && summary.rows.every(row => row.code === semia.name));
 });

@@ -1225,7 +1225,7 @@ async function main() {
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
 
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -1355,7 +1355,7 @@ async function main() {
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
 
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -1483,7 +1483,7 @@ async function main() {
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
 
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -3036,7 +3036,7 @@ async function main() {
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
 
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -3511,7 +3511,7 @@ async function main() {
     const res = await client.scanClasses({ status: 'running', now: nowMs });
     assert.strictEqual(res.success, true);
     const ids = res.classes.map(c => c.id);
-    assert.deepStrictEqual(ids, ['c-run', 'c-fin-6d', 'c-fin-slot']);
+    assert.deepStrictEqual(ids, ['c-run', 'c-fin-6d', 'c-fin-slot', 'c-fin-nodate']);
   });
 
   // 42. Session 14 Quick Note Tags (thuyết trình, slide, sản phẩm, hỏi đáp BGK)
@@ -4010,7 +4010,7 @@ async function main() {
     // 3. Verify Zalo report renders parentQuestions + links cleanly
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -4136,7 +4136,7 @@ async function main() {
 
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -4246,7 +4246,7 @@ async function main() {
 
     const rawToast = fs.readFileSync(path.join(ROOT, 'js/services/toast.js'), 'utf8');
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${currUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloUrl = `data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`;
@@ -4516,7 +4516,7 @@ async function main() {
 
   // 49. Zalo Session 1 Welcome & Session 14 Graduation messages (RGB Whitelist & Roadmap)
   await runTest('Zalo Session 1 Welcome & Session 14 Graduation: generates RGB-whitelist rich text with teacher intro, roadmap, and album link', async () => {
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8');
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl);
     const stubServices = `data:text/javascript;base64,${Buffer.from('export const curriculumService = { getNextCourseCode: () => "" }; export const toast = { success(){}, warning(){}, error(){} }; export const getGeminiConfig = () => ({}); export const geminiClient = {}; export const apiRequest = async () => ({});', 'utf8').toString('base64')}`;
     const patchedZalo = rawZalo
       .replace(/from\s+['"]\.\.\/services\/curriculum\.js['"]/g, `from '${stubServices}'`)
@@ -4664,7 +4664,7 @@ async function main() {
   });
 
   // 51. Supply vs LEC classification, 7-day grace retention even when filled, and session-only UI filtering
-  await runTest('Supply vs LEC classification: catches SUP/shortName/slot-dominance, expires 7d after each assigned session, preserves real LEC', async () => {
+  await runTest('Supply vs LEC classification: catches SUP/shortName/slot-dominance, retains all assigned sessions, preserves real LEC', async () => {
     const store = {};
     global.chrome = {
       storage: {
@@ -4838,7 +4838,7 @@ async function main() {
     assert.strictEqual(roleJsa33.isSupply, true, 'PVT-JSA33 with SUP shortName must be classified as Supply');
     assert.strictEqual(roleJsa33.isLec, false);
     assert.deepStrictEqual(roleJsa33.supplySessions, [2]);
-    assert.strictEqual(roleJsa33.isSupplyCompleted, true, 'Hết 7 ngày tính từ buổi Supply');
+    assert.strictEqual(roleJsa33.isSupply, true);
 
     const roleNullSup = client.analyzeClassTeacherRole(nullRoleSupply, me, nowWithinWeek);
     assert.strictEqual(roleNullSup.isSupply, true, 'Single slot with null role vs 13 LEC slots must be Supply');
@@ -4851,24 +4851,24 @@ async function main() {
     const roleFilledWithinWeek = client.analyzeClassTeacherRole(supplySession3Filled, me, nowWithinWeek);
     assert.strictEqual(roleFilledWithinWeek.isSupply, true);
     assert.deepStrictEqual(roleFilledWithinWeek.supplySessions, [3]);
-    assert.strictEqual(roleFilledWithinWeek.isSupplyCompleted, false, 'Filled Supply class must stay visible for full 7 days');
+    assert.strictEqual(roleFilledWithinWeek.isSupply, true);
 
     const roleFilledAfterWeek = client.analyzeClassTeacherRole(supplySession3Filled, me, nowAfterWeek);
-    assert.strictEqual(roleFilledAfterWeek.isSupplyCompleted, true, 'Hết 7 ngày tính từ buổi Supply');
+    assert.strictEqual(roleFilledAfterWeek.isSupply, true);
 
     // scanClasses filtering at nowWithinWeek vs nowAfterWeek
     const scanMidWeek = await client.scanClasses({ status: 'running', now: nowWithinWeek });
     assert.strictEqual(scanMidWeek.success, true);
     const midIds = scanMidWeek.classes.map(c => c.id);
-    assert.ok(!midIds.includes('cls-jsa33'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(midIds.includes('cls-jsa33'), 'Giữ lớp Supply khi lớp chưa kết thúc đủ 7 ngày');
     assert.ok(midIds.includes('cls-pti30'), 'Real LEC class TK-C4K-PTI30 must remain');
     assert.ok(midIds.includes('cls-dom-sup'), 'Recent Supply class within 7d must remain');
     assert.ok(midIds.includes('cls-rob-preb40'), 'Filled Supply session #3 within 7d must remain');
 
     const scanExpired = await client.scanClasses({ status: 'running', now: nowAfterWeek });
     const expiredIds = scanExpired.classes.map(c => c.id);
-    assert.ok(!expiredIds.includes('cls-rob-preb40'), 'Ẩn sau 7 ngày tính từ buổi Supply');
-    assert.ok(!expiredIds.includes('cls-dom-sup'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(expiredIds.includes('cls-rob-preb40'), 'Giữ lớp Supply khi lớp chưa kết thúc đủ 7 ngày');
+    assert.ok(expiredIds.includes('cls-dom-sup'), 'Giữ lớp Supply khi lớp chưa kết thúc đủ 7 ngày');
     assert.ok(expiredIds.includes('cls-pti30'), 'Real LEC class remains after 7 days');
 
     // UI tests for classes.js: isSupplyClassCompleted ignores legacy localStorage early-hide key, expires via supplyExpiryMs,
@@ -4893,7 +4893,7 @@ async function main() {
       innerHTML: '',
       querySelectorAll: (sel) => {
         if (sel === '.btn-view-session:not([disabled])') {
-          const matches = Array.from(sessionsContainer.innerHTML.matchAll(/class="btn[^"]*btn-view-session"[^>]*data-session-idx="(\d+)"/g));
+          const matches = Array.from(sessionsContainer.innerHTML.matchAll(/class="btn[^"]*btn-view-session"[^>]*data-session-idx="(\d+)"[^>]*>/g)).filter(m => !/\sdisabled(?:\s|>)/.test(m[0]));
           return matches.map((m) => ({
             disabled: false,
             textContent: 'Xem',
@@ -4978,22 +4978,13 @@ async function main() {
     try {
       const { visibleClasses } = await import(visibilityUrl);
       const supplyClassWithin7d = visibleClasses(scanMidWeek.classes, 'test', nowWithinWeek).find(c => c.id === 'cls-rob-preb40');
-      assert.deepStrictEqual(supplyClassWithin7d.filledSupplySessions, [3]);
-      assert.strictEqual(
-        classesMod.isSupplyClassCompleted(supplyClassWithin7d, nowWithinWeek),
-        false,
-        'Legacy localStorage key must NOT hide Supply class before 7 days'
-      );
-      assert.strictEqual(
-        classesMod.isSupplyClassCompleted(supplyClassWithin7d, nowWithinWeek + 7 * 86400000 + 1),
-        true,
-        'Cached Supply class must hide once nowMs > supplyExpiryMs'
-      );
+      assert.deepStrictEqual(supplyClassWithin7d.supplySessions, [3]);
+      assert.ok(visibleClasses([supplyClassWithin7d], 'test', nowWithinWeek + 7 * 86400000 + 1).length);
 
       await classesMod.initClassesTab();
       await new Promise(r => setTimeout(r, 20));
       assert.ok(classesContainer.innerHTML.includes('TK-ROB-PREB40'), 'Filled Supply class within 7d must render in list');
-      assert.ok(classesContainer.innerHTML.includes('Dạy thay (Supply • Buổi 3)'), 'Supply badge must show specific Supply session');
+      assert.ok(!classesContainer.innerHTML.includes('Dạy thay (Supply'), 'Class list hides Supply badge');
 
       const supplyIdx = classesForUi.findIndex(c => c.id === 'cls-rob-preb40');
       const selectBtnHandler = selectHandlers.find(h => h.idx === supplyIdx);
@@ -5004,12 +4995,14 @@ async function main() {
       assert.ok(sessionsContainer.innerHTML.includes('Buổi 3 (13/12)'), 'Right pane must render assigned Supply Buổi 3');
       assert.ok(sessionsContainer.innerHTML.includes('★ Bạn dạy thay (Supply)'), 'Right pane must highlight Supply session');
       assert.ok(sessionsContainer.innerHTML.includes('data-session-idx="2"'), 'Original index 2 (Buổi 3) must be preserved');
-      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 1 (13/12)'), 'Non-Supply Buổi 1 must be hidden in Supply class');
-      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 2 (13/12)'), 'Non-Supply Buổi 2 must be hidden in Supply class');
-      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 4 (13/12)'), 'Non-Supply Buổi 4 must be hidden in Supply class');
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 1 (13/12)'), 'Hiện đầy đủ buổi tham khảo');
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 2 (13/12)'), 'Hiện đầy đủ buổi tham khảo');
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 4 (13/12)'), 'Hiện đầy đủ buổi tham khảo');
 
-      assert.strictEqual(sessionClickHandlers.length, 1, 'Only 1 View button rendered for 1 Supply session');
-      sessionClickHandlers[0]();
+      assert.strictEqual(sessionClickHandlers.length, 4, 'All four opened sessions must have View buttons');
+      await sessionClickHandlers[0]();
+      assert.deepStrictEqual(globalThis.__testSelectedSession, { classCode: 'TK-ROB-PREB40', sessionNumber: 1 });
+      sessionClickHandlers[2]();
       await new Promise(r => setTimeout(r, 20));
       selectedSessionPayload = globalThis.__testSelectedSession;
       assert.deepStrictEqual(selectedSessionPayload, { classCode: 'TK-ROB-PREB40', sessionNumber: 3 });
@@ -5207,10 +5200,10 @@ async function main() {
     assert.deepStrictEqual(clsLec.otherSupplySessions, [5]);
     assert.strictEqual(clsLec.commentStatus.state, 'done', 'LEC must NOT be flagged unfilled for slot #5 taught by another Supply teacher');
 
-    assert.ok(!clsUnassigned, 'Không hiển thị Supply chưa có buổi');
+    assert.ok(clsUnassigned?.isSupply, 'Giữ lớp Supply chưa có buổi');
     assert.ok(clsMixed && clsMixed.isSupply);
     assert.deepStrictEqual(clsMixed.supplySessions, [4, 2].sort((a, b) => a - b));
-    assert.deepStrictEqual(clsMixed.activeSupplySessions, [4], 'Chỉ giữ buổi dạy thay chưa quá 7 ngày');
+    assert.deepStrictEqual(clsMixed.supplySessions, [2, 4], 'Giữ toàn bộ buổi dạy thay');
     assert.strictEqual(clsMixed.commentStatus.sessionNumber, 4, 'Active Supply slot #4 must drive commentStatus');
 
     // GetClassById fallback to BASE + knownRoleMeta preservation
@@ -5230,7 +5223,7 @@ async function main() {
   });
 
   // 53. Classes Unified List UI: Tất cả / Ưu tiên fill, distinct LEC (blue) vs Supply (yellow) color pills, right-pane Supply toggle
-  await runTest('Classes UI renders unified list with Tất cả / Ưu tiên fill, distinct LEC/Supply color badges & Supply reference toggle', async () => {
+  await runTest('Classes UI renders unified list with Tất cả / Ưu tiên fill, distinct LEC/Supply color badges & all Supply sessions', async () => {
     const prevDocument = global.document;
     const prevLocalStorage = global.localStorage;
     const prevWindow = global.window;
@@ -5324,6 +5317,10 @@ async function main() {
         isSupplyCompleted: false,
         supplyExpiryMs: nowMs + 5 * 24 * 60 * 60 * 1000,
         commentStatus: { state: 'pending', sessionNumber: 2, deadlineMs: nowMs + 12 * 3600 * 1000, missingCount: 3, needsComment: true }
+      },
+      {
+        id: 'c-unknown', classId: 'c-unknown', teacherScoped: true, roleResolved: false,
+        classCode: 'TK-C4K-PTI30', title: 'TK-C4K-PTI30 — App Producer Intensive', statusText: 'Running'
       }
     ];
     const mockSessionsByClass = {
@@ -5334,6 +5331,10 @@ async function main() {
       'c-sup-1': [
         { sessionNumber: 1, title: 'Buổi 1 (LEC)', isAvailable: true, isCompleted: true },
         { sessionNumber: 2, title: 'Buổi 2 (Supply)', isAvailable: true, isCompleted: false, isMySupplySlot: true }
+      ],
+      'c-unknown': [
+        { sessionNumber: 1, title: 'Buổi 1', isAvailable: true },
+        { sessionNumber: 2, title: 'Buổi 2', isAvailable: false }
       ]
     };
 
@@ -5373,18 +5374,17 @@ async function main() {
       await new Promise(r => setTimeout(r, 25));
 
       // Single unified list: both classes rendered with distinct role colors below class title
-      assert.strictEqual(countBadge.textContent, '2');
+      assert.strictEqual(countBadge.textContent, '3');
       assert.ok(classesContainer.innerHTML.includes('PVT-ROB-ARMA26'), 'Unified list must show LEC class');
       assert.ok(classesContainer.innerHTML.includes('TK-C4K-JSA05'), 'Unified list must show Supply class');
-      assert.ok(classesContainer.innerHTML.includes('class="tag tag-blue"'), 'LEC badge must use blue tag');
-      assert.ok(classesContainer.innerHTML.includes('class="tag tag-yellow"'), 'Supply badge must use yellow tag');
+      assert.ok(!classesContainer.innerHTML.includes('>LEC</span>'), 'Class list hides LEC badge');
+      assert.ok(!classesContainer.innerHTML.includes('Dạy thay (Supply'), 'Class list hides Supply badge');
       assert.ok(priorityBtn.innerHTML.includes('1'), 'Ưu tiên fill pill must count unfilled class');
 
       // Select LEC class -> check Buổi 2 shows GV khác dạy thay & Supply toggle hidden
       selectHandlers['0']();
       await new Promise(r => setTimeout(r, 25));
       assert.ok(sessionsContainer.innerHTML.includes('GV khác dạy thay (Cô Hoa)'), 'LEC session taught by another Supply must show label');
-      assert.strictEqual(toggleSupplyBtn.style.display, 'none', 'Toggle Supply reference button must be hidden for LEC class');
 
       // Switch view mode to Ưu tiên fill & verify unfilled Supply ranks first
       listeners['btn-classes-view-priority'].click();
@@ -5393,13 +5393,19 @@ async function main() {
       // Select Supply class -> shows only Supply Buổi 2, toggle reveals reference Buổi 1
       selectHandlers['1']();
       await new Promise(r => setTimeout(r, 25));
-      assert.strictEqual(toggleSupplyBtn.style.display, 'inline-flex');
       assert.ok(sessionsContainer.innerHTML.includes('Buổi 2 (Supply)'));
-      assert.ok(!sessionsContainer.innerHTML.includes('Buổi 1 (LEC)'), 'Reference LEC session must be hidden by default');
+      assert.ok(sessionsContainer.innerHTML.includes('Buổi 1 (LEC)'), 'Hiện tất cả mặc định');
 
-      listeners['btn-toggle-supply-all-sessions'].click();
+      assert.equal(listeners['btn-toggle-supply-all-sessions']?.click, undefined);
       assert.ok(sessionsContainer.innerHTML.includes('Buổi 1 (LEC)'));
-      assert.ok(sessionsContainer.innerHTML.includes('Buổi của LEC (tham khảo)'));
+      assert.ok(!sessionsContainer.innerHTML.includes('Buổi của LEC (tham khảo)'));
+      assert.ok(!sessionsContainer.innerHTML.includes('disabled'));
+      // Running classes with unresolved roles allow opening occurred sessions as well.
+      listeners['btn-classes-view-all'].click();
+      selectHandlers['2']();
+      await new Promise(r => setTimeout(r, 25));
+      assert.match(sessionsContainer.innerHTML, /data-session-idx="0"\s*>\s*Xem/);
+      assert.match(sessionsContainer.innerHTML, /data-session-idx="1"\s+disabled[^>]*>\s*Khóa/);
     } finally {
       global.window = prevWindow;
       global.document = prevDocument;
@@ -5484,7 +5490,7 @@ async function main() {
     const curUrl = `data:text/javascript;base64,${Buffer.from(rawCur, 'utf8').toString('base64')}`;
     const rawToast = 'export const toast = { success(){}, warning(){}, error(){} };';
     const toastUrl = `data:text/javascript;base64,${Buffer.from(rawToast, 'utf8').toString('base64')}`;
-    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8')
+    const rawZalo = fs.readFileSync(path.join(ROOT, 'js/tabs/zalo.js'), 'utf8').replace('../services/classVisibility.js', visibilityUrl)
       .replace("from '../services/curriculum.js'", `from '${curUrl}'`)
       .replace("from '../services/toast.js'", `from '${toastUrl}'`);
     const zaloMod = await import(`data:text/javascript;base64,${Buffer.from(rawZalo, 'utf8').toString('base64')}`);
@@ -5616,8 +5622,8 @@ async function main() {
     const scanRes = await client.scanClasses({ status: 'running', now: nowMs });
     assert.strictEqual(scanRes.success, true);
     const scannedIds = scanRes.classes.map(c => c.id);
-    assert.ok(!scannedIds.includes('cls-jsa30-hb'), 'Ẩn sau 7 ngày tính từ buổi Supply');
-    assert.ok(!scannedIds.includes('cls-jsa33-real'), 'Ẩn sau 7 ngày tính từ buổi Supply');
+    assert.ok(scannedIds.includes('cls-jsa30-hb'), 'Giữ lớp Supply khi lớp chưa kết thúc đủ 7 ngày');
+    assert.ok(scannedIds.includes('cls-jsa33-real'), 'Giữ lớp Supply khi lớp chưa kết thúc đủ 7 ngày');
     assert.ok(scannedIds.includes('cls-my-lec'), 'My active LEC class resolved via mindx_lms_config fallback must stay visible');
     assert.ok(getClassByIdCalls.includes('cls-jsa33-real'), 'GetClassById hydration must be called for unresolved class');
 
@@ -5628,11 +5634,11 @@ async function main() {
     ];
     const domHydrated = await client.hydrateClassesRoles(domBlindList, { status: 'running', now: nowMs });
     assert.strictEqual(domHydrated.roleResolved, true);
-    assert.deepStrictEqual(domHydrated.classes.map(c => c.id), ['cls-my-lec'], 'Loại Supply cũ cả khi đọc từ DOM');
+    assert.deepStrictEqual(domHydrated.classes.map(c => c.id), ['cls-jsa33-real', 'cls-my-lec'], 'Giữ Supply cũ cả khi đọc từ DOM');
   });
 
   // 56. Guard OTHER_LEC (class owned by dungvd LEC) + GetClassById Forbidden + Sheet cleanup for disqualified classes
-  await runTest('OTHER_LEC guard excludes classes owned by another LEC even on Forbidden/null role & purges Final Project Sheet', async () => {
+  await runTest('Teacher-scoped Running list preserves unresolved classes and Final Project eligibility', async () => {
     const store = {
       mindx_final_project_sheets: {
         'PVT-JSA30-HB': { spreadsheetId: 'sheet-jsa30', spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/sheet-jsa30' },
@@ -5779,10 +5785,14 @@ async function main() {
     assert.strictEqual(scanRes.success, true);
     assert.ok(hydratedReqIds.includes('cls-jsa30-forbid'), 'Null-role class with another LEC must trigger GetClassById hydration');
     const keptIds = scanRes.classes.map(c => c.id);
-    assert.ok(!keptIds.includes('cls-jsa30-forbid'), 'PVT-JSA30-HB with hydrated slot-level dungvd LEC + Supply must be excluded');
-    assert.ok(!keptIds.includes('cls-jsa33-forbid'), 'PVT-JSA33 with slot-level dungvd LEC + Supply must be excluded');
-    assert.ok(!keptIds.includes('cls-pxl-monday'), 'Không coi vai trò trống là LEC khi không xác minh được');
-    assert.ok(!keptIds.includes('cls-pxl-jsi12'), 'Phân loại theo phân công, không dùng ngày kết thúc buổi');
+    assert.ok(keptIds.includes('cls-jsa30-forbid'), 'Giữ lớp Running thuộc phạm vi tài khoản');
+    assert.notEqual(scanRes.classes.find(c => c.id === 'cls-jsa30-forbid').roleResolved, true);
+    assert.ok(keptIds.includes('cls-jsa33-forbid'), 'Giữ lớp Running thuộc phạm vi tài khoản');
+    assert.notEqual(scanRes.classes.find(c => c.id === 'cls-jsa33-forbid').roleResolved, true);
+    assert.ok(keptIds.includes('cls-pxl-monday'), 'Giữ lớp Running thuộc phạm vi tài khoản');
+    assert.notEqual(scanRes.classes.find(c => c.id === 'cls-pxl-monday').roleResolved, true);
+    assert.ok(keptIds.includes('cls-pxl-jsi12'), 'Giữ lớp Running thuộc phạm vi tài khoản');
+    assert.notEqual(scanRes.classes.find(c => c.id === 'cls-pxl-jsi12').roleResolved, true);
     assert.ok(keptIds.includes('cls-jsi20'), 'Valid own LEC class PVT-JSI20-HB must stay visible');
 
     // Verify Final Project eligibility & Sheet purge for disqualified classes without Drive auth
@@ -5795,12 +5805,8 @@ async function main() {
     const progressCheck = sheetsMod.analyzeClassSessionProgress({ classCode: 'PVT-JSA30-HB', isOtherTeacherClass: true, isLec: false }, [{ sessionNumber: 12, isAvailable: true }], 10);
     assert.strictEqual(progressCheck.isAtLeast10, false, 'analyzeClassSessionProgress must reject OTHER_LEC class');
 
-    const cleanupRes = await sheetsMod.cleanupExpiredClassSheets(
-      [{ classCode: 'PVT-JSI20-HB', isLec: true }],
-      [{ classCode: 'PVT-JSA30-HB', isOtherTeacherClass: true, isLec: false }]
-    );
-    assert.deepStrictEqual(cleanupRes.deletedCodes, ['PVT-JSA30-HB'], 'Disqualified JSA class sheet metadata must be purged even without Google auth');
-    assert.strictEqual(Boolean(store.mindx_final_project_sheets['PVT-JSA30-HB']), false);
+    assert.equal(sheetsMod.cleanupExpiredClassSheets, undefined);
+    assert.ok(store.mindx_final_project_sheets['PVT-JSA30-HB']);
     assert.ok(store.mindx_final_project_sheets['PVT-JSI20-HB'], 'Valid own LEC class sheet must remain untouched');
   });
 

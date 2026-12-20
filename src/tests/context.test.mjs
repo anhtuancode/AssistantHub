@@ -95,7 +95,7 @@ test('Lịch đầy đủ tái sử dụng được ngay sau hai truy vấn danh
   assert.ok(result.sessionLists.every(c=>c.sessions.length===14 && c.sessions[0].slotId==='s0'));
 });
 
-test('Hồ sơ chỉ trả đúng học viên cho LEC, giữ nguyên lớp đang mở',async t=>{
+test('Hồ sơ trả đúng học viên thuộc phạm vi lớp, giữ nguyên lớp đang mở',async t=>{
   const s=setup(t);
   await api.selectClassAndScanSessions('A');
   const teacher={teacher:{id:'T'},role:{shortName:'LEC'}};
@@ -108,5 +108,40 @@ test('Hồ sơ chỉ trả đúng học viên cho LEC, giữ nguyên lớp đang
   assert.equal((await api.getCachedSessionsFromContext()).sessions[0].summary,'A');
   for (const args of [{teacherKey:'X'},{slotId:'x'},{studentId:'x'}]) await assert.rejects(read(args),conflict);
   teacher.role.shortName='SUPPLY';
+  assert.deepEqual((await read({})).rows.map(r=>r.comment), ['Tốt']);
+  teacher.role = null;
   await assert.rejects(read({}),conflict);
+  s.db.mindx_classes_cache = { teacherKey: 'T', classes: [{ classId: 'B', teacherScoped: true }] };
+  assert.deepEqual((await read({})).rows.map(r=>r.comment), ['Tốt']);
+  const matrix = await read({studentIds:['1','2']});
+  assert.deepEqual(matrix.histories.map(h=>[h.studentId,h.rows[0].comment]), [['1','Tốt'],['2','Riêng']]);
+  await assert.rejects(read({studentIds:['1','x']}),conflict);
+  s.db.mindx_classes_cache.teacherKey = 'X';
+  await assert.rejects(read({studentIds:['1','2']}),conflict);
+});
+
+test('Phương án phân vai theo cấp lớp, buổi học, và điểm danh khi thiếu role', () => {
+  const teacher = { id: 'T' };
+  const me = { teacherId: 'T' };
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const slots = Array.from({length: 4}, (_, index) => ({
+    index, date: new Date(Date.UTC(2026, 11, 1 + index, 8)).toISOString(),
+    teachers: [{ teacher, role: null }],
+    teacherAttendance: [{ teacher, status: 'ATTENDED' }]
+  }));
+  const cls = { id: 'roles', status: 'RUNNING', slots };
+  const byClass = api.analyzeClassTeacherRole({ ...cls, teachers: [{teacher, role:{shortName:'LEC'}}] }, me, now);
+  assert.equal(byClass.roleSource, 'class-assignment');
+  const bySlot = api.analyzeClassTeacherRole({ ...cls, slots: slots.map((s, index) => ({
+    ...s, teachers: index === 1 ? [{ teacher, role:{shortName:'SUP'} }] : []
+  })) }, me, now);
+  assert.equal(bySlot.roleSource, 'slot-assignment');
+  assert.equal(bySlot.isSupply, true);
+  const byAttendance = api.analyzeClassTeacherRole(cls, me, now);
+  assert.equal(byAttendance.roleResolved, true);
+  assert.equal(byAttendance.roleSource, 'attendance');
+  const absent = api.analyzeClassTeacherRole({ ...cls, slots: slots.map(s=>({
+    ...s, teacherAttendance:[{teacher, status:'ABSENT'}]
+  })) }, me, now);
+  assert.equal(absent.roleResolved, false);
 });

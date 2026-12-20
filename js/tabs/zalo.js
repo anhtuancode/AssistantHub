@@ -1,3 +1,4 @@
+import { isClassExpired } from '../services/classVisibility.js';
 /**
  * Tab Báo bài Zalo (Zalo Tab ES Module)
  * Sinh mẫu tin nhắn Zalo gửi phụ huynh (Rich Text & Plain Text) kèm bài tập về nhà cho khối Coding.
@@ -185,7 +186,7 @@ export async function initZaloTab(defaultCourse = null, defaultSession = null, d
     const lastRaw = localStorage.getItem('mindx_last_active_workspace');
     if (lastRaw) {
       const parsed = JSON.parse(lastRaw);
-      if (parsed && parsed.cls && !parsed.cls.isSupply && !(parsed.cls.classExpiryMs && Date.now() >= parsed.cls.classExpiryMs)) {
+      if (parsed && parsed.cls && !parsed.cls.isSupply && !isClassExpired(parsed.cls)) {
         workspaceClassCode = (parsed.cls.classCode || parsed.cls.code || '').trim();
         if (parsed.session && parsed.session.sessionNumber) {
           workspaceSessionNum = parsed.session.sessionNumber;
@@ -202,9 +203,9 @@ export async function initZaloTab(defaultCourse = null, defaultSession = null, d
     || activeWindowClass
     || workspaceClassCode
     || localStorage.getItem('mindx_zalo_class_code')
-    || 'PVT-ROB-ARMA26';
+    || '';
 
-  const resolvedSession = defaultSession || workspaceSessionNum || null;
+  const resolvedSession = defaultSession || (resolvedClassCode === workspaceClassCode ? workspaceSessionNum : 1);
   const resolvedCourse = defaultCourse
     || (resolvedClassCode ? curriculumService.extractCourseCode(resolvedClassCode) : null);
 

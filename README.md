@@ -4,7 +4,7 @@
 
 # Tuấn Mèo Hub — MindX Teacher Assistant
 
-**Phiên bản 1.2.0 · Tiện ích Google Chrome · Manifest V3**
+**Phiên bản 1.3.0 · Tiện ích Google Chrome · Manifest V3**
 
 Tuấn Mèo Hub giúp giáo viên MindX xem lịch dạy, theo dõi tiến độ từng học viên, tìm buổi học còn thiếu nhận xét, soạn và duyệt nội dung trước khi lưu lên LMS. Bạn cũng có thể chuẩn bị tin nhắn Zalo, tra giáo trình, gửi khảo sát Teacher Point và theo dõi sản phẩm cuối khóa.
 
@@ -36,7 +36,7 @@ Mở Hub để xem lịch hôm nay, lớp cần nhận xét, Teacher Point, sả
 
 - Chọn **Ngày**, **Tuần** hoặc **Tháng**. Dùng hai mũi tên để chuyển kỳ và **Hôm nay** để quay về hiện tại. Tuần bắt đầu từ thứ Hai theo giờ Việt Nam.
 - Lớp **LEC** có màu xanh, **Supply** có màu vàng cam. Chọn mã lớp để mở đúng lớp trong **Lớp & Buổi học**.
-- Chọn **+ Google Calendar** trên một buổi, kiểm tra tài khoản và giờ dạy rồi lưu sự kiện. Để xuất nhiều buổi, chọn **Tải .ics** và nhập tệp vào Google Calendar. Số trên nút là số buổi có đủ thời gian để xuất.
+- Chọn **+ Google Calendar** trên một buổi, kiểm tra tài khoản và giờ dạy rồi lưu sự kiện. Để xuất nhiều buổi, chọn **Xuất lịch → Tải .ics** và nhập tệp vào Google Calendar. Số trên nút là số buổi có đủ thời gian để xuất.
 
 Lịch xuất là bản sao tại thời điểm xuất. Nếu LMS đổi lịch, hãy sửa sự kiện đã lưu để tránh trùng. Hub không yêu cầu quyền quản lý Google Calendar.
 
@@ -49,9 +49,17 @@ Lịch xuất là bản sao tại thời điểm xuất. Nếu LMS đổi lịch
 4. Đối chiếu kết quả với bài làm thực tế. Hub không tự lưu bản phân tích lên LMS. Đóng cửa sổ để kết thúc lượt xem.
 
 <a id="su-dung"></a>
+## Thao tác nhanh trong v1.3.0
+
+- Chọn một việc trên **Tổng quan** để đến lớp hoặc buổi tương ứng. Nút ở chân thanh bên giúp thu gọn menu.
+- Khi nhập ghi chú hoặc tóm tắt, Hub lưu nháp sau 350 ms tạm dừng và khi rời ô nhập. Kiểm tra trạng thái lưu trước khi đóng Hub.
+- **Duyệt & Lưu** hiển thị số nhận xét đã lưu. Khi lưu riêng thành công, Hub chuyển đến học viên tiếp theo chưa lưu nếu có.
+- Trong **Báo bài Zalo**, mở **Nhận xét chung của lớp** để thêm ghi chú. Khi có bài tập, mở **Tùy chọn sao chép** để sao chép riêng bài tập hoặc toàn bộ tin nhắn.
+- Các nhóm đã thiết lập trong **Cấu hình** được thu gọn. Chọn **Mở** để chỉnh sửa.
+
 ## Sau mỗi buổi dạy
 
-1. Trong **Lớp & Buổi học**, chọn **Ưu tiên fill** để tìm lớp cần bổ sung nhận xét. Nhấn **Chọn lớp** rồi **Xem** ở buổi cần xử lý.
+1. Trong **Lớp & Buổi học**, chọn **Ưu tiên fill** để tìm lớp cần bổ sung nhận xét. Tìm theo mã lớp hoặc tên khóa học, chọn thẻ lớp rồi **Xem** ở buổi cần xử lý.
 2. Trong **Học viên**, kiểm tra đúng lớp, buổi, danh sách học viên và nội dung bài học. Nhập ghi chú và mức đánh giá cho từng học viên.
 3. Mở **Duyệt & Lưu**, kiểm tra nội dung và điểm Checkpoint nếu có. Bạn có thể lưu từng học viên hoặc chọn **Lưu tất cả lên LMS**.
 4. Kiểm tra trạng thái lưu. Nếu cần báo bài cho phụ huynh, mở **Báo bài Zalo**, xem lại nội dung và sao chép sang Zalo PC để gửi.

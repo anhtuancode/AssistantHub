@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tuấn Mèo Hub — Trợ lý Giáo viên • v1.2.0</title>
+  <title>Tuấn Mèo Hub — Trợ lý Giáo viên • v1.3.0</title>
   <link rel="icon" type="image/png" href="./icons/icon-48.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="./css/components.css">
 </head>
 <body>
   <div class="app-container">
@@ -20,7 +21,7 @@
         </div>
         <div class="brand-info">
           <h2>Tuấn Mèo Hub</h2>
-          <span>Trợ lý Giáo viên • v1.2.0</span>
+          <span>Trợ lý Giáo viên • v1.3.0</span>
         </div>
       </div>
 
@@ -29,10 +30,7 @@
           <span class="icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
           <span class="label">Tổng quan</span>
         </button>
-        <button class="nav-btn" data-tab="tab-config">
-          <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
-          <span class="label">Cấu hình</span>
-        </button>
+        <small class="menu-section">Giảng dạy</small>
         <button class="nav-btn" data-tab="tab-classes">
           <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></svg></span>
           <span class="label">Lớp & Buổi học</span>
@@ -49,6 +47,7 @@
           <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg></span>
           <span class="label">Báo bài Zalo</span>
         </button>
+        <small class="menu-section">Tiện ích</small>
         <button class="nav-btn" data-tab="tab-curriculum">
           <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span>
           <span class="label">Giáo trình</span>
@@ -56,15 +55,20 @@
         <button class="nav-btn" data-tab="tab-teacher-point">
           <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg></span>
           <span class="label">Teacher Point</span>
-          <span id="sidebar-tp-badge" class="tag tag-red" style="display: none; font-size: 10px; padding: 1px 6px;"></span>
+          <span id="sidebar-tp-badge" class="tag tag-red ui-sidebar-tp-badge"></span>
         </button>
         <button class="nav-btn" data-tab="tab-final-project">
           <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
           <span class="label">Sản phẩm cuối khóa</span>
-          <span id="sidebar-fp-badge" class="tag tag-blue" style="display: none; font-size: 10px; padding: 1px 6px;"></span>
+          <span id="sidebar-fp-badge" class="tag tag-blue ui-sidebar-tp-badge"></span>
+        </button>
+        <button class="nav-btn" data-tab="tab-config">
+          <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <span class="label">Cấu hình</span>
         </button>
       </nav>
 
+      <button id="compact-nav" aria-label="Thu gọn thanh bên" aria-expanded="true">‹</button>
       <div class="sidebar-footer">
         <div class="dpapi-badge">
           <span class="dot"></span> Bảo mật cục bộ
@@ -78,10 +82,10 @@
       <!-- Header Bar -->
       <header class="topbar">
         <div class="topbar-title">
-          <h1 id="page-title">Cấu hình & Bảo mật</h1>
+          <h1 id="page-title">Tổng quan</h1>
           <p id="page-subtitle">Quản lý thông tin tài khoản LMS MindX và cấu hình Google Gemini API.</p>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="hub-row">
           <div id="topbar-curriculum-switcher" class="curriculum-cat-segmented" role="tablist" aria-label="Nhóm khóa học" style="display: none;">
             <button type="button" id="cat-btn-robotics" class="btn-cat-tab active" data-category="ROBOTICS">Robotics</button>
             <button type="button" id="cat-btn-coding" class="btn-cat-tab" data-category="CODING">Coding - C4K</button>
@@ -98,7 +102,7 @@
         <section id="tab-dashboard" class="tab-pane active">
           <div class="dashboard">
             <div class="dash-hero">
-              <div><p id="dash-date" class="dash-date"></p><h2 id="dash-greeting">Xin chào, giáo viên!</h2><p>Chủ động theo dõi lịch dạy và công việc của bạn.</p></div>
+              <div><p id="dash-date" class="dash-date"></p><h2 id="dash-greeting">Xin chào, giáo viên!</h2></div>
               <img src="icons/icon-128.png" width="72" height="72" alt="">
             </div>
             <div class="dash-status"><span id="dash-status" role="status">Đang tải dữ liệu...</span></div>
@@ -110,7 +114,7 @@
             <article class="card dash-panel">
               <div class="dash-heading cal-bar"><h3>Lịch dạy</h3>
                 <div><button data-move="-1" aria-label="Kỳ trước">‹</button><strong id="cal-label"></strong><button data-move="1" aria-label="Kỳ sau">›</button></div>
-                <div><button data-move="0">Hôm nay</button><button data-view="day">Ngày</button><button data-view="week">Tuần</button><button data-view="month">Tháng</button><button id="cal-export">Tải .ics</button></div>
+                <div><button data-move="0">Hôm nay</button><button data-view="day">Ngày</button><button data-view="week">Tuần</button><button data-view="month">Tháng</button><details class="calendar-options"><summary>Xuất lịch</summary><button id="cal-export">Tải .ics</button></details></div>
               </div>
               <div id="dash-week" class="dash-week"></div>
               <p class="dash-muted" id="cal-note"></p>
@@ -123,11 +127,11 @@
             <!-- Card A: Tài khoản LMS MindX -->
             <div class="card">
               <div class="card-header space-between">
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div class="hub-row-tight">
                   <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg>
-                  <h3 style="margin: 0;">Tài khoản LMS MindX</h3>
+                  <h3 class="hub-no-margin">Tài khoản LMS MindX</h3>
                 </div>
-                <span class="tag tag-blue" style="font-size: 11px;">Kết nối tự động LMS</span>
+                <span class="tag tag-blue hub-caption">Kết nối tự động LMS</span>
               </div>
               <div class="card-body">
                 <div class="form-group">
@@ -157,16 +161,16 @@
                   </div>
                 </div>
 
-                <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between;">
+                <div class="hub-spaced-actions">
                   <span id="cfg-lms-status" class="tag tag-gray" style="display: none;"></span>
-                  <button type="button" id="btn-cfg-login-lms" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <button type="button" id="btn-cfg-login-lms" class="btn btn-secondary btn-sm ui-btn-cfg-login-lms">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
                     Mở trình duyệt & Đăng nhập LMS
                   </button>
-                  <button type="button" id="gmail-grant" class="btn btn-secondary btn-sm" style="display:none" title="Gửi tổng hợp nhận xét còn thiếu đến email MindX lúc 08:00 thứ Hai">Cấp quyền Gmail cho báo cáo tuần</button>
-                  <details id="report-tools" hidden style="width:100%">
-                    <summary style="cursor:pointer">Công cụ báo cáo nâng cao</summary>
-                    <button type="button" id="gmail-test" class="btn btn-secondary btn-sm" style="display:none">Gửi thử báo cáo đến email MindX</button>
+                  <button type="button" id="gmail-grant" class="btn btn-secondary btn-sm ui-gmail-grant" title="Gửi tổng hợp nhận xét còn thiếu đến email MindX lúc 08:00 thứ Hai">Cấp quyền Gmail cho báo cáo tuần</button>
+                  <details id="report-tools" hidden class="ui-report-tools">
+                    <summary class="hub-pointer">Công cụ báo cáo nâng cao</summary>
+                    <button type="button" id="gmail-test" class="btn btn-secondary btn-sm ui-gmail-grant">Gửi thử báo cáo đến email MindX</button>
                   </details>
                 </div>
               </div>
@@ -175,11 +179,11 @@
             <!-- Card B: Cấu hình AI (Đa nhà cung cấp) -->
             <div class="card">
               <div class="card-header space-between">
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div class="hub-row-tight">
                   <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                  <h3 style="margin: 0;">✨ Cấu hình AI (Đa nhà cung cấp)</h3>
+                  <h3 class="hub-no-margin">Nhà cung cấp AI</h3>
                 </div>
-                <span id="cfg-ai-provider-badge" class="tag tag-green" style="font-size: 11px;">Google Gemini</span>
+                <span id="cfg-ai-provider-badge" class="tag tag-green hub-caption">Google Gemini</span>
               </div>
               <div class="card-body">
                 <div class="form-group">
@@ -201,18 +205,18 @@
                 </div>
                 <div class="form-group">
                   <label for="cfg-gemini-model">Mô hình AI</label>
-                  <div style="display: flex; gap: 8px; align-items: center;">
-                    <select id="cfg-gemini-model" class="form-control" style="flex: 1;">
+                  <div class="hub-inline-controls">
+                    <select id="cfg-gemini-model" class="form-control ui-cfg-gemini-model">
                       <option value="auto">Tự động (Khuyên dùng — Tối ưu tốc độ &amp; token)</option>
                     </select>
-                    <button type="button" id="btn-cfg-refresh-models" class="btn btn-secondary btn-sm" style="white-space: nowrap;" title="Tải danh sách model khả dụng từ nhà cung cấp AI">↻ Tải model</button>
+                    <button type="button" id="btn-cfg-refresh-models" class="btn btn-secondary btn-sm ui-btn-cfg-refresh-models" title="Tải danh sách model khả dụng từ nhà cung cấp AI">↻ Tải model</button>
                   </div>
-                  <div id="cfg-ai-auto-model-note" style="display: none; margin-top: 6px; font-size: 12px; color: #15803d; font-weight: 500;"></div>
+                  <div id="cfg-ai-auto-model-note" class="ui-cfg-ai-auto-model-note"></div>
                 </div>
 
-                <div style="margin-top: 14px; display: flex; align-items: center; justify-content: space-between;">
+                <div class="hub-spaced-actions">
                   <span id="cfg-ai-status" class="tag tag-gray" style="display: none;"></span>
-                  <button type="button" id="btn-cfg-test-ai" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px;">
+                  <button type="button" id="btn-cfg-test-ai" class="btn btn-secondary btn-sm ui-btn-cfg-login-lms">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>
                     Kiểm tra kết nối AI
                   </button>
@@ -222,27 +226,27 @@
           </div>
 
           <!-- Card C: Tùy chỉnh tiêu chí nhận xét AI -->
-          <div id="card-comment-style" class="card" style="margin-top: 18px;">
+          <div id="card-comment-style" class="card ui-card-comment-style">
             <div class="card-header space-between">
-              <div style="display: flex; align-items: center; gap: 8px;">
+              <div class="hub-row-tight">
                 <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#E31E24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
-                <h3 style="margin: 0;">Tiêu chí nhận xét AI (Tùy chỉnh)</h3>
+                <h3 class="hub-no-margin">Tiêu chí nhận xét</h3>
               </div>
-              <span class="tag tag-green" style="font-size: 11px;">Tối ưu theo tiêu chí riêng</span>
+              <span class="tag tag-green hub-caption">Tối ưu theo tiêu chí riêng</span>
             </div>
             <div class="card-body">
               <!-- Khối Tùy chỉnh tiêu chí (Custom Criteria) -->
               <div id="style-custom-panel">
                 <div class="style-templates-row">
-                  <span class="text-muted" style="font-size: 12.5px; font-weight: 600;">Gợi ý nhanh:</span>
-                  <div id="style-custom-templates" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+                  <span class="text-muted hub-muted-bold">Gợi ý nhanh:</span>
+                  <div id="style-custom-templates" class="ui-style-custom-templates"></div>
                 </div>
-                <div class="form-group" style="margin-top: 10px;">
+                <div class="form-group hub-offset">
                   <label for="cfg-style-custom-criteria">Danh sách tiêu chí cần nhận xét (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
                   <textarea id="cfg-style-custom-criteria" class="form-control" rows="3" placeholder="VD: Thái độ học tập, Kỹ năng lắp ráp, Kỹ năng lập trình"></textarea>
                 </div>
-                <div class="style-output-format-row" style="flex-wrap: wrap;">
-                  <span style="font-size: 13px; font-weight: 600; color: #334155;">Kiểu xuất:</span>
+                <div class="style-output-format-row hub-wrap">
+                  <span class="hub-field-title">Kiểu xuất:</span>
                   <label class="style-radio-pill">
                     <input type="radio" id="cfg-style-output-paragraph" name="cfg-style-output-format" value="paragraph" checked>
                     <span>Đoạn văn liền mạch</span>
@@ -252,8 +256,8 @@
                     <span>Gạch đầu dòng theo từng mục</span>
                   </label>
                 </div>
-                <div class="style-output-format-row" style="margin-top: 10px; flex-wrap: wrap;">
-                  <span style="font-size: 13px; font-weight: 600; color: #334155;">Độ dài mỗi mục:</span>
+                <div class="style-output-format-row hub-wrap-offset">
+                  <span class="hub-field-title">Độ dài mỗi mục:</span>
                   <label class="style-radio-pill">
                     <input type="radio" id="cfg-style-length-short" name="cfg-style-item-length" value="short">
                     <span>Ngắn gọn (1 câu)</span>
@@ -269,9 +273,9 @@
                 </div>
               </div>
 
-              <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-color); display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
+              <div class="hub-settings-actions">
                 <span id="cfg-style-save-status" class="tag tag-green" style="display: none;">✓ Đã lưu</span>
-                <button type="button" id="btn-save-comment-style" class="btn btn-primary btn-sm">💾 Lưu cấu hình tiêu chí</button>
+                <button type="button" id="btn-save-comment-style" class="btn btn-primary btn-sm">Lưu tiêu chí</button>
               </div>
             </div>
           </div>
@@ -288,9 +292,9 @@
               <div class="column-card-header column-card-header-wrap">
                 <div>
                   <h3>Danh sách Lớp học (<span id="classes-count-badge">0</span>)</h3>
-                  <div id="classes-cache-status" class="text-muted" style="font-size: 11.5px; margin-top: 2px; display: none;"></div>
+                  <div id="classes-cache-status" class="text-muted ui-classes-cache-status"></div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <div class="hub-toolbar">
                   <div id="classes-view-toolbar" class="classes-sort-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Chế độ xem danh sách lớp" aria-controls="classes-list-cards">
                     <button type="button" id="btn-classes-view-all" class="sort-pill-btn" data-view-mode="all" aria-pressed="true" title="Hiển thị toàn bộ lớp không tô màu trạng thái">Tất cả</button>
                     <button type="button" id="btn-classes-view-priority" class="sort-pill-btn" data-view-mode="priority" aria-pressed="false" title="Ưu tiên lớp chưa fill nhận xét lên đầu và hiển thị màu trạng thái">Ưu tiên fill</button>
@@ -298,6 +302,7 @@
                   <button type="button" id="btn-sync-classes" class="btn btn-secondary btn-xs" title="Làm mới danh sách lớp từ MindX LMS" aria-label="Làm mới danh sách lớp từ LMS">↻</button>
                 </div>
               </div>
+              <input id="class-search" type="search" class="form-control" placeholder="Tìm mã lớp hoặc khóa học" aria-label="Tìm lớp">
               <div id="classes-list-cards" class="class-cards-container">
                 <!-- Rendered dynamically -->
               </div>
@@ -307,8 +312,8 @@
             <div>
               <div class="column-card-header column-card-header-wrap">
                 <h3>Buổi học của lớp đã chọn</h3>
-                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <button type="button" id="btn-toggle-supply-all-sessions" class="btn btn-secondary btn-xs" style="display: none;" aria-pressed="false">Xem tất cả buổi (tham khảo)</button>
+                <div class="hub-toolbar">
+                  <button type="button" id="btn-class-role" class="btn btn-secondary btn-xs" hidden>Vai trò</button>
                   <button type="button" id="btn-refresh-sessions" class="btn btn-secondary btn-xs" style="display: none;">↻ Tải lại buổi</button>
                   <span id="selected-class-code-badge" class="tag tag-blue" style="display: none;">-</span>
                 </div>
@@ -361,18 +366,18 @@
             <!-- Popover Đổi nhanh Tiêu chí nhận xét AI -->
             <div id="students-style-popover" class="students-style-popover students-style-popover-inline" style="display: none;">
               <div class="students-style-popover-row">
-                <span class="text-muted" style="font-size: 12px; font-weight: 600;">Tiêu chí tùy chỉnh:</span>
+                <span class="text-muted hub-muted-label">Tiêu chí tùy chỉnh:</span>
                 <div id="students-quick-templates" class="students-quick-chips"></div>
               </div>
               <div class="students-style-popover-row" id="students-quick-format-row">
-                <span class="text-muted" style="font-size: 12px; font-weight: 600;">Kiểu xuất:</span>
+                <span class="text-muted hub-muted-label">Kiểu xuất:</span>
                 <div class="students-quick-chips">
                   <button type="button" class="style-chip-btn" id="btn-students-fmt-paragraph" data-format="paragraph">Đoạn văn</button>
                   <button type="button" class="style-chip-btn" id="btn-students-fmt-bullets" data-format="bullets">Gạch đầu dòng</button>
                 </div>
               </div>
               <div class="students-style-popover-row" id="students-quick-length-row">
-                <span class="text-muted" style="font-size: 12px; font-weight: 600;">Độ dài mỗi mục:</span>
+                <span class="text-muted hub-muted-label">Độ dài mỗi mục:</span>
                 <div class="students-quick-chips">
                   <button type="button" class="style-chip-btn" id="btn-students-len-short" data-length="short">Ngắn gọn</button>
                   <button type="button" class="style-chip-btn" id="btn-students-len-balanced" data-length="balanced">Vừa phải</button>
@@ -383,8 +388,8 @@
 
             <!-- Vùng mở rộng Textarea Summary -->
             <div id="students-summary-collapse" class="students-summary-collapse" style="display: none;">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
-                <span class="text-muted" style="font-size: 12px;">Nội dung chung của buổi học để lưu vào tab Comments trên LMS</span>
+              <div class="hub-section-bar">
+                <span class="text-muted hub-caption-small">Nội dung chung của buổi học để lưu vào tab Comments trên LMS</span>
               </div>
               <textarea id="students-summary-editor" class="form-control" rows="3" placeholder="Nhập tóm tắt buổi học..."></textarea>
             </div>
@@ -393,8 +398,9 @@
           <!-- Thanh tiêu đề Danh sách học viên + Đặt nhanh -->
           <div class="students-list-toolbar">
             <h3 class="students-list-heading">Danh sách học viên (<span id="students-count-header">0</span>)</h3>
-            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span style="font-size: 12px; color: var(--text-muted);">Đặt nhanh:</span>
+            <div class="hub-toolbar">
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-class-history" hidden>Lịch sử nhận xét cả lớp</button>
+              <span class="hub-hint">Đặt nhanh:</span>
               <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Giỏi">Giỏi</button>
               <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Khá">Khá</button>
               <button type="button" class="quick-rating-pill btn-quick-rate" data-rate="Trung bình khá">Trung bình khá</button>
@@ -406,15 +412,15 @@
           <!-- Card Bảng 5 cột siêu gọn -->
           <div class="card students-table-card">
             <div class="card-body no-padding">
-              <div style="overflow-x: auto;">
+              <div class="hub-table-scroll">
                 <table id="students-main-table" class="students-table students-table-compact">
                   <thead>
                     <tr>
-                      <th style="width: 18%; min-width: 145px;">Học viên</th>
-                      <th style="width: 12%; min-width: 108px;">Điểm danh</th>
-                      <th style="width: 14%; min-width: 128px;">Đánh giá</th>
-                      <th class="col-cp-scores" style="width: 21%; min-width: 195px;">Điểm số</th>
-                      <th class="col-cp-rank" style="width: 58px; min-width: 58px; text-align: center;">Rank</th>
+                      <th class="hub-student-col">Học viên</th>
+                      <th class="hub-attendance-col">Điểm danh</th>
+                      <th class="hub-rating-col">Đánh giá</th>
+                      <th class="col-cp-scores hub-score-col">Điểm số</th>
+                      <th class="col-cp-rank">Rank</th>
                       <th>Ghi chú &amp; Nhận xét</th>
                     </tr>
                   </thead>
@@ -451,14 +457,15 @@
           <div class="review-grid">
             <!-- Cột trái: Danh sách học viên -->
             <div class="card">
-              <div class="card-header space-between" style="padding: 12px 16px;">
-                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <h3 style="margin: 0; font-size: 14px;">Danh sách học viên</h3>
-                  <span id="review-role-badge" class="tag tag-blue" style="display: none; font-size: 10.5px;">Chủ nhiệm (LEC)</span>
+              <div class="card-header space-between hub-header">
+                <div class="hub-toolbar">
+                  <h3 class="hub-list-title">Danh sách học viên</h3>
+                  <span id="review-role-badge" class="tag tag-blue ui-review-role-badge">Chủ nhiệm (LEC)</span>
                 </div>
                 <span id="review-students-count-badge" class="tag tag-gray">0 HS có mặt</span>
               </div>
-              <div id="review-students-left-list" style="max-height: calc(100vh - 240px); overflow-y: auto;">
+              <progress id="review-meter" hidden aria-label="Tiến độ lưu LMS"></progress>
+              <div id="review-students-left-list" class="ui-review-students-left-list">
                 <!-- Rendered dynamically -->
               </div>
             </div>
@@ -466,78 +473,78 @@
             <!-- Cột phải: Xem chi tiết nhận xét & Thao tác Automation LMS -->
             <div class="card">
               <!-- Empty State khi chưa có nhận xét -->
-              <div id="review-empty-state-box" style="padding: 80px 30px; text-align: center;">
-                <div style="width: 48px; height: 48px; background: #FEF2F2; color: #DC2626; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px auto;">
+              <div id="review-empty-state-box" class="ui-review-empty-state-box">
+                <div class="hub-empty-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/></svg>
                 </div>
-                <h3 style="font-size: 16px; font-weight: 700; color: #0F172A; margin-bottom: 6px;">Chưa có nhận xét nào được tải</h3>
-                <p class="text-muted" style="max-width: 420px; margin: 0 auto 20px auto; font-size: 13px; line-height: 1.5;">
+                <h3 class="hub-empty-title">Chưa có nhận xét nào được tải</h3>
+                <p class="text-muted hub-empty-detail">
                   Chọn lớp và buổi học ở mục Học viên &amp; Ghi chú, sau đó bấm "Chuyển sang Duyệt &amp; Lưu" để AI tự động tạo nhận xét và lưu lên MindX LMS.
                 </p>
-                <button type="button" id="btn-review-empty-trigger-ai" class="btn btn-primary" style="padding: 10px 22px;">
+                <button type="button" id="btn-review-empty-trigger-ai" class="btn btn-primary ui-btn-review-empty-trigger-ai">
                   <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
                   Quay lại Học viên &amp; Ghi chú
                 </button>
               </div>
 
               <!-- Nội dung khi đã có nhận xét để duyệt -->
-              <div id="review-active-content-box" style="display: none; padding: 20px;">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+              <div id="review-active-content-box" class="ui-review-active-content-box">
+                <div class="hub-student-header">
                   <div>
-                    <h3 id="review-current-student-name" style="margin: 0; font-size: 16px;">-</h3>
-                    <span id="review-current-student-rating" class="tag tag-green" style="margin-top: 4px;">Tốt</span>
+                    <h3 id="review-current-student-name" class="ui-review-current-student-name">-</h3>
+                    <span id="review-current-student-rating" class="tag tag-green ui-review-current-student-rating">Tốt</span>
                   </div>
                   <div>
                     <button type="button" id="btn-review-fill-single" class="btn btn-primary btn-sm">
-                      Nhập nhận xét bạn này
+                      Lưu học viên này
                     </button>
                   </div>
                 </div>
 
-                <div class="form-group" style="margin-bottom: 16px;">
-                  <label id="review-comment-label" for="review-current-student-comment" style="font-weight: 600; font-size: 13px; margin-bottom: 6px;">Nội dung nhận xét (chỉnh sửa trực tiếp):</label>
-                  <textarea id="review-current-student-comment" class="form-control" rows="5" style="font-size: 13.5px; line-height: 1.6;"></textarea>
+                <div class="form-group hub-section-gap">
+                  <label id="review-comment-label" for="review-current-student-comment" class="ui-review-comment-label">Nội dung nhận xét (chỉnh sửa trực tiếp):</label>
+                  <textarea id="review-current-student-comment" class="form-control ui-review-current-student-comment" rows="5"></textarea>
                 </div>
 
                 <!-- Khối Thư từ MindX (Chỉ hiện ở Buổi 14 Final) -->
-                <div id="review-final-letter-section" style="display: none; margin-bottom: 16px; padding: 14px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
+                <div id="review-final-letter-section" class="ui-review-final-letter-section">
+                  <div class="hub-letter-heading">
                     <div>
-                      <div style="font-weight: 700; font-size: 13.5px; color: #92400E;">✉️ Thư từ MindX (Buổi 14 — Tự động điền từ giáo trình, có thể chỉnh sửa)</div>
-                      <div id="review-final-score-summary" style="font-size: 12px; color: #78350F; margin-top: 2px;"></div>
+                      <div class="hub-letter-title">✉️ Thư từ MindX (Buổi 14 — Tự động điền từ giáo trình, có thể chỉnh sửa)</div>
+                      <div id="review-final-score-summary" class="ui-review-final-score-summary"></div>
                     </div>
-                    <button type="button" id="btn-review-refresh-letter" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; background: #FFFFFF; border-color: #F59E0B; color: #92400E;">Tạo lại mẫu Thư</button>
+                    <button type="button" id="btn-review-refresh-letter" class="btn btn-outline ui-btn-review-refresh-letter">Tạo lại mẫu Thư</button>
                   </div>
-                  <div class="form-group" style="margin-bottom: 10px;">
-                    <label for="review-letter-learned" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Con đã học được gì từ MindX?</label>
-                    <textarea id="review-letter-learned" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Nội dung đã học trong khóa..."></textarea>
+                  <div class="form-group hub-field-gap">
+                    <label for="review-letter-learned" class="hub-letter-label">Con đã học được gì từ MindX?</label>
+                    <textarea id="review-letter-learned" class="form-control ui-review-letter-learned" rows="3" placeholder="Nội dung đã học trong khóa..."></textarea>
                   </div>
-                  <div class="form-group" style="margin-bottom: 10px;">
-                    <label for="review-letter-suggestions" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Những điều MindX muốn đề xuất tới bố mẹ:</label>
-                    <textarea id="review-letter-suggestions" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Đề xuất rèn luyện theo xếp loại &amp; ghi chú học viên..."></textarea>
+                  <div class="form-group hub-field-gap">
+                    <label for="review-letter-suggestions" class="hub-letter-label">Những điều MindX muốn đề xuất tới bố mẹ:</label>
+                    <textarea id="review-letter-suggestions" class="form-control ui-review-letter-learned" rows="3" placeholder="Đề xuất rèn luyện theo xếp loại &amp; ghi chú học viên..."></textarea>
                   </div>
-                  <div class="form-group" style="margin-bottom: 0;">
-                    <label for="review-letter-future" style="font-weight: 600; font-size: 12.5px; color: #78350F; margin-bottom: 4px;">Định hướng tương lai cho học viên:</label>
-                    <textarea id="review-letter-future" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5; background: #FFFFFF;" placeholder="Liên hệ lộ trình khóa học tiếp theo..."></textarea>
-                  </div>
-                </div>
-
-                <div id="review-progress-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12.5px;">
-                    <span id="review-progress-label" style="font-weight: 600; color: #0F172A;">Đang chuẩn bị...</span>
-                    <span id="review-progress-percent" style="font-weight: 700; color: #E31E24;">0%</span>
-                  </div>
-                  <div style="width: 100%; height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden;">
-                    <div id="review-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #E31E24, #059669); transition: width 0.25s ease;"></div>
+                  <div class="form-group hub-flush">
+                    <label for="review-letter-future" class="hub-letter-label">Định hướng tương lai cho học viên:</label>
+                    <textarea id="review-letter-future" class="form-control ui-review-letter-learned" rows="3" placeholder="Liên hệ lộ trình khóa học tiếp theo..."></textarea>
                   </div>
                 </div>
 
-                <div style="display: flex; align-items: center; justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color); gap: 10px; flex-wrap: wrap;">
-                  <button type="button" id="btn-review-regenerate-ai" class="btn btn-secondary btn-sm" style="margin-right: auto;">
+                <div id="review-progress-box" class="ui-review-progress-box">
+                  <div class="hub-progress-label">
+                    <span id="review-progress-label" class="ui-review-progress-label">Đang chuẩn bị...</span>
+                    <span id="review-progress-percent" class="ui-review-progress-percent">0%</span>
+                  </div>
+                  <div class="hub-progress-track">
+                    <div id="review-progress-fill" class="ui-review-progress-fill"></div>
+                  </div>
+                </div>
+
+                <div class="hub-review-actions">
+                  <button type="button" id="btn-review-regenerate-ai" class="btn btn-secondary btn-sm ui-btn-review-regenerate-ai">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
                     ✨ Tạo lại nhận xét AI
                   </button>
-                  <button type="button" id="btn-review-cancel-auto" class="btn btn-secondary btn-sm" style="color: #DC2626;">
+                  <button type="button" id="btn-review-cancel-auto" class="btn btn-secondary btn-sm ui-btn-review-cancel-auto">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>
                     Dừng / Hủy
                   </button>
@@ -563,7 +570,7 @@
 
             <!-- Empty State -->
             <div id="curriculum-detail-empty" class="empty-state-box" style="display: none;">
-              <div class="empty-icon" style="display: flex; justify-content: center; color: #94A3B8;">
+              <div class="empty-icon hub-centered-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
               </div>
               <h3>Không tìm thấy khóa học</h3>
@@ -601,8 +608,8 @@
                 <button type="button" id="btn-close-studentbook-modal" class="curriculum-modal-close" aria-label="Đóng">&times;</button>
               </div>
               <div class="curriculum-modal-body">
-                <p id="sb-modal-cluster-label" class="text-muted" style="font-size: 12.5px; margin-top: 0;">Link dùng chung cho cụm khóa học:</p>
-                <div class="form-group" style="margin-bottom: 12px;">
+                <p id="sb-modal-cluster-label" class="text-muted ui-sb-modal-cluster-label">Link dùng chung cho cụm khóa học:</p>
+                <div class="form-group hub-group-gap">
                   <input type="text" id="input-cluster-student-book" class="form-control" placeholder="https://drive.google.com/... (link tài liệu StudentBook)">
                 </div>
               </div>
@@ -620,14 +627,14 @@
                 <h3 id="qr-modal-title">Mã QR</h3>
                 <button type="button" id="btn-qr-close-x" class="curriculum-modal-close" aria-label="Đóng">&times;</button>
               </div>
-              <div class="curriculum-modal-body" style="text-align: center;">
+              <div class="curriculum-modal-body hub-centered-text">
                 <div id="qr-modal-build-tabs" class="curriculum-qr-tabs curriculum-qr-build-tabs" style="display: none;"></div>
                 <div id="qr-modal-canvas" class="curriculum-qr-canvas"></div>
                 <div id="qr-modal-url" class="curriculum-qr-url"></div>
               </div>
-              <div class="curriculum-modal-footer" style="justify-content: center;">
+              <div class="curriculum-modal-footer hub-centered-actions">
                 <button type="button" id="btn-qr-open-link" class="btn btn-secondary btn-sm">Mở link PDF</button>
-                <button type="button" id="btn-qr-copy-link" class="btn btn-secondary btn-sm">Copy link</button>
+                <button type="button" id="btn-qr-copy-link" class="btn btn-secondary btn-sm">Sao chép liên kết</button>
                 <button type="button" id="btn-qr-close" class="btn btn-primary btn-sm">Đóng</button>
               </div>
             </div>
@@ -638,39 +645,37 @@
              PAGE 6: BÁO BÀI ZALO (Bảo tồn toàn bộ chức năng Zalo & BTVN)
              ======================================================== -->
         <section id="tab-zalo" class="tab-pane">
-          <div class="card" style="margin-bottom: 20px;">
-            <div class="card-header space-between" style="padding: 12px 18px; background-color: #FAFAFA; border-bottom: 1px solid var(--border-color);">
-              <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; width: 100%;">
-                <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px;">
-                  <label for="select-zalo-course" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0;">Khóa học:</label>
-                  <select id="select-zalo-course" class="form-control" style="font-size: 13px; padding: 7px 10px;"></select>
+          <div class="card hub-panel-gap">
+            <div class="card-header space-between hub-report-header">
+              <div class="hub-report-fields">
+                <div class="hub-course-field">
+                  <label for="select-zalo-course" class="hub-inline-label">Khóa học:</label>
+                  <select id="select-zalo-course" class="form-control ui-select-zalo-course"></select>
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; width: 180px;">
-                  <label for="select-zalo-session" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0;">Buổi học:</label>
-                  <select id="select-zalo-session" class="form-control" style="font-size: 13px; padding: 7px 10px;"></select>
+                <div class="hub-fixed-field">
+                  <label for="select-zalo-session" class="hub-inline-label">Buổi học:</label>
+                  <select id="select-zalo-session" class="form-control ui-select-zalo-course"></select>
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px;">
-                  <label for="input-zalo-class-code" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0;">Mã lớp:</label>
-                  <input type="text" id="input-zalo-class-code" class="form-control" placeholder="Ví dụ: PVT-ROB-ARMA26" style="font-size: 13px; padding: 7px 10px;">
+                <div class="hub-fluid-field">
+                  <label for="input-zalo-class-code" class="hub-inline-label">Mã lớp:</label>
+                  <input type="text" id="input-zalo-class-code" class="form-control ui-select-zalo-course" placeholder="Ví dụ: PVT-ROB-ARMA26">
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px;">
-                  <label for="input-zalo-teacher-name" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0;">Giáo viên:</label>
-                  <input type="text" id="input-zalo-teacher-name" class="form-control" placeholder="Họ và tên GV" style="font-size: 13px; padding: 7px 10px;">
+                <div class="hub-fluid-field">
+                  <label for="input-zalo-teacher-name" class="hub-inline-label">Giáo viên:</label>
+                  <input type="text" id="input-zalo-teacher-name" class="form-control ui-select-zalo-course" placeholder="Họ và tên GV">
                 </div>
               </div>
             </div>
-            <div class="card-body" style="padding: 18px 20px;">
+            <div class="card-body hub-report-body">
               <!-- Thanh chuyển nhanh 2 chế độ ở Buổi 1 (Lời chào Khai giảng / Báo bài Buổi 1) -->
-              <div id="zalo-session1-mode-bar" style="display: none; margin-bottom: 14px; padding: 6px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; gap: 6px; width: fit-content;">
-                <button type="button" class="btn btn-sm zalo-s1-mode-btn" data-s1-mode="welcome" style="font-weight: 600;">Buổi 1 - Lời chào Khai giảng</button>
-                <button type="button" class="btn btn-sm zalo-s1-mode-btn" data-s1-mode="report" style="font-weight: 600;">Buổi 1 - Báo bài buổi học</button>
+              <div id="zalo-session1-mode-bar" class="ui-zalo-session1-mode-bar">
+                <button type="button" class="btn btn-sm zalo-s1-mode-btn hub-strong" data-s1-mode="welcome">Buổi 1 - Lời chào Khai giảng</button>
+                <button type="button" class="btn btn-sm zalo-s1-mode-btn hub-strong" data-s1-mode="report">Buổi 1 - Báo bài buổi học</button>
               </div>
 
               <!-- Nhận xét chung của lớp (Tùy chọn - áp dụng cả Robotics & Coding) -->
-              <div id="zalo-class-comment-box" class="zalo-class-comment-box">
-                <div class="zalo-class-comment-header">
-                  <span class="zalo-class-comment-title">Nhận xét chung của lớp (Tùy chọn)</span>
-                </div>
+              <details id="zalo-class-comment-box" class="zalo-class-comment-box">
+                <summary>Nhận xét chung của lớp</summary>
 
                 <div class="zalo-chips-row">
                   <span class="zalo-chips-label">Khen ngợi:</span>
@@ -708,18 +713,18 @@
                 <div class="zalo-class-note-row">
                   <input type="text" id="input-zalo-class-note" class="form-control" placeholder="Ghi chú thêm tình huống thực tế của lớp (VD: nhóm bàn cuối nói chuyện nhiều)...">
                 </div>
-              </div>
+              </details>
 
-              <div class="form-group" style="margin-bottom: 16px;">
-                <div class="space-between" style="margin-bottom: 8px;">
-                  <label id="label-zalo-message-editor" for="zalo-message-editor" style="font-weight: 600; font-size: 13.5px;">Nội dung tin nhắn Zalo gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
-                  <span id="zalo-copy-feedback" class="tag tag-green" style="display: none; font-size: 12px; font-weight: 600;">Đã sao chép nội dung báo bài!</span>
+              <div class="form-group hub-section-gap">
+                <div class="space-between hub-subheading">
+                  <label id="label-zalo-message-editor" for="zalo-message-editor" class="ui-label-zalo-message-editor">Nội dung tin nhắn Zalo gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
+                  <span id="zalo-copy-feedback" class="tag tag-green ui-zalo-copy-feedback">Đã sao chép nội dung báo bài!</span>
                 </div>
                 <div id="zalo-message-editor" class="zalo-rich-editor" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div>
                 <textarea id="textarea-zalo-message" style="display: none;"></textarea>
               </div>
 
-              <div class="footer-actions" style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 0; margin-top: 12px;">
+              <div class="footer-actions hub-report-actions">
                 <button id="btn-refresh-zalo" class="btn btn-secondary btn-sm">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                   Đặt lại mẫu tin nhắn gốc
@@ -733,47 +738,47 @@
           </div>
 
           <!-- Card BTVN khối Coding -->
-          <div id="zalo-homework-card" class="card" style="margin-bottom: 20px; display: none;">
-            <div class="card-header space-between" style="padding: 12px 18px; background-color: #FAFAFA; border-bottom: 1px solid var(--border-color);">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #1E293B; display: inline-flex; align-items: center; gap: 8px;">
+          <div id="zalo-homework-card" class="card ui-zalo-homework-card">
+            <div class="card-header space-between hub-report-header">
+              <div class="hub-row">
+                <h3 class="hub-homework-title">
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
                   <span>Báo Bài Tập Về Nhà (Khối Coding - Denise & StudentBook)</span>
                 </h3>
-                <span id="zalo-homework-save-status" class="tag tag-green" style="display: none; font-size: 11px; font-weight: 600;">Đã lưu số trang</span>
+                <span id="zalo-homework-save-status" class="tag tag-green ui-zalo-homework-save-status">Đã lưu số trang</span>
               </div>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <span id="zalo-copy-hw-feedback" class="tag tag-green" style="display: none; font-size: 12px; font-weight: 600;">Đã sao chép BTVN!</span>
-                <button id="btn-copy-zalo-homework" class="btn btn-secondary btn-sm" style="font-weight: 600; color: #16A34A; border-color: #86EFAC;">
+              <div class="hub-row">
+                <span id="zalo-copy-hw-feedback" class="tag tag-green ui-zalo-copy-feedback">Đã sao chép BTVN!</span>
+                <button id="btn-copy-zalo-homework" class="btn btn-secondary btn-sm ui-btn-copy-zalo-homework">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                   Sao chép phần BTVN
                 </button>
               </div>
             </div>
-            <div class="card-body" style="padding: 16px 20px;">
+            <div class="card-body hub-homework-body">
               <div class="homework-adjust-bar">
-                <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px;">
-                  <label for="input-zalo-homework-denise" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0; color: #334155;">Bài tập Denise:</label>
-                  <input type="text" id="input-zalo-homework-denise" class="form-control" placeholder="Ví dụ: Buổi 11" style="font-size: 13px; padding: 6px 10px; background: #FFF;">
+                <div class="hub-homework-field">
+                  <label for="input-zalo-homework-denise" class="hub-homework-label">Bài tập Denise:</label>
+                  <input type="text" id="input-zalo-homework-denise" class="form-control ui-input-zalo-homework-denise" placeholder="Ví dụ: Buổi 11">
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; width: 180px;">
-                  <label for="input-zalo-homework-page-from" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0; color: #334155;">StudentBook — Từ trang:</label>
-                  <input type="number" id="input-zalo-homework-page-from" class="form-control" placeholder="Ví dụ: 40" min="1" style="font-size: 13px; padding: 6px 10px; background: #FFF;">
+                <div class="hub-fixed-field">
+                  <label for="input-zalo-homework-page-from" class="hub-homework-label">StudentBook — Từ trang:</label>
+                  <input type="number" id="input-zalo-homework-page-from" class="form-control ui-input-zalo-homework-denise" placeholder="Ví dụ: 40" min="1">
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; width: 160px;">
-                  <label for="input-zalo-homework-page-to" style="font-weight: 600; font-size: 13px; white-space: nowrap; margin-bottom: 0; color: #334155;">Đến trang:</label>
-                  <input type="number" id="input-zalo-homework-page-to" class="form-control" placeholder="Ví dụ: 46" min="1" style="font-size: 13px; padding: 6px 10px; background: #FFF;">
+                <div class="hub-page-field">
+                  <label for="input-zalo-homework-page-to" class="hub-homework-label">Đến trang:</label>
+                  <input type="number" id="input-zalo-homework-page-to" class="form-control ui-input-zalo-homework-denise" placeholder="Ví dụ: 46" min="1">
                 </div>
               </div>
 
-              <div class="form-group" style="margin-bottom: 12px;">
-                <label for="zalo-homework-editor" style="font-weight: 600; font-size: 13px; margin-bottom: 6px; display: block;">Nội dung BTVN gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
-                <div id="zalo-homework-editor" class="zalo-rich-editor" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" style="min-height: 140px; max-height: 280px;"></div>
+              <div class="form-group hub-group-gap">
+                <label for="zalo-homework-editor" class="hub-block-label">Nội dung BTVN gửi Phụ huynh (chỉnh sửa trực tiếp):</label>
+                <div id="zalo-homework-editor" class="zalo-rich-editor ui-zalo-homework-editor" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true"></div>
                 <textarea id="textarea-zalo-homework" style="display: none;"></textarea>
               </div>
 
-              <div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 14px;">
-                <span id="zalo-copy-all-feedback" class="tag tag-green" style="display: none; font-size: 12px; font-weight: 600;">Đã sao chép tất cả (Nội dung + BTVN)!</span>
+              <div class="hub-homework-actions">
+                <span id="zalo-copy-all-feedback" class="tag tag-green ui-zalo-copy-feedback">Đã sao chép tất cả (Nội dung + BTVN)!</span>
                 <button id="btn-copy-zalo-all" class="btn btn-primary btn-primary-blue">
                   <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                   Sao chép tất cả (Nội dung + BTVN)
@@ -787,33 +792,33 @@
              PAGE 7: TEACHER POINT (Chỉ áp dụng lớp ROB Buổi 4 & 8)
              ======================================================== -->
         <section id="tab-teacher-point" class="tab-pane">
-          <div style="display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start;">
+          <div class="tool-workspace">
             <!-- Cột trái: Tự động lọc lớp ROB đang ở Buổi 4 hoặc Buổi 8 -->
-            <div class="card" style="position: sticky; top: 12px;">
-              <div class="card-header space-between" style="padding: 10px 14px;">
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <h3 style="margin: 0; font-size: 14px;">Lớp ROB (B4 / B8)</h3>
+            <div class="card tool-list">
+              <div class="card-header space-between hub-tool-header">
+                <div class="hub-row-small">
+                  <h3 class="hub-list-title">Lớp ROB (B4 / B8)</h3>
                   <span id="tp-rob-count-badge" class="tag tag-blue">0</span>
                 </div>
-                <button type="button" id="btn-tp-scan-rob" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 12px;" title="Quét lại lớp ROB từ LMS">
+                <button type="button" id="btn-tp-scan-rob" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp ROB từ LMS">
                   ↻
                 </button>
               </div>
-              <div class="card-body" style="padding: 10px;">
-                <div id="tp-rob-status" class="text-muted" style="display: none; font-size: 11px; margin-bottom: 8px;"></div>
-                <div id="tp-rob-classes-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto;"></div>
+              <div class="card-body hub-tool-body">
+                <div id="tp-rob-status" class="text-muted ui-tp-rob-status"></div>
+                <div id="tp-rob-classes-list" class="ui-tp-rob-classes-list"></div>
               </div>
             </div>
 
             <!-- Cột phải: Nội dung Teacher Point -->
             <div>
               <!-- Khóa an toàn khi sai lớp / sai buổi -->
-              <div id="tp-locked-box" class="card" style="padding: 48px 28px; text-align: center;">
-                <div style="width: 56px; height: 56px; background: #FEF2F2; color: #DC2626; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px auto;">
+              <div id="tp-locked-box" class="card ui-tp-locked-box">
+                <div class="hub-locked-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 </div>
-                <h3 style="margin: 0 0 8px 0; font-size: 17px; color: #0F172A;">Chưa đủ điều kiện gửi Teacher Point</h3>
-                <p id="tp-locked-reason" class="text-muted" style="max-width: 520px; margin: 0 auto 20px auto; font-size: 13.5px; line-height: 1.6;">
+                <h3 class="hub-locked-title">Chưa đủ điều kiện gửi Teacher Point</h3>
+                <p id="tp-locked-reason" class="text-muted ui-tp-locked-reason">
                   Phiếu khảo sát Teacher Point chỉ áp dụng cho khối lớp <strong>Robotics (ROB)</strong> tại <strong>Buổi 4</strong> và <strong>Buổi 8</strong>.
                 </p>
                 <button type="button" id="btn-tp-back-to-classes" class="btn btn-primary">
@@ -824,12 +829,12 @@
 
               <!-- Nội dung khi đủ điều kiện -->
               <div id="tp-active-box" style="display: none;">
-                <div id="tp-other-supply-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; color: #92400E; font-size: 13px; font-weight: 500;"></div>
-                <div id="tp-submitted-banner" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 8px; color: #065F46; font-size: 13px; font-weight: 500;"></div>
-            <div class="card" style="margin-bottom: 16px;">
+                <div id="tp-other-supply-banner" class="ui-tp-other-supply-banner"></div>
+                <div id="tp-submitted-banner" class="ui-tp-submitted-banner"></div>
+            <div class="card hub-section-gap">
               <div class="card-header space-between">
-                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                  <h3 style="margin: 0; font-size: 15px;">Cấu hình phiếu khảo sát Teacher Point</h3>
+                <div class="hub-row-wrap">
+                  <h3 class="hub-panel-title">Thiết lập khảo sát</h3>
                   <span id="tp-eligible-badge" class="tag tag-green">Đủ điều kiện</span>
                   <span id="tp-lms-status-badge" class="tag tag-gray" style="display: none;"></span>
                 </div>
@@ -837,17 +842,17 @@
               <div class="card-body">
                 <div class="form-row">
                   <div class="form-group flex-2">
-                    <label for="input-tp-form-url" style="font-weight: 600;">Link Google Form:</label>
-                    <div style="display: flex; gap: 8px;">
+                    <label for="input-tp-form-url" class="hub-strong">Link Google Form:</label>
+                    <div class="hub-input-group">
                       <input type="text" id="input-tp-form-url" class="form-control" placeholder="https://docs.google.com/forms/d/e/.../viewform">
-                      <button type="button" id="btn-tp-reload-form" class="btn btn-secondary btn-sm" style="white-space: nowrap;">
+                      <button type="button" id="btn-tp-reload-form" class="btn btn-secondary btn-sm ui-btn-cfg-refresh-models">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
                         Tải lại Form
                       </button>
                     </div>
                   </div>
-                  <div class="form-group" style="flex: 1; min-width: 240px;">
-                    <label for="select-tp-campus" style="font-weight: 600;">Cơ sở MindX:</label>
+                  <div class="form-group hub-campus-field">
+                    <label for="select-tp-campus" class="hub-strong">Cơ sở MindX:</label>
                     <select id="select-tp-campus" class="form-control">
                       <option value="">-- Đang tải cơ sở từ Form --</option>
                     </select>
@@ -858,8 +863,8 @@
 
             <div class="card">
               <div class="card-header space-between">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                  <h3 style="margin: 0; font-size: 15px;">Danh sách học viên gửi khảo sát</h3>
+                <div class="hub-row">
+                  <h3 class="hub-panel-title">Danh sách học viên gửi khảo sát</h3>
                   <span id="tp-selected-count-badge" class="tag tag-blue">0 bạn</span>
                 </div>
                 <button type="button" id="btn-tp-submit-all" class="btn btn-primary">
@@ -868,25 +873,25 @@
                 </button>
               </div>
               <div class="card-body">
-                <div id="tp-progress-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px;">
-                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12.5px;">
-                    <span id="tp-progress-label" style="font-weight: 600; color: #0F172A;">Đang chuẩn bị...</span>
-                    <span id="tp-progress-percent" style="font-weight: 700; color: #E31E24;">0%</span>
+                <div id="tp-progress-box" class="ui-review-progress-box">
+                  <div class="hub-progress-label">
+                    <span id="tp-progress-label" class="ui-review-progress-label">Đang chuẩn bị...</span>
+                    <span id="tp-progress-percent" class="ui-review-progress-percent">0%</span>
                   </div>
-                  <div style="width: 100%; height: 8px; background: #E2E8F0; border-radius: 999px; overflow: hidden;">
-                    <div id="tp-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #E31E24, #059669); transition: width 0.2s ease;"></div>
+                  <div class="hub-progress-track">
+                    <div id="tp-progress-fill" class="ui-tp-progress-fill"></div>
                   </div>
                 </div>
 
-                <div style="overflow-x: auto;">
+                <div class="hub-table-scroll">
                   <table class="students-table">
                     <thead>
                       <tr>
-                        <th style="width: 44px;"><input type="checkbox" id="chk-tp-select-all" checked></th>
-                        <th style="width: 50px;">STT</th>
+                        <th class="hub-check-col"><input type="checkbox" id="chk-tp-select-all" checked></th>
+                        <th class="hub-index-col">STT</th>
                         <th>HỌ VÀ TÊN HỌC VIÊN</th>
-                        <th style="width: 140px;">ĐIỂM DANH</th>
-                        <th style="width: 170px;">TRẠNG THÁI</th>
+                        <th class="hub-status-col">ĐIỂM DANH</th>
+                        <th class="hub-result-col">TRẠNG THÁI</th>
                       </tr>
                     </thead>
                     <tbody id="tp-students-tbody"></tbody>
@@ -904,49 +909,49 @@
              ======================================================== -->
         <section id="tab-final-project" class="tab-pane">
           <!-- Thanh trạng thái Google Drive góc trên -->
-          <div style="display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px;">
+          <div class="hub-auth-bar">
             <span id="fp-auth-status-badge" class="tag tag-yellow">Đang kiểm tra...</span>
             <button type="button" id="btn-fp-google-connect" class="btn btn-primary btn-sm">Kết nối Google Drive</button>
-            <button type="button" id="btn-fp-google-disconnect" class="btn btn-secondary btn-sm" style="display: none;" title="Ngắt kết nối Google">Ngắt kết nối</button>
+            <details class="drive-options" hidden><summary>Quản lý</summary><button type="button" id="btn-fp-google-disconnect" class="btn btn-secondary btn-sm" style="display: none;" title="Ngắt kết nối Google">Ngắt kết nối</button></details>
           </div>
 
-          <div id="fp-oauth-placeholder-warn" style="display: none; margin-bottom: 10px; padding: 10px 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; color: #991B1B; font-size: 12px;">
+          <div id="fp-oauth-placeholder-warn" class="ui-fp-oauth-placeholder-warn">
             <strong>Lưu ý:</strong> Chưa cấu hình Google OAuth Client ID trong <code>manifest.json</code>.
           </div>
 
-          <div style="display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start;">
+          <div class="tool-workspace">
             <!-- Cột trái: Danh sách lớp C4K đang ở Buổi >= 10 -->
-            <div class="card" style="position: sticky; top: 12px;">
-              <div class="card-header space-between" style="padding: 10px 14px;">
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <h3 style="margin: 0; font-size: 14px;">Lớp Buổi ≥ 10</h3>
+            <div class="card tool-list">
+              <div class="card-header space-between hub-tool-header">
+                <div class="hub-row-small">
+                  <h3 class="hub-list-title">Lớp từ buổi 10</h3>
                   <span id="fp-classes-count-badge" class="tag tag-blue">0</span>
                 </div>
-                <button type="button" id="btn-fp-scan-classes" class="btn btn-secondary btn-sm" style="padding: 4px 10px; font-size: 12px;" title="Quét lại lớp từ LMS">
+                <button type="button" id="btn-fp-scan-classes" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp từ LMS">
                   ↻
                 </button>
               </div>
-              <div class="card-body" style="padding: 10px;">
-                <div id="fp-scan-status" class="text-muted" style="display: none; font-size: 11px; margin-bottom: 8px;"></div>
-                <div id="fp-classes-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto;"></div>
+              <div class="card-body hub-tool-body">
+                <div id="fp-scan-status" class="text-muted ui-tp-rob-status"></div>
+                <div id="fp-classes-list" class="ui-tp-rob-classes-list"></div>
               </div>
             </div>
 
             <!-- Cột phải: Không gian thực hành của lớp đang chọn -->
             <div>
-              <div id="fp-no-class-prompt" class="card" style="padding: 42px 24px; text-align: center;">
-                <h3 style="margin: 0 0 6px 0; font-size: 15.5px; color: #0F172A;">Chọn một lớp ở cột bên trái</h3>
-                <p class="text-muted" style="margin: 0; font-size: 12.5px;">
+              <div id="fp-no-class-prompt" class="card ui-fp-no-class-prompt">
+                <h3 class="hub-placeholder-title">Chọn một lớp ở cột bên trái</h3>
+                <p class="text-muted hub-placeholder-text">
                   Chỉ hiển thị các lớp <strong>C4K</strong> đang ở <strong>Buổi 10 trở đi</strong>.
                 </p>
               </div>
 
               <div id="fp-workspace-box" style="display: none;">
                 <!-- Card 1: Google Sheet Sản phẩm lớp (gọn 1 dòng) -->
-                <div class="card" style="margin-bottom: 14px;">
-                  <div class="card-header space-between" style="padding: 12px 16px; flex-wrap: wrap; gap: 10px;">
-                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                      <h3 style="margin: 0; font-size: 14.5px;">1. Google Sheet lớp</h3>
+                <div class="card hub-project-card">
+                  <div class="card-header space-between hub-project-header">
+                    <div class="hub-project-toolbar">
+                      <h3 class="hub-project-title">1. Google Sheet lớp</h3>
                       <span id="fp-eligible-badge" class="tag tag-green">-</span>
                     </div>
                     <div id="fp-create-sheet-box">
@@ -955,9 +960,9 @@
                       </button>
                     </div>
                     <div id="fp-sheet-info-box" style="display: none;">
-                      <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-                        <a id="fp-sheet-url-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration: none;">Mở Sheet</a>
-                        <button type="button" id="btn-fp-copy-link" class="btn btn-secondary btn-sm">Copy Link</button>
+                      <div class="hub-project-actions">
+                        <a id="fp-sheet-url-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm ui-fp-sheet-url-link">Mở Sheet</a>
+                        <button type="button" id="btn-fp-copy-link" class="btn btn-secondary btn-sm">Sao chép liên kết</button>
                         <button type="button" id="btn-fp-reset-sheet" class="btn btn-secondary btn-sm">Đổi Sheet</button>
                         <button type="button" id="btn-fp-sync-eval" class="btn btn-primary btn-sm">↻ Đồng bộ &amp; Chấm</button>
                       </div>
@@ -967,41 +972,41 @@
 
                 <!-- Card 2: Theo dõi & Chấm tự động -->
                 <div class="card">
-                  <div class="card-header space-between" style="padding: 12px 16px; flex-wrap: wrap; gap: 8px;">
-                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                      <h3 style="margin: 0; font-size: 14.5px;">2. Tiến độ học viên</h3>
+                  <div class="card-header space-between hub-project-stats">
+                    <div class="hub-project-toolbar">
+                      <h3 class="hub-project-title">2. Tiến độ học viên</h3>
                       <span class="tag tag-blue">Tổng: <strong id="fp-kpi-total">0</strong></span>
                       <span class="tag tag-green">Đạt: <strong id="fp-kpi-good">0</strong></span>
                       <span class="tag tag-yellow">Chưa tốt: <strong id="fp-kpi-needs">0</strong></span>
                       <span class="tag tag-red">Chưa làm: <strong id="fp-kpi-not-started">0</strong></span>
                       <span id="fp-auto-sync-badge" class="tag tag-green" style="display: none;">✓ Đã tự đồng bộ Nhận xét &amp; Zalo</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                      <div id="fp-filter-group" style="display: flex; gap: 4px;">
+                    <div class="hub-toolbar">
+                      <div id="fp-filter-group" class="ui-fp-filter-group">
                         <button type="button" class="btn btn-primary btn-sm active" data-fp-filter="all">Tất cả</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="not_started">Chưa làm</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="needs_work">Chưa tốt</button>
                         <button type="button" class="btn btn-secondary btn-sm" data-fp-filter="good">Đạt</button>
                       </div>
-                      <button type="button" id="btn-fp-copy-reminder" class="btn btn-secondary btn-sm">Copy nhắc Zalo</button>
+                      <button type="button" id="btn-fp-copy-reminder" class="btn btn-secondary btn-sm">Sao chép lời nhắc</button>
                       <button type="button" id="btn-fp-push-comments" class="btn btn-primary btn-sm">Đi tới Nhận xét →</button>
                     </div>
                   </div>
-                  <div class="card-body" style="padding: 12px 16px;">
-                    <div id="fp-empty-eval-box" class="text-muted" style="text-align: center; padding: 20px; font-size: 12.5px;">
+                  <div class="card-body hub-header">
+                    <div id="fp-empty-eval-box" class="text-muted ui-fp-empty-eval-box">
                       Chưa có dữ liệu. Bấm <strong>"↻ Đồng bộ &amp; Chấm"</strong> để tải tiến độ.
                     </div>
-                    <div style="overflow-x: auto;">
+                    <div class="hub-table-scroll">
                       <table class="students-table">
                         <thead>
                           <tr>
-                            <th style="width: 44px; white-space: nowrap;">STT</th>
-                            <th style="white-space: nowrap;">HỌ VÀ TÊN</th>
-                            <th style="white-space: nowrap;">CHỦ ĐỀ SẢN PHẨM</th>
-                            <th style="width: 100px; white-space: nowrap;">TÍNH NĂNG</th>
-                            <th style="width: 85px; white-space: nowrap;">BUỔI</th>
-                            <th style="width: 130px; white-space: nowrap;">TIẾN ĐỘ</th>
-                            <th style="white-space: nowrap;">TRẠNG THÁI</th>
+                            <th class="hub-number-col">STT</th>
+                            <th class="ui-btn-cfg-refresh-models">HỌ VÀ TÊN</th>
+                            <th class="ui-btn-cfg-refresh-models">CHỦ ĐỀ SẢN PHẨM</th>
+                            <th class="hub-progress-col">TÍNH NĂNG</th>
+                            <th class="hub-grade-col">BUỔI</th>
+                            <th class="hub-feedback-col">TIẾN ĐỘ</th>
+                            <th class="ui-btn-cfg-refresh-models">TRẠNG THÁI</th>
                           </tr>
                         </thead>
                         <tbody id="fp-students-tbody"></tbody>
@@ -1040,14 +1045,14 @@
 
   <!-- Modal: Chi tiết tiêu chí Buổi Checkpoint -->
   <div id="checkpoint-criteria-modal" class="result-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cp-modal-title" style="display: none;">
-    <div class="result-modal-box" style="max-width: 640px; max-height: 88vh; overflow-y: auto; text-align: left;">
+    <div class="result-modal-box hub-result-dialog">
       <button type="button" id="btn-cp-modal-close" class="result-modal-close" aria-label="Đóng">&times;</button>
-      <div style="margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #E2E8F0;">
-        <h3 id="cp-modal-title" style="margin: 0; font-size: 16px; color: #0F172A;">Chi tiết tiêu chí Checkpoint</h3>
-        <p id="cp-modal-subtitle" class="text-muted" style="margin: 4px 0 0 0; font-size: 12.5px;">-</p>
+      <div class="hub-dialog-heading">
+        <h3 id="cp-modal-title" class="ui-cp-modal-title">Chi tiết tiêu chí Checkpoint</h3>
+        <p id="cp-modal-subtitle" class="text-muted ui-cp-modal-subtitle">-</p>
       </div>
-      <div id="cp-modal-body" style="display: flex; flex-direction: column; gap: 14px;"></div>
-      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #E2E8F0;">
+      <div id="cp-modal-body" class="ui-cp-modal-body"></div>
+      <div class="hub-dialog-actions">
         <button type="button" id="btn-cp-modal-cancel" class="btn btn-secondary btn-sm">Đóng</button>
         <button type="button" id="btn-cp-modal-save" class="btn btn-primary btn-sm">Áp dụng &amp; Lưu nháp</button>
       </div>

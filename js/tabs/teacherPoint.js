@@ -1,4 +1,4 @@
-import { isOwnLec } from '../services/classVisibility.js';
+import { isOwnLec, isClassExpired } from '../services/classVisibility.js';
 /**
  * Page 7: Teacher Point (Chỉ áp dụng lớp ROB Buổi 4 & Buổi 8)
  * Gửi Google Form siêu tốc bằng HTTP POST trực tiếp.
@@ -154,8 +154,8 @@ export function setTeacherPointContext(cls, session, students = []) {
 }
 
 export function expireTeacherPoints() {
-  tpRobScannedClasses = tpRobScannedClasses.filter(({ cls }) => !cls.classExpiryMs || cls.classExpiryMs > Date.now());
-  if (tpClass?.classExpiryMs && tpClass.classExpiryMs <= Date.now()) {
+  tpRobScannedClasses = tpRobScannedClasses.filter(({ cls }) => !isClassExpired(cls));
+  if (isClassExpired(tpClass)) {
     setTeacherPointContext(null, null);
     document.getElementById('tp-active-box').style.display = 'none';
     document.getElementById('tp-locked-box').style.display = 'block';
@@ -177,21 +177,9 @@ function updateSidebarReminderBadge() {
     badge.style.display = 'inline-block';
     return;
   }
-  if (targetList.length > 0) {
-    badge.className = 'tag tag-green';
-    badge.textContent = '✓ Đủ';
-    badge.style.display = 'inline-block';
-    return;
-  }
 
-  const { eligible, sessionNumber } = checkTeacherPointEligibility(tpClass, tpSession);
-  if (eligible) {
-    badge.className = 'tag tag-red';
-    badge.textContent = `Buổi ${sessionNumber}`;
-    badge.style.display = 'inline-block';
-  } else {
-    badge.style.display = 'none';
-  }
+
+  badge.style.display = 'none';
 }
 
 function clearUnassignedContext(classes) {
@@ -201,7 +189,7 @@ function clearUnassignedContext(classes) {
 }
 
 async function loadRobClassesFromCache() {
-  const cached = await getCachedClasses();
+  const cached = await getCachedClasses(Infinity);
   const classes = cached && Array.isArray(cached.classes) ? cached.classes : null;
   if (classes) clearUnassignedContext(classes);
   if (!classes || classes.length === 0) {
@@ -211,13 +199,14 @@ async function loadRobClassesFromCache() {
 
   const tpHistory = await loadTpHistory();
   const items = [];
-  let missingSessions = false;
+  let missingSessions = Date.now() - cached.updatedAt >= 300000;
   for (const cls of classes) {
     if (!isOwnLec(cls)) continue;
     const classCode = getClassCode(cls);
     if (!classCode.toUpperCase().includes('ROB')) continue;
     const classId = cls.classId || cls.id || cls.link || classCode;
-    const sessCache = await getCachedSessions(classId);
+    const sessCache = await getCachedSessions(classId, Infinity);
+    if (sessCache && Date.now() - sessCache.updatedAt >= 30 * 60000) missingSessions = true;
     const sessions = sessCache && Array.isArray(sessCache.sessions) ? sessCache.sessions : [];
     if (sessions.length === 0) {
       missingSessions = true;
@@ -410,7 +399,7 @@ async function handleScanRobClasses({ silent = false, forceRefresh = false } = {
   }
 }
 
-async function handleSelectRobClass(selectKey) {
+export async function handleSelectRobClass(selectKey) {
   const item = tpRobScannedClasses.find(x => x.key === selectKey || x.classCode === selectKey);
   if (!item) return;
 
@@ -453,7 +442,7 @@ export async function preloadTeacherPointClasses(reset = false) {
   renderTpRobClassesList();
   updateSidebarReminderBadge();
   if (!allCached) {
-    handleScanRobClasses({ silent: true, forceRefresh: false });
+    await handleScanRobClasses({ silent: true, forceRefresh: false });
   }
 }
 
@@ -565,6 +554,13 @@ async function loadGoogleFormMetadata(forceRefresh = false) {
         campusSel.innerHTML = data.campuses
           .map(c => `<option value="${escapeHtml(c)}" ${c === data.suggestedCampus ? 'selected' : ''}>${escapeHtml(c)}</option>`)
           .join('');
+      }
+      if (!forceRefresh && campusSel?.value && data.suggestedCampus===campusSel.value) {
+        const toggle=campusSel.closest('.card')?.querySelector('.fold-toggle[aria-expanded="true"]');
+        if (toggle) {
+          toggle.click();
+          toggle.textContent=campusSel.value+' · Mở';
+        }
       }
       if (forceRefresh) toast.success(`Đã tải lại cấu trúc Form (${data.fieldsCount} câu hỏi).`);
     } else {

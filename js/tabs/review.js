@@ -1,4 +1,4 @@
-import { recordSupplyCompletion } from '../services/classVisibility.js';
+import { isClassExpired, getClassDisplayRole, isOwnSupplySession } from '../services/classVisibility.js';
 /**
  * Page 4: Duyệt & Lưu nhận xét LMS (Review Tab Controller)
  * Hiển thị 2 cột rà soát nhận xét, thanh tiến trình trực quan và lưu lên MindX LMS.
@@ -101,10 +101,7 @@ function markCompletedReview() {
   const required = reviewStudents.filter(s => isStudentRequiredForReview(s, isReviewCheckpoint()));
   if (!required.length || !required.every(s => s.saveStatus === 'saved')) return;
   markSessionSavedToLms(reviewStudents);
-  if (reviewClass?.isSupply) {
-    recordSupplyCompletion(reviewClass, reviewSession?.sessionNumber);
-    window.dispatchEvent(new Event('mindx-supply-saved'));
-  }
+
 }
 
 function isStudentRequiredForReview(st, isCp = isReviewCheckpoint()) {
@@ -445,7 +442,7 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
 }
 
 export function initReviewTab() {
-  if (reviewClass?.classExpiryMs && Date.now() >= reviewClass.classExpiryMs) setReviewData(null, null, '', []);
+  if (isClassExpired(reviewClass)) setReviewData(null, null, '', []);
   bindReviewEvents();
   bindResultModalEvents();
   renderReviewUI();
@@ -484,19 +481,27 @@ function renderReviewUI() {
   const emptyRight = document.getElementById('review-empty-state-box');
   const contentRight = document.getElementById('review-active-content-box');
 
-  if (countBadge) countBadge.textContent = `${reviewStudents.length} HS có mặt`;
+  const required = reviewStudents.filter(s=>isStudentRequiredForReview(s));
+  const saved = required.filter(s=>s.saveStatus==='saved').length;
+  const meter = document.getElementById('review-meter');
+  if (meter) {
+    meter.max = required.length || 1;
+    meter.value = saved;
+    meter.hidden = !required.length;
+  }
+  if (countBadge) countBadge.textContent = saved+'/'+required.length+' đã lưu';
   if (roleBadge) {
     if (reviewClass) {
-      if (reviewClass.isSupply) {
+      if (isOwnSupplySession(reviewClass, reviewSession)) {
         roleBadge.className = 'tag tag-yellow';
         roleBadge.textContent = reviewSession?.sessionNumber
           ? `Dạy thay (Supply • Buổi ${reviewSession.sessionNumber})`
           : 'Dạy thay (Supply)';
-      } else {
+      } else if (getClassDisplayRole(reviewClass).role === 'LEC') {
         roleBadge.className = 'tag tag-blue';
         roleBadge.textContent = 'Chủ nhiệm (LEC)';
       }
-      roleBadge.style.display = 'inline-block';
+      roleBadge.style.display = isOwnSupplySession(reviewClass, reviewSession) || getClassDisplayRole(reviewClass).role === 'LEC' ? 'inline-block' : 'none';
     } else {
       roleBadge.style.display = 'none';
     }
@@ -750,7 +755,7 @@ function bindReviewEvents() {
     };
   }
 
-  // Nút Nhập nhận xét bạn này
+  // Nút Lưu học viên này
   const btnFillSingle = document.getElementById('btn-review-fill-single');
   if (btnFillSingle) {
     btnFillSingle.onclick = async () => {
@@ -772,9 +777,14 @@ function bindReviewEvents() {
 
       btnFillSingle.disabled = true;
       btnFillSingle.textContent = '⏳ Đang lưu lên LMS...';
-      await saveSingleStudentToLms(selectedStudentIndex);
+      const index = selectedStudentIndex;
+      const okSaved = await saveSingleStudentToLms(index);
+      if (okSaved && selectedStudentIndex === index && reviewStudents[index] === student) {
+        const next = reviewStudents.findIndex((s,i)=>i>index && isStudentRequiredForReview(s) && s.saveStatus!=='saved');
+        if (next>=0) { selectedStudentIndex=next; renderReviewUI(); }
+      }
       btnFillSingle.disabled = false;
-      btnFillSingle.textContent = 'Nhập nhận xét bạn này';
+      btnFillSingle.textContent = 'Lưu học viên này';
     };
   }
 

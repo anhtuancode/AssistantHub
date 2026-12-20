@@ -1,68 +1,98 @@
-// Một mốc cho từng tài khoản, lớp và buổi. Giữ mốc sau khi ẩn để lần quét sau không hiện lại.
-const WEEK = 7 * 24 * 60 * 60 * 1000;
+const FINISHED_STATUS = /^(finished|completed|đã kết thúc|hoàn thành)$/i;
 
 export function isOwnLec(cls) {
   return cls?.roleResolved === true && cls.isLec === true && !cls.isSupply && !cls.isOtherTeacherClass;
 }
 
-function completionKey(cls, session) {
-  const id = cls.classId || cls.id || cls.classCode;
-  if (!cls.teacherKey || !id) return null;
-  return 'mindx_supply_done_' + JSON.stringify([cls.teacherKey, id, Number(session)]);
+function normalizeSupplySessions(sessions) {
+  return [...new Set((sessions || []).map(Number).filter(n => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
 }
 
-export function recordSupplyCompletion(cls, session, now = Date.now()) {
-  if (!cls?.isSupply || !cls.supplySessions?.includes(Number(session))) return;
-  const key = completionKey(cls, session);
-  if (!key) return;
+function roleKey(cls) {
+  const id = cls?.classId || cls?.id;
+  return cls?.teacherKey && id ? 'mindx_manual_class_role:' + JSON.stringify([cls.teacherKey, id]) : null;
+}
+
+function confirmedRole(cls) {
+  if (!cls || cls.roleResolved !== true || cls.isOtherTeacherClass) return null;
+  if (cls.isSupply) return { role: 'SUPPLY', sessions: normalizeSupplySessions(cls.supplySessions), source: cls.roleSource || 'lms' };
+  if (cls.isLec) return { role: 'LEC', sessions: [], source: cls.roleSource || 'lms' };
+  return null;
+}
+
+export function getManualClassRole(cls) {
+  const key = roleKey(cls);
   try {
-    if (!(Number(localStorage.getItem(key)) > 0)) {
-      localStorage.setItem(key, String(now));
-      // Service worker không đọc được localStorage khi giao diện đã đóng.
-      globalThis.chrome?.storage?.local?.set({ [key]: now })?.catch(() => {});
+    const saved = key && JSON.parse(globalThis.localStorage?.getItem(key) || 'null');
+    if (saved && ['LEC', 'SUPPLY'].includes(saved.role)) {
+      return { role: saved.role, sessions: normalizeSupplySessions(saved.sessions), source: 'manual' };
     }
-  } catch (_) {
-    // Không ẩn buổi nếu trình duyệt không cho lưu mốc.
-  }
+  } catch (_) {}
+  return null;
+}
+
+export function setManualClassRole(cls, role, sessions = []) {
+  const key = roleKey(cls);
+  if (!key || !['AUTO', 'LEC', 'SUPPLY'].includes(role)) return false;
+  try {
+    if (role === 'AUTO') localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify({ role, sessions: role === 'SUPPLY' ? normalizeSupplySessions(sessions) : [] }));
+    return true;
+  } catch (_) { return false; }
+}
+
+export function getClassDisplayRole(cls) {
+  const manual = getManualClassRole(cls);
+  if (manual) return manual;
+  const current = confirmedRole(cls);
+  if (current) return current;
+  if (cls?.lastVerifiedRole && !cls.isOtherTeacherClass) return { ...cls.lastVerifiedRole, source: 'cache' };
+  return { role: 'UNKNOWN', sessions: [], source: 'unknown' };
+}
+
+export function isOwnSupplySession(cls, session) {
+  const display = getClassDisplayRole(cls);
+  return display.role === 'SUPPLY' && display.sessions.includes(Number(session?.sessionNumber));
+}
+
+export function canReadClassHistory(cls) {
+  return Boolean(cls && !isClassExpired(cls) && (cls.teacherScoped || isOwnLec(cls) || (cls.roleResolved === true && cls.isSupply)));
+}
+
+export function completedCommentKey(cls, sessionNumber) {
+  const code = String(cls?.classCode || cls?.code || '').trim();
+  if (!code || !Number(sessionNumber)) return '';
+  return cls.teacherKey
+    ? JSON.stringify([cls.teacherKey, cls.classId || cls.id || code, Number(sessionNumber)])
+    : code + '_B' + Number(sessionNumber);
+}
+
+export function isClassExpired(cls, now = Date.now()) {
+  const status = String(cls?.statusText || cls?.status || '').trim();
+  return FINISHED_STATUS.test(status) && Number(cls?.classExpiryMs) > 0 && now >= Number(cls.classExpiryMs);
 }
 
 export function visibleClasses(classes, teacherKey, now = Date.now()) {
-  const result = [];
-  for (const cls of classes) {
-    if (cls?.classExpiryMs && now >= cls.classExpiryMs) continue;
-    if (isOwnLec(cls)) {
-      result.push(teacherKey ? { ...cls, teacherKey } : cls);
-      continue;
-    }
-    if (!cls?.isSupply || cls.roleResolved !== true || cls.isOtherTeacherClass) continue;
-    const item = { ...cls, teacherKey: teacherKey || cls.teacherKey };
-    const sessions = (cls.supplySessions || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
-    item.supplySessions = sessions;
-    const deadlines = [];
-    item.activeSupplySessions = sessions.filter(n => {
-      // Lịch buổi học là hạn cứng, kể cả chưa fill hoặc mới đồng bộ lần đầu.
-      const deadline = Number(cls.supplyDeadlines?.[n]);
-      if (deadline > 0) {
-        if (now >= deadline) return false;
-        deadlines.push(deadline);
-        return true;
-      }
-      // Chỉ dùng mốc lưu khi LMS không cung cấp giờ buổi học.
-      if (cls.filledSupplySessions?.includes(n)) recordSupplyCompletion(item, n, now);
-      const key = completionKey(item, n);
-      let saved = 0;
-      try { saved = key && Number(localStorage.getItem(key)); } catch (_) {}
-      if (!(saved > 0)) return true;
-      if (now >= saved + WEEK) return false;
-      deadlines.push(saved + WEEK);
-      return true;
+  return classes.filter(cls => cls && !isClassExpired(cls, now) &&
+    (cls.teacherScoped === true || isOwnLec(cls) ||
+      (cls.isSupply && cls.roleResolved === true && !cls.isOtherTeacherClass)))
+    .map(cls => {
+      const { activeSupplySessions, supplyDeadlines, supplyExpiryMs, nextSupplyExpiryMs,
+        isSupplyCompleted, filledSupplySessions, ...item } = cls;
+      if (teacherKey) item.teacherKey = teacherKey;
+      return item;
     });
-    if (!item.activeSupplySessions.length) continue;
-    item.nextSupplyExpiryMs = deadlines.length ? Math.min(...deadlines) : null;
-    item.supplyExpiryMs = deadlines.length === item.activeSupplySessions.length ? Math.max(...deadlines) : null;
-    if (item.classExpiryMs) item.supplyExpiryMs = Math.min(item.classExpiryMs, item.supplyExpiryMs || Infinity);
-    item.isSupplyCompleted = false;
-    result.push(item);
+}
+
+export function mergeClassLists(previous, fresh, expiredIds = [], teacherKey, now = Date.now()) {
+  const id = cls => String(cls.classId || cls.id || cls.classCode || cls.code || '');
+  const byId = new Map(visibleClasses(previous, teacherKey, now).map(cls => [id(cls), cls]));
+  for (const cls of fresh) {
+    if (!id(cls)) continue;
+    const previousRole = byId.get(id(cls));
+    const lastVerifiedRole = confirmedRole(cls) || confirmedRole(previousRole) || previousRole?.lastVerifiedRole;
+    byId.set(id(cls), { ...cls, syncedAt: now, ...(lastVerifiedRole ? { lastVerifiedRole } : {}) });
   }
-  return result;
+  for (const expiredId of expiredIds) byId.delete(String(expiredId));
+  return visibleClasses([...byId.values()], teacherKey, now);
 }

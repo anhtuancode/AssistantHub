@@ -146,15 +146,17 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+let curriculumBound = false;
 export async function initCurriculumTab(defaultCourse = null) {
   allCurriculaData = await curriculumService.getAllCourses();
 
   const robBtn = document.getElementById('cat-btn-robotics');
   const codBtn = document.getElementById('cat-btn-coding');
-  if (robBtn) robBtn.addEventListener('click', () => switchCategory('ROBOTICS'));
-  if (codBtn) codBtn.addEventListener('click', () => switchCategory('CODING'));
+  if (!curriculumBound && robBtn) robBtn.addEventListener('click', () => switchCategory('ROBOTICS'));
+  if (!curriculumBound && codBtn) codBtn.addEventListener('click', () => switchCategory('CODING'));
 
-  bindModalsEvents();
+  if (!curriculumBound) bindModalsEvents();
+  curriculumBound = true;
 
   let resolvedDefault = defaultCourse;
   if (!resolvedDefault) {
@@ -170,6 +172,7 @@ export async function initCurriculumTab(defaultCourse = null) {
     }
   }
 
+  resolvedDefault ||= selectedCourseCode || localStorage.getItem("hub-course");
   if (resolvedDefault && allCurriculaData.courses[resolvedDefault]) {
     selectedCourseCode = resolvedDefault;
     const c = allCurriculaData.courses[resolvedDefault];
@@ -366,6 +369,7 @@ function renderCoursePills(category) {
 
 export function selectCourse(courseCode) {
   selectedCourseCode = courseCode;
+  localStorage.setItem("hub-course", courseCode);
   if (!allCurriculaData || !allCurriculaData.courses) return;
   const course = allCurriculaData.courses[courseCode];
   if (!course) return;

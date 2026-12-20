@@ -325,7 +325,7 @@ async function buildDomTeacherAuth() {
 async function hydrateDomClassesResultIfNeeded(res, status = 'running') {
   if (!res || !res.success || !Array.isArray(res.classes)) return res;
   const hydrator = globalThis.lmsApiClient?.hydrateClassesRoles;
-  const needsHydrate = res.roleResolved === false || res.classes.some(c => c.roleResolved === false || (c.isSupply && c.isSupplyCompleted === undefined));
+  const needsHydrate = res.roleResolved === false || res.classes.some(c => c.roleResolved === false || (c.isSupply && !c.supplySessions?.length));
   if (needsHydrate && typeof hydrator === 'function') {
     const hydrated = await hydrator(res.classes, { status }).catch(() => null);
     if (hydrated && Array.isArray(hydrated.classes)) {
@@ -377,13 +377,8 @@ async function handleGetClasses(filterStatus = 'running', searchKeyword = '') {
       res.classes = res.classes.filter(c => api.isCurrentClass(c.timingData || c, Date.now()))
         .map(({ timingData, ...c }) => {
           const finish = api.resolveClassFinishTimeMs(timingData || c);
-          if (c.isSupply && timingData) {
-            const slots = api.sortAndNormalizeSlots(timingData.slots).filter(s => c.supplySessions.includes(s.sessionNumber));
-            c.supplyDeadlines = api.getSupplyDeadlines(timingData, slots);
-            c.activeSupplySessions = c.supplySessions.filter(n => !c.supplyDeadlines[n] || Date.now() < c.supplyDeadlines[n]);
-            c.isSupplyCompleted = !c.activeSupplySessions.length;
-          }
-          return { ...c, classExpiryMs: Number.isFinite(finish) ? finish + 7 * 86400000 : null };
+          const finished = /^(finished|completed|đã kết thúc|hoàn thành)$/i.test(c.statusText || '');
+          return { ...c, classExpiryMs: finished && Number.isFinite(finish) ? finish + 7 * 86400000 : null };
         });
     }
     await hydrateDomClassesResultIfNeeded(res, filterStatus);
@@ -523,7 +518,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (api) {
           try {
             await setState({ state: 'LOAD_CLASSES', currentTask: 'Đang tải danh sách lớp (API)' });
-            const res = await api.scanClasses({ status: payload.status || 'running', search: payload.search || '' });
+            const res = await api.scanClasses({ status: payload.status || 'running', search: payload.search || '', knownClasses: payload.knownClasses || [] });
             await setState({ state: 'IDLE', currentTask: null, hasSavedSession: true });
             sendResponse(res);
             return;
@@ -1004,7 +999,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onConnect)
           if (api) {
             try {
               await setState({ state: 'LOAD_CLASSES', currentTask: 'Đang tải danh sách lớp (API)' });
-              res = await api.scanClasses({ status: payload.status || 'running', search: payload.search || '' });
+              res = await api.scanClasses({ status: payload.status || 'running', search: payload.search || '', knownClasses: payload.knownClasses || [] });
             } catch (err) {
               if (signal.aborted) throw new Error('CANCELLED');
               await appendLog('WARN', `[GraphQL] GetClasses fallback DOM: ${err.message}`);
