@@ -7,7 +7,7 @@ import { isOwnLec, isClassExpired } from '../services/classVisibility.js';
 import { switchTab } from '../main.js';
 import { toast, showConfirm } from '../services/toast.js';
 import { ICONS } from '../services/icons.js';
-import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
+import { apiRequest, getCachedClasses, getCachedSessionsBatch } from '../services/apiBridge.js';
 
 const DEFAULT_TP_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfyK41x_vyFztgjU1sTgJGLiHE1yvf7mmHuUQe5gUQDLQcO_Q/viewform';
 const STORAGE_KEY_TP_HISTORY = 'mindx_tp_submitted_history';
@@ -198,14 +198,14 @@ async function loadRobClassesFromCache() {
   }
 
   const tpHistory = await loadTpHistory();
+  const eligible = classes.filter(cls => isOwnLec(cls) && getClassCode(cls).toUpperCase().includes('ROB'));
+  const cachedSessions = await getCachedSessionsBatch(eligible.map(cls => cls.classId || cls.id || cls.link || getClassCode(cls)), Infinity, cached.teacherKey);
   const items = [];
   let missingSessions = Date.now() - cached.updatedAt >= 300000;
-  for (const cls of classes) {
-    if (!isOwnLec(cls)) continue;
+  for (const cls of eligible) {
     const classCode = getClassCode(cls);
-    if (!classCode.toUpperCase().includes('ROB')) continue;
     const classId = cls.classId || cls.id || cls.link || classCode;
-    const sessCache = await getCachedSessions(classId, Infinity);
+    const sessCache = cachedSessions.get(classId);
     if (sessCache && Date.now() - sessCache.updatedAt >= 30 * 60000) missingSessions = true;
     const sessions = sessCache && Array.isArray(sessCache.sessions) ? sessCache.sessions : [];
     if (sessions.length === 0) {

@@ -162,11 +162,71 @@ body { color:var(--hub-ink); background:#f8fafc }
 .nav-menu {overflow-y:auto;min-height:0}
 .nav-btn {flex-shrink:0}
 .nav-btn[data-tab="tab-config"] {margin-top:auto;border-top:1px solid var(--hub-line)}
-#compact-nav {align-self:flex-end;font-size:18px;background:#fff;border:1px solid var(--hub-line);border-radius:8px;width:30px;min-height:28px;cursor:pointer;color:var(--hub-muted)}
-.compact .sidebar {width:72px;padding:16px 10px}
-.compact :is(.brand-info,.nav-btn .label,.nav-btn .tag,.menu-section,.sidebar-footer){display:none}
-.compact :is(.brand,.nav-btn){justify-content:center;padding-inline:0}
-.compact #compact-nav {align-self:center}
+.brand { position:relative; gap:8px; padding-right:26px; }
+.brand-logo,.brand-logo-img { width:40px; height:40px; }
+.brand-info { min-width:0; }
+.brand-info h2 { font-size:15px; }
+.brand-info span { font-size:10.5px; white-space:normal; }
+.nav-mode-icon,.nav-mode-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  color:var(--hub-muted); background:#fff; border:1px solid var(--hub-line);
+  border-radius:9px; cursor:pointer; flex-shrink:0;
+}
+.nav-mode-icon { width:36px; height:36px; }
+.nav-mode-button { min-height:38px; font-size:12px; font-weight:600; margin:10px 0 8px; }
+.nav-mode-icon:hover,.nav-mode-button:hover {
+  color:var(--accent-mindx); border-color:#fecaca; background:#fff5f5;
+}
+#compact-nav { position:absolute; top:0; right:0; width:26px; height:26px; border-color:transparent; }
+body[data-nav-mode="compact"] .sidebar { width:70px; padding:14px 9px; }
+body[data-nav-mode="compact"] .brand { flex-direction:column; padding:0 0 14px; margin-bottom:12px; }
+body[data-nav-mode="compact"] .brand-info,
+body[data-nav-mode="compact"] .menu-section,
+body[data-nav-mode="compact"] .nav-btn .label,
+body[data-nav-mode="compact"] .nav-mode-button span,
+body[data-nav-mode="compact"] .sidebar-footer { display:none; }
+body[data-nav-mode="compact"] .nav-menu { align-items:center; padding:2px 0; }
+body[data-nav-mode="compact"] .nav-btn { width:46px; height:42px; padding:0; justify-content:center; }
+body[data-nav-mode="compact"] .nav-btn .icon svg { width:20px; height:20px; }
+body[data-nav-mode="compact"] .nav-btn .tag {
+  position:absolute; top:0; right:0; max-width:28px; white-space:nowrap; overflow:hidden;
+  padding:1px 4px; border:1px solid white; font-size:9px;
+}
+body[data-nav-mode="compact"] .nav-mode-button { width:46px; align-self:center; }
+.main-content { min-width:0; }
+body[data-nav-mode="dock"] .main-content { padding-bottom:82px; }
+.hub-dock {
+  position:fixed; bottom:14px; left:50%; transform:translateX(-50%);
+  z-index:8; display:flex; align-items:center; gap:8px;
+  max-width:calc(100vw - 24px); padding:8px;
+  border:1px solid #e2e8f0; border-radius:18px;
+  background:rgba(255,255,255,.96); box-shadow:0 8px 30px #0f172a24;
+  backdrop-filter:blur(12px);
+}
+.hub-dock > .nav-mode-icon { width:40px; height:44px; background:#f8fafc; }
+.hub-dock .nav-menu {
+  flex-direction:row; align-items:center; gap:5px; overflow-x:auto; overflow-y:hidden;
+  min-width:0; padding:4px; margin:0;
+}
+.hub-dock .menu-section,.hub-dock .nav-btn .label { display:none; }
+.hub-dock .nav-btn {
+  width:44px; height:44px; margin:0; padding:0; justify-content:center;
+  border:1px solid transparent; border-radius:11px; background:#f1f5f9;
+}
+.hub-dock .nav-btn:hover { background:#fee2e2; color:#b91c1c; }
+.hub-dock .nav-btn.active { color:white; background:#dc2626; border-color:#dc2626; }
+.hub-dock .nav-btn.active::before { display:none; }
+.hub-dock .nav-btn .icon svg { width:21px; height:21px; }
+.hub-dock .nav-btn .tag {
+  position:absolute; top:0; right:0; transform:translate(18%,-18%);
+  padding:1px 4px; min-width:16px; border:1px solid white; text-align:center;
+}
+@media(max-width:600px) {
+  .hub-dock { gap:4px; padding:5px; bottom:10px; }
+  .hub-dock .nav-menu { gap:4px; }
+  .hub-dock .nav-btn { width:40px; height:42px; }
+  body[data-nav-mode="dock"] .main-content { padding-bottom:76px; }
+}
 .dash-hero {padding:15px 22px;box-shadow:none}
 .dash-hero h2 {font-size:21px;margin-bottom:0}
 .dash-hero img {width:50px;height:50px}

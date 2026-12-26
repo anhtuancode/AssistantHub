@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Tuấn Mèo Hub — MindX Teacher Assistant
 
-> Last Updated: 2026-12-15
+> Last Updated: 2026-12-26
 
 ## Store Listing
 
@@ -15,20 +15,20 @@ Tuấn Mèo Hub là trợ lý công việc dành riêng cho Giáo viên MindX (k
 
 Các tính năng chính:
 - Đồng bộ lớp học & buổi học trực tiếp với MindX LMS: Quét nhanh danh sách lớp đang phụ trách, danh sách 14 buổi học, điểm danh và dữ liệu học viên.
-- Tạo nhận xét AI cá nhân hóa theo tiêu chí riêng: Tùy chỉnh danh sách tiêu chí, định dạng đoạn văn hoặc gạch đầu dòng và độ dài từng mục; hỗ trợ nhiều nhà cung cấp AI (Google Gemini, OpenAI, Groq, DeepSeek, OpenRouter) do giáo viên tự cấu hình API Key.
+- Tạo nhận xét AI cá nhân hóa chuyên sâu 3 tầng: Kết hợp tiêu chí riêng, lịch sử tiến độ các buổi trước, kiến thức chặng giáo trình và dàn ý Rubric Checkpoint Robotics (hỗ trợ cả chế độ Offline không cần AI); tương thích 5 nhà cung cấp AI (Google Gemini, OpenAI, Groq, DeepSeek, OpenRouter) do giáo viên tự cấu hình API Key.
 - Hỗ trợ đầy đủ buổi thường, Checkpoint & Buổi 14 Tổng kết: Tự động phân bổ điểm thực hành, trắc nghiệm, điểm năng lực (ĐNL), điểm Demo, xếp hạng giải và tự động điền Thư từ MindX từ giáo trình lộ trình khóa học.
 - Duyệt & lưu nhận xét hàng loạt lên LMS: Rà soát nội dung từng học viên, lưu từng bạn hoặc lưu toàn lớp kèm thanh tiến trình trực quan và tự động lưu bản nháp cục bộ tránh mất dữ liệu.
 - Soạn báo bài Zalo chuẩn màu Rich Text: Tự động tạo tin nhắn Khai giảng Buổi 1, báo bài Buổi 2–13 kèm bài tập về nhà khối Coding (Denise & StudentBook) và Lời cảm ơn Buổi 14, sao chép dán thẳng vào Zalo PC giữ nguyên màu sắc.
 - Tra cứu nhanh 28+ giáo trình MindX & Teacher Point: Xem tóm tắt, mục tiêu, linh kiện/câu lệnh, hướng dẫn lắp ráp, link Slide/StudentBook và gửi nhanh phiếu Teacher Point cho các buổi quy định.
 
 Cách sử dụng:
-1. Mở Tuấn Mèo Hub từ thanh công cụ Chrome, nhập thông tin tài khoản MindX LMS và API Key AI cá nhân tại tab Cấu hình.
+1. Mở Tuấn Mèo Hub từ thanh công cụ Chrome và bấm "Kết nối MindX LMS" để đăng nhập trực tiếp trên trang chính chủ MindX (tự động nhận phiên và tự gia hạn, không lưu mật khẩu).
 2. Vào tab Lớp & Buổi học để quét lớp và chọn buổi học cần xử lý.
 3. Chọn xếp loại, gắn tag ghi chú nhanh hoặc nhập điểm tại tab Học viên, sau đó chuyển sang tab Duyệt & Lưu để AI soạn nháp nhận xét và lưu lên LMS.
 4. Dùng tab Báo bài Zalo và Giáo trình để tra cứu tài liệu giảng dạy và gửi thông báo cho nhóm lớp phụ huynh.
 
 Quyền riêng tư & An toàn:
-Mọi mật khẩu, API Key, bản nháp nhận xét và cấu hình cá nhân đều chỉ lưu cục bộ trên trình duyệt của bạn, không gửi về bất kỳ máy chủ trung gian nào của nhà phát triển.
+Tiện ích không yêu cầu nhập hay lưu mật khẩu MindX LMS (giáo viên đăng nhập trực tiếp trên trang chính chủ MindX). API Key, bản nháp nhận xét và cấu hình cá nhân đều chỉ lưu cục bộ trên trình duyệt của bạn, không gửi về bất kỳ máy chủ trung gian nào của nhà phát triển.
 
 ---
 
@@ -67,12 +67,14 @@ Vietnamese
 |---|---|---|
 | `alarms` | permissions | Schedule weekly outstanding feedback checks and retries. |
 | `identity` | permissions | Authorize Google Drive files and optional Gmail sending with separate scope requests. |
+| `https://sheets.googleapis.com/*`, `https://www.googleapis.com/*` | host_permissions | Create and update class final-project trackers and manage their Drive files. |
 | `https://gmail.googleapis.com/*` | host_permissions | Send one weekly aggregate report to the active teacher’s verified MindX email if feedback is missing and Gmail access is granted. |
-| `storage` | permissions | Stores teacher settings, locally encrypted LMS credentials, user-supplied AI API keys, temporary class/session caches (30-minute TTL), and lesson comment drafts (7-day TTL) locally in `chrome.storage.local`. |
-| `tabs` | permissions | Finds or opens the user's MindX LMS tab (`lms.mindx.edu.vn` / `base.mindx.edu.vn`) to establish an authenticated LMS session and navigate to the selected class when needed. |
-| `scripting` | permissions | Reads the active MindX LMS session state and class/session context from the LMS tab when the teacher triggers class scanning or login verification. |
+| `storage` | permissions | Stores teacher settings, renewable LMS session, local account-scoped Fill verification journal, user-supplied AI API keys, temporary class/session caches (30-minute TTL), and lesson comment drafts (7-day TTL) locally in `chrome.storage.local`. |
+| `tabs` | permissions | Finds or opens the user's MindX LMS tab (`lms.mindx.edu.vn` / `base.mindx.edu.vn`) to establish an authenticated LMS session on initial connection. Class and session navigation uses GraphQL. |
+| `scripting` | permissions | Reads the active Firebase credentials during LMS connection and supports a class-list compatibility fallback if the LMS classes page is already open. |
 | `webRequest` | permissions | Observes request headers on `https://lms-api.mindx.edu.vn/*` solely to capture the teacher's active MindX LMS Authorization bearer token so the extension can sync class lists and save feedback without opening extra tabs. |
-| `https://lms.mindx.edu.vn/*`, `https://base.mindx.edu.vn/*`, `https://lms-api.mindx.edu.vn/*`, `https://base-api.mindx.edu.vn/*` | host_permissions | Required to sign in to MindX LMS, scan the teacher's classes/sessions/students, and submit lesson summaries, student comments, scores, student works, and MindX letters directly to the official LMS endpoints. |
+| `https://lms.mindx.edu.vn/*`, `https://base.mindx.edu.vn/*`, `https://lms-api.mindx.edu.vn/*` | host_permissions | Required to sign in to MindX LMS, scan the teacher's classes/sessions/students, and submit lesson summaries, student comments, scores, student works, and MindX letters directly to the official LMS endpoints. |
+| `https://securetoken.googleapis.com/*` | host_permissions | Renews the authorized MindX Firebase session with its refresh token when the ID token expires, allowing LMS operations with the browser tab closed. |
 | `https://generativelanguage.googleapis.com/*`, `https://api.openai.com/*`, `https://api.groq.com/*`, `https://api.deepseek.com/*`, `https://openrouter.ai/*` | host_permissions | Required so the teacher can test their own AI API key and generate draft student comments or anonymized class summaries using whichever AI provider they choose in Settings. |
 | `https://docs.google.com/*`, `https://forms.gle/*`, `https://tinyurl.com/*` | host_permissions | Required for the Robotics Teacher Point feature, which fetches Google Form field definitions and submits the teacher's survey responses to the official Teacher Point Google Form when triggered by the user. |
 
@@ -84,19 +86,19 @@ Vietnamese
 
 ### Data Collection
 
-**Does the extension collect user data?** Yes (processed locally and transmitted directly to user-selected LMS/AI/Google Form endpoints only when initiated by the user; never sent to any developer server).
+**Does the extension collect user data?** Yes (processed locally and transmitted directly to LMS, configured AI provider, Google Forms, Sheets, Drive and Gmail endpoints during user-initiated operations, LMS synchronization, and weekly reports when Gmail is authorized; never sent to any developer server).
 
 | Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
 |---|---|---|---|---|
-| Personally identifiable info | Yes (teacher name/email & student names read from LMS) | Only to MindX LMS (student names are omitted from AI comment prompts) | Displaying class rosters and saving teacher comments/letters back to MindX LMS | No (only sent to the MindX LMS & user-chosen AI provider required for core functionality) |
+| Personally identifiable info | Yes (teacher name/email & student names read from LMS) | Yes, to MindX and Google Sheets/Drive/Gmail for selected features | Display class rosters, save feedback and create project trackers or weekly reports | MindX and Google; new project sheets are private by default and teachers manage sharing in Google Drive |
 | Health info | No | No | N/A | No |
 | Financial info | No | No | N/A | No |
-| Authentication info | Yes (LMS credentials, LMS JWT token, user AI API keys) | Yes (to MindX LMS & user-chosen AI provider APIs only) | Authenticating requests to MindX LMS and the teacher's selected AI provider | No |
+| Authentication info | Yes (LMS credentials, LMS ID/refresh tokens, Firebase project API key, user AI API keys) | Yes (to MindX LMS, Firebase Secure Token, and user-chosen AI provider APIs) | Authenticating requests to MindX LMS and the teacher's selected AI provider | No |
 | Personal communications | No | No | N/A | No |
 | Location | No | No | N/A | No |
 | Web history | No | No | N/A | No |
 | User activity | No | No | N/A | No |
-| Website content | Yes (LMS class/session/student evaluation data & Google Form structure) | Yes (submitted back to MindX LMS / Google Forms when saving) | Syncing lesson summaries, evaluations, comments, and Teacher Point submissions | No |
+| Website content | Yes (LMS class/session/student evaluation data & Google Form structure) | Yes, to MindX, selected AI providers, and Google services depending on the feature | Sync feedback, generate drafts, submit Teacher Point and track final projects | MindX, selected AI provider and Google where needed |
 
 ### Data Use Certification
 - [x] Data is NOT sold to third parties

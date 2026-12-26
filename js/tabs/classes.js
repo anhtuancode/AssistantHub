@@ -8,8 +8,8 @@ import { setSelectedClassAndSession, resetStudentsWorkspace } from './students.j
 import { toast } from '../services/toast.js';
 import { handleSessionExpiredIfAny } from '../services/sessionGuard.js';
 import { ICONS } from '../services/icons.js';
-import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
-import { visibleClasses, isClassExpired, isOwnLec, getClassDisplayRole, getManualClassRole, setManualClassRole, completedCommentKey } from '../services/classVisibility.js';
+import { apiRequest, getCachedClasses, getCachedSessions, CACHE_TTL_MS } from '../services/apiBridge.js';
+import { visibleClasses, isClassExpired, isOwnLec, getClassDisplayRole, getManualClassRole, setManualClassRole } from '../services/classVisibility.js';
 
 let loadedClasses = [];
 let selectedClass = null;
@@ -17,7 +17,6 @@ let selectedSessions = [];
 let isLoadingSessions = false;
 let latestClassRequestId = 0;
 let classesCacheInfo = null;
-let lastLmsSelectedClassId = null;
 let isClassesEventsBound = false;
 let isClassesScanning = false;
 let hasAutoSyncedClasses = false;
@@ -64,7 +63,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const COMPLETED_COMMENT_KEY = 'mindx_completed_comment_sessions';
 const CLASSES_VIEW_MODE_KEY = 'mindx_classes_view_mode';
 export const SORT_MODE_WEEKLY = 'weekly';
 export const SORT_MODE_URGENT = 'urgent';
@@ -133,38 +131,6 @@ function updateViewToolbarUI(unfilledCount = null) {
   });
 }
 
-function getCompletedCommentMap() {
-  try {
-    if (typeof localStorage === 'undefined') return {};
-    const raw = localStorage.getItem(COMPLETED_COMMENT_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
-  } catch (_) {
-    return {};
-  }
-}
-
-function reconcileCompletedCommentsWithSync(classes = [], syncTimeMs = Date.now()) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const map = getCompletedCommentMap();
-    let changed = false;
-    for (const cls of classes) {
-      const cs = cls?.commentStatus;
-      if (!cs || (cs.state !== 'pending' && cs.state !== 'overdue') || !cs.sessionNumber) continue;
-      if (cls.syncedAt !== syncTimeMs) continue;
-      const key = completedCommentKey(cls, cs.sessionNumber);
-      if (key in map && Number(map[key]) < syncTimeMs - 60000) {
-        delete map[key];
-        changed = true;
-      }
-    }
-    if (changed) {
-      localStorage.setItem(COMPLETED_COMMENT_KEY, JSON.stringify(map));
-    }
-  } catch (_) {}
-}
-
 function formatDurationShortVi(ms) {
   const safeMs = Math.max(0, Number(ms) || 0);
   if (safeMs < 60 * 60 * 1000) {
@@ -187,32 +153,18 @@ export function getEffectiveClassCommentStatus(cls, nowMs = Date.now(), complete
     return { state: 'none', sessionNumber: null, deadlineMs: null, endMs: null, needsComment: false, badgeText: '', badgeClass: '' };
   }
   const sNum = cs.sessionNumber;
-  const doneMap = completedMap || getCompletedCommentMap();
-  const localKey = completedCommentKey(cls, sNum);
-
-  if ((cs.state === 'pending' || cs.state === 'overdue') && localKey && Number.isFinite(Number(doneMap[localKey]))) {
-    const savedTs = Number(doneMap[localKey]);
-    if (!cs.endMs || savedTs >= cs.endMs) {
-      return {
-        ...cs,
-        state: 'done',
-        needsComment: false,
-        badgeText: `✓ Đã fill B${sNum}`,
-        badgeClass: 'tag-green'
-      };
-    }
-  }
-
   if (cs.state === 'pending' || cs.state === 'overdue') {
     const deadlineMs = Number(cs.deadlineMs || (cs.endMs ? cs.endMs + 24 * 60 * 60 * 1000 : 0));
+    const endMs = cs.endMs || (deadlineMs ? deadlineMs - 86400000 : null);
+    if (!endMs || endMs > nowMs || endMs < nowMs - 7 * 86400000 || !(cs.missingCount > 0)) return { ...cs, state: 'none', needsComment: false, badgeText: '', badgeClass: '' };
     const remainingMs = deadlineMs ? (deadlineMs - nowMs) : 0;
-    const missingSuffix = cs.missingCount > 0 ? ` (${cs.missingCount} HV)` : '';
+    const missingSuffix = `${cs.missingCount} thiếu NX`;
     if (remainingMs > 0) {
       return {
         ...cs,
         state: 'pending',
         needsComment: true,
-        badgeText: `● Chưa fill B${sNum}${missingSuffix} • còn ${formatDurationShortVi(remainingMs)}`,
+        badgeText: `● Cần kiểm tra B${sNum}${missingSuffix ? " · " + missingSuffix : ""} • còn ${formatDurationShortVi(remainingMs)}`,
         badgeClass: 'tag-red'
       };
     }
@@ -220,7 +172,7 @@ export function getEffectiveClassCommentStatus(cls, nowMs = Date.now(), complete
       ...cs,
       state: 'overdue',
       needsComment: true,
-      badgeText: `● Chưa fill B${sNum}${missingSuffix} • quá ${formatDurationShortVi(Math.abs(remainingMs))}`,
+      badgeText: `● Cần kiểm tra B${sNum}${missingSuffix ? " · " + missingSuffix : ""} • quá ${formatDurationShortVi(Math.abs(remainingMs))}`,
       badgeClass: 'tag-red'
     };
   }
@@ -280,16 +232,16 @@ export function compareClassesWeekly(aEntry, bEntry) {
 function getUrgentBucket(eff) {
   if (eff.state === 'pending') return 0;
   if (eff.state === 'overdue') return 1;
-  if (eff.state === 'ongoing') return 2;
+  if (eff.state === 'unverified') return 2;
+  if (eff.state === 'ongoing') return 3;
   return 3;
 }
 
 export function sortClassesEntries(entries = [], mode = SORT_MODE_WEEKLY, nowMs = Date.now(), completedMap = null) {
-  const doneMap = completedMap || getCompletedCommentMap();
   const enriched = entries.map((entry) => {
     const cls = entry?.cls ? entry.cls : entry;
     const origIdx = typeof entry?.origIdx === 'number' ? entry.origIdx : 0;
-    const eff = entry?.effComment || getEffectiveClassCommentStatus(cls, nowMs, doneMap);
+    const eff = entry?.effComment || getEffectiveClassCommentStatus(cls, nowMs);
     return { cls, origIdx, effComment: eff };
   });
 
@@ -319,7 +271,6 @@ export async function reloadClassesAfterLogin() {
   loadedClasses = [];
   selectedClass = null;
   selectedSessions = [];
-  lastLmsSelectedClassId = null;
   latestClassRequestId++;
   isLoadingSessions = false;
   resetStudentsWorkspace();
@@ -460,7 +411,6 @@ export async function handleSyncClasses({ silent = false } = {}) {
     if (data.success && Array.isArray(data.classes)) {
       const syncTs = data.updatedAt || Date.now();
       loadedClasses = visibleClasses(data.classes);
-      if (!data.fromCache) reconcileCompletedCommentsWithSync(loadedClasses, syncTs);
       cleanupExpiredWorkspaceIfNeeded(loadedClasses, syncTs);
       classesCacheInfo = { fromCache: Boolean(data.fromCache), updatedAt: syncTs };
       if (selectedClass) {
@@ -621,7 +571,6 @@ function renderClassesList() {
   if (!container) return;
 
   const nowMs = Date.now();
-  const doneMap = getCompletedCommentMap();
   const visibleEntries = loadedClasses
     .map((cls, origIdx) => ({ cls, origIdx }))
     .filter(({ cls }) => !isClassExpired(cls, nowMs));
@@ -651,7 +600,7 @@ function renderClassesList() {
 
   const viewMode = getSavedClassesViewMode();
   const sortMode = viewMode === VIEW_MODE_PRIORITY ? SORT_MODE_URGENT : SORT_MODE_WEEKLY;
-  const sortedEntries = sortClassesEntries(visibleEntries, sortMode, nowMs, doneMap);
+  const sortedEntries = sortClassesEntries(visibleEntries, sortMode, nowMs);
   const unfilledCount = sortedEntries.filter(e => e.effComment && e.effComment.needsComment).length;
   updateViewToolbarUI(unfilledCount);
   const selectedId = getClassUniqueId(selectedClass);
@@ -710,24 +659,18 @@ async function handleSelectClass(cls, { forceRefresh = false } = {}) {
     sessionHeaderBadge.style.display = 'inline-block';
   }
 
-  // Kiểm tra cache buổi học trước để hiển thị ngay 0ms
-  if (!forceRefresh && classTarget) {
-    const cachedSess = await getCachedSessions(classTarget);
-    if (reqId !== latestClassRequestId) return;
-    if (cachedSess && Array.isArray(cachedSess.sessions)) {
-      selectedSessions = cachedSess.sessions;
-      isLoadingSessions = false;
-      resetStudentsWorkspace();
-      renderClassesList();
-      renderSessionsList();
-      updateRefreshSessionsBtnUI();
-
-      return;
-    }
-  }
-
-  const lastKnownSessions = (await getCachedSessions(classTarget, Infinity))?.sessions || [];
+  const cached = classTarget ? await getCachedSessions(classTarget, Infinity) : null;
   if (reqId !== latestClassRequestId) return;
+  const lastKnownSessions = cached?.sessions || [];
+  if (!forceRefresh && cached && Date.now() - cached.updatedAt < CACHE_TTL_MS) {
+    selectedSessions = cached.sessions;
+    isLoadingSessions = false;
+    resetStudentsWorkspace();
+    renderClassesList();
+    renderSessionsList();
+    updateRefreshSessionsBtnUI();
+    return;
+  }
 
   // 1. Reset ngay state buổi học, học viên, summary và bật trạng thái loading
   selectedSessions = [];
@@ -739,7 +682,7 @@ async function handleSelectClass(cls, { forceRefresh = false } = {}) {
 
 
   try {
-    // 2. Điều hướng vào lớp mới trên tab LMS (SPA pushState hoặc fallback URL)
+    // 2. Đọc lớp trực tiếp qua GraphQL và thiết lập ngữ cảnh buổi học.
     const selectTarget = cls.classId || cls.id || cls.link || cls.classCode || cls.code;
     const selData = await apiRequest('/api/automation/classes/select', {
       method: 'POST',
@@ -757,13 +700,12 @@ async function handleSelectClass(cls, { forceRefresh = false } = {}) {
       updateRefreshSessionsBtnUI();
 
       if (await handleSessionExpiredIfAny(selData)) return;
-      toast.error(`Không thể truy cập lớp "${cls.title}": ${selData.error || 'Lỗi điều hướng LMS'}`);
+      toast.error(`Không thể truy cập lớp "${cls.title}": ${selData.error || 'LMS chưa phản hồi'}`);
       return;
     }
 
-    lastLmsSelectedClassId = classTarget;
 
-    // 3. Lấy danh sách buổi học mới từ tab Comments trên LMS và lưu cache
+    // 3. Sử dụng ngay danh sách buổi trong phản hồi chọn lớp.
     const sessData = Array.isArray(selData.sessions) ? selData : await apiRequest(
       `/api/automation/sessions?classId=${encodeURIComponent(classTarget)}&forceRefresh=1`,
       { forceRefresh: true }
@@ -792,7 +734,7 @@ async function handleSelectClass(cls, { forceRefresh = false } = {}) {
   } catch (err) {
     if (reqId !== latestClassRequestId) return;
     console.warn('[Classes] Lỗi nạp buổi học từ LMS:', err);
-    selectedSessions = [];
+    selectedSessions = lastKnownSessions;
   } finally {
     if (reqId === latestClassRequestId) {
       isLoadingSessions = false;
@@ -866,7 +808,7 @@ function renderSessionsList() {
   ).trim();
   const viewMode = getSavedClassesViewMode();
   const isPriorityView = viewMode === VIEW_MODE_PRIORITY;
-  const doneCommentMap = getCompletedCommentMap();
+
 
   container.innerHTML = allSessionEntries.map(({ sess, origIdx }) => {
     const sNum = Number(sess.sessionNumber);
@@ -874,20 +816,22 @@ function renderSessionsList() {
     const isMySupplySession = isSupplyRole && supplySet.has(sNum);
     const isOtherSupplySession = !isSupplyRole && (Boolean(sess.taughtByOtherSupply) || otherSupplySet.has(sNum));
     const otherTeacher = sess.otherSupplyTeacherName || otherSupplyBySession[sNum] || '';
-    const localKey = completedCommentKey(selectedClass, sess.sessionNumber);
-    const isLocallyFilled = Boolean(localKey && Number.isFinite(Number(doneCommentMap[localKey])));
-    const isSessionFilled = Boolean(sess.isCompleted || isLocallyFilled);
 
-    const statusBadge = isAvailable
+    const isSessionFilled = sess.isCompleted === true;
+    const ended = Number.isFinite(sess.endMs) && sess.endMs <= Date.now();
+    const recent = ended && sess.endMs >= Date.now() - 7 * 86400000;
+    const needsFill = recent && sess.missingCount > 0;
+
+    const statusBadge = ended || (isAvailable && !Number.isFinite(sess.endMs))
       ? `<span class="tag ${isPriorityView ? 'tag-gray' : 'tag-green'}" style="font-size: 11px; margin-left: 6px;">Đã diễn ra</span>`
-      : `<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">${ICONS.lock(11)} Chưa diễn ra</span>`;
+      : `<span class="tag tag-gray" style="font-size: 11px; margin-left: 6px;">${isAvailable ? "Đang học" : ICONS.lock(11) + " Chưa diễn ra"}</span>`;
     let fillBadge = '';
-    if (isPriorityView && isAvailable) {
+    if (isAvailable && !isOtherSupplySession && (!isSupplyRole || isMySupplySession) && (isSessionFilled || needsFill)) {
       if (isSessionFilled) {
         fillBadge = '<span class="tag tag-green" style="font-size: 11px; margin-left: 6px; font-weight: 600;">✓ Đã fill</span>';
       } else {
-        const missingSuffix = sess.missingCount > 0 ? ` (${sess.missingCount} HV)` : '';
-        fillBadge = `<span class="tag tag-red class-badge-pulse" style="font-size: 11px; margin-left: 6px; font-weight: 600;"><span class="pulse-dot" aria-hidden="true"></span>Chưa fill${escapeHtml(missingSuffix)}</span>`;
+        const missingSuffix = `${sess.missingCount} thiếu NX`;
+        fillBadge = `<span class="tag tag-red class-badge-pulse" style="font-size: 11px; margin-left: 6px; font-weight: 600;"><span class="pulse-dot" aria-hidden="true"></span>Cần kiểm tra${missingSuffix ? " · " + escapeHtml(missingSuffix) : ""}</span>`;
       }
     }
     const roleSessionBadge = isMySupplySession
@@ -900,7 +844,7 @@ function renderSessionsList() {
       ? (isMySupplySession ? 'session-card-supply session-disabled' : 'session-disabled')
       : (isMySupplySession
         ? 'session-card-supply'
-        : (isPriorityView ? (isSessionFilled ? 'session-card-done' : 'session-card-unfilled') : ''));
+        : (isPriorityView ? (isSessionFilled ? 'session-card-done' : needsFill ? 'session-card-unfilled' : '') : ''));
 
     const btnLabel = isAvailable ? 'Xem' : 'Khóa';
 
@@ -930,30 +874,6 @@ function renderSessionsList() {
       const idx = parseInt(btn.getAttribute('data-session-idx'), 10);
       const session = selectedSessions[idx];
       if (!session || session.isAvailable === false) return;
-
-      const currentClassId = getClassUniqueId(selectedClass);
-      if (lastLmsSelectedClassId !== currentClassId) {
-        const prevBtnText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = '⏳...';
-        const selectTarget = selectedClass.classId || selectedClass.id || selectedClass.link || selectedClass.classCode || selectedClass.code;
-        const activeClassCode = selectedClass.classCode || selectedClass.code || (selectedClass.title ? selectedClass.title.split('—')[0].trim() : '');
-        const pendingSelection = selectedClass;
-        const selData = await apiRequest('/api/automation/classes/select', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ classId: selectTarget, classCode: activeClassCode, roleMeta: buildClassRoleMeta(selectedClass) })
-        });
-        btn.disabled = false;
-        btn.textContent = prevBtnText;
-        if (pendingSelection !== selectedClass) return;
-        if (!selData.success) {
-          if (await handleSessionExpiredIfAny(selData)) return;
-          toast.error(`Không thể mở lớp "${selectedClass.title}": ${selData.error || 'Lỗi điều hướng LMS'}`);
-          return;
-        }
-        lastLmsSelectedClassId = currentClassId;
-      }
 
       // Chuyển dữ liệu sang Page 3
       setSelectedClassAndSession(selectedClass, session);

@@ -73,14 +73,15 @@ test('Dashboard tự đọc cache, chỉ tải lịch thiếu và chuyển chế
   initDashboard((...args)=>{nav=args;});
   await new Promise(resolve=>setTimeout(resolve,250));
   assert.deepEqual(calls,[['API_READ_CLASSES',['b']]]);
+  assert.match(elements['dash-week'].innerHTML,/data-class="a" data-session="2"/);
   assert.match(elements['dash-week'].innerHTML,/ROB-a/);
   assert.match(elements['dash-week'].innerHTML,/ROB-b/);
   for(const view of ['day','month','week']){
     await elements['tab-dashboard'].click({target:{closest:s=>s.includes('data-view')?{dataset:{view}}:null}});
     assert.equal(elements['dash-week'].className,'dash-week cal-'+view);
   }
-  await elements['tab-dashboard'].click({target:{closest:s=>s==='[data-class]'?{dataset:{class:'a'}}:null}});
-  assert.deepEqual(nav,['tab-classes',{classId:'a'}]);
+  await elements['tab-dashboard'].click({target:{closest:s=>s==='[data-class]'?{dataset:{class:'a',session:'2'}}:null}});
+  assert.deepEqual(nav,['tab-classes',{classId:'a',number:2}]);
   assert.equal(calls.length,1);
 });
 test('Hồ sơ tóm tắt, ma trận cả lớp và đóng khi bấm nền', () => {
@@ -124,4 +125,91 @@ test('Lịch cũ vẫn hiển thị khi LMS lỗi, không lẫn cache tài kho�
   assert.deepEqual(batch.incompleteIds,['b']);
   await api.setCachedClasses([{id:'a',teacherScoped:true}],Date.now(),{teacherKey:'B'});
   assert.equal(await api.getCachedSessions('a',Infinity),null);
+});
+
+test('Đọc lịch nhiều lớp từ cache bằng một lần storage.get, bảo toàn phạm vi tài khoản', async () => {
+  const api = await import('../../js/services/apiBridge.js');
+  const db = {}, reads = [];
+  globalThis.chrome = { storage: { local: {
+    get: async keys => { reads.push(keys); return db; },
+    set: async values => Object.assign(db, values)
+  } } };
+  await api.setCachedClasses(['A','B','C'].map(id => ({ id, teacherScoped: true, statusText: 'Running' })), Date.now(), { teacherKey: 'T' });
+  await api.setCachedSessions('A', [{ sessionNumber: 1 }]);
+  await api.setCachedSessions('B', [{ sessionNumber: 2 }]);
+  reads.length = 0;
+  const entries = await api.getCachedSessionsBatch(['A','B','A','C'], Infinity, 'T');
+  assert.deepEqual([...entries.keys()], ['A','B']);
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].length, 4);
+  await api.setCachedClasses([], Date.now(), { teacherKey: 'OTHER' });
+  assert.equal((await api.getCachedSessionsBatch(['A','B'], Infinity, 'T')).size, 0);
+});
+
+test('Dashboard excludes old and attendance-only alerts while keeping recent actual missing comments', () => {
+  const now = Date.parse('2026-12-21T04:00:00Z');
+  const hour = 3600000;
+  const cls = { id:'a', classCode:'ROB-A', isLec:true, roleResolved:true, syncedAt:now,
+    pendingSessions:[{sessionNumber:1,endMs:now-192*hour,missingCount:1},{sessionNumber:2,endMs:now-3*hour,unmarkedCount:1},{sessionNumber:3,endMs:now-4*hour,missingCount:1}],
+    commentStatus:{state:'pending',sessionNumber:2,deadlineMs:now+21*hour} };
+  const slots = [{sessionNumber:1,endMs:now-192*hour,isCompleted:false},{sessionNumber:2,endMs:now-3*hour,isCompleted:false}];
+  const result = buildDashboard([cls],new Map([['a',slots]]),{},now);
+  const tasks = result.tasks.filter(task => task.tab === 'tab-classes');
+  assert.deepEqual(tasks.map(task => task.number), [3]);
+  assert.equal(result.pending,1);
+});
+test('Dashboard keeps newer pending scan over older cached completion', () => {
+  const now = Date.parse('2026-12-21T04:00:00Z');
+  const cls = {id:'a',classCode:'ROB-A',isLec:true,roleResolved:true,syncedAt:now,
+    pendingSessions:[{sessionNumber:1,endMs:now-3600000,missingCount:1}],commentStatus:{state:'pending',sessionNumber:1,endMs:now-3600000}};
+  const old = {sessionNumber:1,endMs:now-3600000,isCompleted:true,commentCheckedAt:now-1000};
+  assert.equal(buildDashboard([cls],new Map([['a',[old]]]),{},now).pending,1);
+  const fresh = {...old,commentCheckedAt:now+1000};
+  assert.equal(buildDashboard([cls],new Map([['a',[fresh]]]),{},now+1000).pending,0);
+});
+
+test('fresh completed class scan cannot be overwritten by an older cached missing slot',()=>{
+  const now=Date.parse('2026-12-21T05:00:00Z');
+  const cls={id:'a',classCode:'ROB-A',isLec:true,roleResolved:true,syncedAt:now,pendingSessions:[],
+    commentStatus:{state:'done',sessionNumber:1,endMs:now-3600000}};
+  const stale={sessionNumber:1,endMs:now-3600000,isCompleted:false,missingCount:1,commentCheckedAt:now-60000};
+  assert.equal(buildDashboard([cls],new Map([['a',[stale]]]),{},now).pending,0);
+});
+
+test('Lớp chưa xác minh không tạo công việc cần xử lý', () => {
+  const now = Date.now();
+  const cls = { id:'unknown', classCode:'UNVERIFIED', roleResolved:false };
+  const result = buildDashboard([cls], new Map([[cls.id,[{sessionNumber:1,startMs:now}]]]), {}, now);
+  assert.equal(result.tasks.length, 0);
+});
+test('Học viên vắng mặc định điểm Checkpoint và Final bằng 0, giữ nhận xét đã sửa', async () => {
+  const { applyAbsentDefaults } = await import('../../js/tabs/students.js');
+  const cp = { note:'Giáo viên đã sửa', comment:'Nhận xét riêng' };
+  applyAbsentDefaults(cp, true, false);
+  assert.equal(cp.checkpointData.totalScore, 0);
+  assert.equal(cp.checkpointData.correctCount, 0);
+  assert.equal(cp.checkpointData.competencyScore, 0);
+  assert.equal(cp.note, 'Giáo viên đã sửa');
+  assert.equal(cp.comment, 'Nhận xét riêng');
+  const final = {};
+  applyAbsentDefaults(final, false, true);
+  assert.equal(final.finalData.totalScore, 0);
+  assert.match(final.comment, /vắng mặt/);
+});
+
+test('Lịch và công việc bỏ buổi do giáo viên khác dạy, kể cả khi cache lớp còn báo thiếu', () => {
+  const now = Date.now();
+  const cls = { id:'a', classCode:'ROB-A', isLec:true, roleResolved:true,
+    otherSupplySessions:['2'], pendingSessions:[
+      { sessionNumber:1, endMs:now-3600000, missingCount:1 },
+      { sessionNumber:2, endMs:now-3600000, missingCount:1 },
+      { sessionNumber:3, endMs:now-3600000, missingCount:1 }
+    ] };
+  const sessions = [1,2,3].map(sessionNumber => ({
+    sessionNumber, startMs:now-7200000, endMs:now-3600000,
+    taughtByOtherSupply:sessionNumber===3
+  }));
+  const data = buildDashboard([cls], new Map([['a', sessions]]), {}, now);
+  assert.deepEqual(data.lessons.map(l => l.number), [1]);
+  assert.deepEqual(data.tasks.filter(t => t.tab === 'tab-classes').map(t => t.number), [1]);
 });

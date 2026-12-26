@@ -12,8 +12,29 @@ import { getGeminiConfig } from './config.js';
 import { loadCommentStyleConfig, getStyleSignature, resolveStyleConfigForCourse } from '../config/commentStyles.js';
 import { checkTeacherPointEligibility } from './teacherPoint.js';
 import { ICONS } from '../services/icons.js';
-import { apiRequest } from '../services/apiBridge.js';
+import { apiRequest, getCachedClasses } from '../services/apiBridge.js';
 import { curriculumService } from '../services/curriculum.js';
+import { loadProgressSummary } from '../services/progressSummary.js';
+import {
+  inferRubricScoresFromStudent,
+  buildRubricAnchorHint,
+  generateOfflineRobCheckpointComment,
+  buildStageCurriculumContext,
+  buildCompactHistoryHint
+} from '../config/checkpointRubrics.js';
+
+const DEEP_COMMENT_MODE_KEY = 'mindx_deep_comment_mode';
+
+function isDeepCommentModeEnabled() {
+  const chk = document.getElementById('chk-review-deep-mode');
+  if (chk) return Boolean(chk.checked);
+  try {
+    const saved = localStorage.getItem(DEEP_COMMENT_MODE_KEY);
+    return saved === null ? true : saved === '1';
+  } catch (_) {
+    return true;
+  }
+}
 
 let reviewClass = null;
 let reviewSession = null;
@@ -83,9 +104,39 @@ export function setReviewData(cls, session, summary, students) {
   reviewStudents = all.filter(s => isStudentRequiredForReview(s, isCp));
   selectedStudentIndex = 0;
   renderReviewUI();
+  restoreFillProgress(cls, session);
   if (Number(reviewSession ? reviewSession.sessionNumber : null) === 14) {
     populateDefaultLettersForSession14();
   }
+}
+
+async function restoreFillProgress(cls, session) {
+  if (!cls || !session?.slotId || !reviewStudents.some(s => ['saving', 'unverified'].includes(s.saveStatus))) return;
+  if (isBatchRunning) return;
+  try {
+    const reply = await apiRequest('/api/automation/fill-status', { method: 'POST', body: {
+      classId: cls.classId || cls.id, slotId: session.slotId
+    } });
+    if (reviewClass !== cls || reviewSession !== session || !reply.report) return;
+    const report = reply.report;
+    const byStudent = new Map((report.details || []).map(item => [item.studentId, item]));
+    const ordinary = !isReviewCheckpoint() && Number(session.sessionNumber) !== 14;
+    for (const student of reviewStudents) {
+      if (!['saving', 'unverified'].includes(student.saveStatus)) continue;
+      const item = byStudent.get(student.studentId || student.id);
+      if (ordinary && item?.success && ['SAVED', 'VERIFIED'].includes(item.status) &&
+          typeof item.savedContent === 'string' && item.savedContent === student.comment) {
+        student.saveStatus = 'saved';
+        student.verification = item.verification || 'ACKNOWLEDGED';
+        student.saveError = '';
+      } else {
+        student.saveStatus = 'unverified';
+        student.saveError = 'Chưa xác định đầy đủ kết quả lần lưu trước. Hãy đối chiếu LMS.';
+      }
+    }
+    syncStudentStatusesToDraft(reviewStudents);
+    renderReviewUI();
+  } catch (_) {}
 }
 
 function isReviewCheckpoint() {
@@ -100,7 +151,9 @@ function isReviewCheckpoint() {
 function markCompletedReview() {
   const required = reviewStudents.filter(s => isStudentRequiredForReview(s, isReviewCheckpoint()));
   if (!required.length || !required.every(s => s.saveStatus === 'saved')) return;
-  markSessionSavedToLms(reviewStudents);
+  const fullyReadBack = !isReviewCheckpoint() && Number(reviewSession?.sessionNumber) !== 14 && required.every(s => s.verification === 'READ_BACK');
+  if (fullyReadBack) markSessionSavedToLms(reviewStudents);
+  else globalThis.window?.dispatchEvent?.(new Event('mindx-comments-saved'));
 
 }
 
@@ -311,6 +364,23 @@ function showResultModal({ totalCount, savedCount, failedStudents }) {
   modal.style.display = 'flex';
 }
 
+function reviewSaveSnapshot(student) {
+  return JSON.stringify([reviewClass?.classId || reviewClass?.id, reviewSession?.slotId,
+    student.studentId || student.id, student.comment, student.rating,
+    student.checkpointData, student.finalData, student.studentLetter, student.studentWork]);
+}
+
+function retryPartFor(student) {
+  return student.retrySnapshot === reviewSaveSnapshot(student) ? student.retryPart : undefined;
+}
+
+function applySaveFailure(student, result) {
+  student.saveStatus = result.status === 'PARTIAL' ? 'partial' : result.status === 'UNVERIFIED' ? 'unverified' : 'error';
+  student.saveError = result.message || result.error || 'Chưa lưu được nhận xét';
+  student.retryPart = result.retryPart || null;
+  student.retrySnapshot = result.retryPart ? reviewSaveSnapshot(student) : null;
+}
+
 async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
   const btnFillAll = document.getElementById('btn-review-fill-all');
   if (!targetIndices || targetIndices.length === 0) {
@@ -338,7 +408,8 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
     checkpointData: s.checkpointData || null,
     finalData: s.finalData || null,
     studentLetter: s.studentLetter || null,
-    studentWork: s.studentWork || null
+    studentWork: s.studentWork || null,
+    retryPart: retryPartFor(s)
   }));
 
   try {
@@ -355,29 +426,38 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
           const { s, i } = targetIndices[msg.index];
           s.saveStatus = 'saving';
           s.saveError = '';
-          selectedStudentIndex = i;
-          renderReviewUI();
+          syncStudentStatusesToDraft(reviewStudents);
+          updateReviewStudentStatus(i);
           updateProgressUI(true, `Đang lưu qua API (${msg.current}/${msg.total}): ${s.name}...`, msg.percent || 10);
         }
       },
       onItemDone: (msg) => {
         if (typeof msg.index !== 'number' || !targetIndices[msg.index]) return;
-        const { s } = targetIndices[msg.index];
+        const { s, i } = targetIndices[msg.index];
         const itemRes = msg.result || {};
-        if (itemRes.success && (itemRes.status === 'VERIFIED' || itemRes.status === 'SAVED_UNVERIFIED')) {
+        if (itemRes.success && ['SAVED', 'VERIFIED'].includes(itemRes.status)) {
           s.saveStatus = 'saved';
+          if (!isReviewCheckpoint()) s.attendance = 'PRESENT';
+          s.verification = itemRes.verification || 'ACKNOWLEDGED';
           s.saveError = '';
+          s.retryPart = null;
+          s.retrySnapshot = null;
           if (itemRes.studentWorkResult && itemRes.studentWorkResult.work) {
             s.studentWork = itemRes.studentWorkResult.work;
           }
+        } else if (itemRes.status === 'SKIPPED_ABSENT') {
+          s.attendance = 'ABSENT';
+          s.saveStatus = 'skipped';
+          s.saveError = '';
         } else {
-          s.saveStatus = 'error';
-          s.saveError = itemRes.message || itemRes.error || 'Chưa lưu được nhận xét';
+          applySaveFailure(s, itemRes);
         }
-        renderReviewUI();
+        syncStudentStatusesToDraft(reviewStudents);
+        updateReviewStudentStatus(i);
       },
       body: JSON.stringify({
         classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
+        teacherKey: reviewClass?.teacherKey,
         classCode: getReviewClassCode(),
         slotId: reviewSession?.slotId,
         sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
@@ -388,6 +468,9 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
     });
 
     if (res.cancelled || isBatchCancelled || res.code === 'CANCELLED') {
+      reviewStudents.filter(s => s.saveStatus === 'saving').forEach(s => { s.saveStatus = 'unverified'; s.saveError = 'Đã dừng khi đang gửi yêu cầu. Hãy kiểm tra LMS.'; });
+      syncStudentStatusesToDraft(reviewStudents);
+      renderReviewUI();
       toast.warning('Đã dừng tiến trình lưu nhận xét.');
       updateProgressUI(false);
       return;
@@ -398,7 +481,10 @@ async function runBatchSave(targetIndices, { skipSummary = false } = {}) {
       return;
     }
 
-    if (!res.success && (res.message || res.error)) {
+    if (!res.success && !res.report?.details?.length && (res.message || res.error)) {
+      reviewStudents.filter(s => s.saveStatus === 'saving').forEach(s => { s.saveStatus = 'unverified'; s.saveError = 'Chưa xác định kết quả ghi trên LMS.'; });
+      syncStudentStatusesToDraft(reviewStudents);
+      renderReviewUI();
       const errMsg = res.message || res.error;
       updateProgressUI(false);
       toast.error(`Lưu lên LMS thất bại (${res.code || 'API_ERROR'}): ${errMsg}`, 6000);
@@ -465,13 +551,39 @@ function renderStatusBadge(st, idx) {
     return '<span class="tag tag-blue" style="font-size: 10.5px;">⏳ Đang lưu...</span>';
   }
   if (st.saveStatus === 'saved') {
-    return '<span class="tag tag-green" style="font-size: 10.5px;">✓ Đã lưu</span>';
+    if (st.verification === 'EVALUATION_READ_BACK') return '<span class="tag tag-green" title="Đã đối chiếu các vùng điểm và nhận xét từ LMS.">✓ Đã đối chiếu điểm</span>';
+    return st.verification === 'READ_BACK'
+      ? '<span class="tag tag-green" title="Đã đối chiếu nhận xét từ LMS.">✓ Đã đối chiếu</span>'
+      : '<span class="tag tag-yellow" title="Máy chủ đã nhận lệnh, chưa đối chiếu.">Chờ đối chiếu</span>';
   }
-  if (st.saveStatus === 'error') {
-    return `<span class="tag tag-red" style="font-size: 10.5px;">! Lỗi</span>
+  if (st.saveStatus === 'skipped') return '<span class="tag tag-gray">Vắng • Bỏ qua</span>';
+  if (st.saveStatus === 'unverified') {
+    return '<span class="tag tag-yellow" title="Tải lại buổi học để đối chiếu LMS trước khi lưu lại.">Cần kiểm tra</span>';
+  }
+  if (st.saveStatus === 'error' || st.saveStatus === 'partial') {
+    return `<span class="tag tag-red" style="font-size: 10.5px;">${st.saveStatus === 'partial' ? 'Lưu một phần' : '! Lỗi'}</span>
       <button type="button" class="btn btn-secondary btn-xs btn-retry-single" data-idx="${idx}" style="padding: 1px 6px; font-size: 10.5px;">↻ Thử lại</button>`;
   }
   return '<span style="color: #94A3B8; font-size: 11px;">❯</span>';
+}
+
+function updateReviewStudentStatus(index) {
+  const student = reviewStudents[index];
+  const status = document.querySelector(`.review-student-item[data-idx="${index}"] [data-review-status]`);
+  if (status && student) {
+    status.innerHTML = renderStatusBadge(student, index);
+    const retry = status.querySelector('.btn-retry-single');
+    if (retry) retry.onclick = event => {
+      event.stopPropagation();
+      saveSingleStudentToLms(index);
+    };
+  }
+  const required = reviewStudents.filter(s => isStudentRequiredForReview(s));
+  const saved = required.filter(s => s.saveStatus === 'saved').length;
+  const meter = document.getElementById('review-meter');
+  if (meter) meter.value = saved;
+  const badge = document.getElementById('review-students-count-badge');
+  if (badge) badge.textContent = saved + '/' + required.length + ' đã lưu';
 }
 
 function renderReviewUI() {
@@ -528,27 +640,21 @@ function renderReviewUI() {
 
   // Render Cột trái: Chỉ hiển thị học viên Có mặt + trạng thái lưu trực tiếp
   if (leftList) {
-    const isCpList = isReviewCheckpoint();
     leftList.innerHTML = reviewStudents.map((st, idx) => {
       const isActive = idx === selectedStudentIndex;
       const snippet = st.comment ? (st.comment.substring(0, 45) + '...') : '(Chưa có nhận xét)';
-      const isAbsentCp = isCpList && (st.attendance || '').toUpperCase() === 'ABSENT';
-      const absentCpBadge = isAbsentCp
-        ? '<span class="tag tag-red" style="font-size: 9.5px; padding: 1px 5px;">Vắng • CP</span>'
-        : '';
 
       return `
         <div class="review-student-item ${isActive ? 'active' : ''}" data-idx="${idx}">
           <div style="min-width: 0; flex: 1;">
             <div style="font-weight: 700; font-size: 13.5px; color: #0F172A; display: flex; align-items: center; gap: 6px;">
               <span>${escapeHtml(st.name)}</span>
-              ${absentCpBadge}
             </div>
             <div style="font-size: 11.5px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;">
               ${escapeHtml(snippet)}
             </div>
           </div>
-          <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+          <div data-review-status style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
             ${renderStatusBadge(st, idx)}
           </div>
         </div>
@@ -595,7 +701,7 @@ function renderReviewUI() {
     const commentEditor = document.getElementById('review-current-student-comment');
     const ratingTag = document.getElementById('review-current-student-rating');
 
-    if (nameEl) nameEl.textContent = `${student.name} (${student.attendance === 'PRESENT' ? 'Có mặt' : 'Vắng mặt'})`;
+    if (nameEl) nameEl.textContent = `${student.name} (${student.attendance === 'PRESENT' ? 'Có mặt' : student.attendance === 'UNMARKED' ? 'Chưa điểm danh' : 'Vắng mặt'})`;
     if (commentEditor) commentEditor.value = student.comment || '';
     if (ratingTag) {
       const r = student.rating || 'Khá';
@@ -643,12 +749,14 @@ function renderReviewUI() {
 
 async function saveSingleStudentToLms(idx) {
   const student = reviewStudents[idx];
+  if (student?.saveStatus === 'unverified') { toast.warning('Hãy tải lại buổi học và đối chiếu LMS trước khi lưu lại.'); return false; }
   if (!student || !student.comment || !student.comment.trim()) {
     toast.warning('Học viên chưa có nội dung nhận xét.');
     return false;
   }
 
   student.saveStatus = 'saving';
+  syncStudentStatusesToDraft(reviewStudents);
   selectedStudentIndex = idx;
   renderReviewUI();
   updateProgressUI(true, `Đang lưu nhận xét qua API cho học viên: ${student.name}...`, 40);
@@ -659,6 +767,7 @@ async function saveSingleStudentToLms(idx) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         classId: reviewClass ? (reviewClass.classId || reviewClass.id || null) : null,
+        teacherKey: reviewClass?.teacherKey,
         classCode: getReviewClassCode(),
         slotId: reviewSession?.slotId,
         sessionNumber: reviewSession ? reviewSession.sessionNumber : null,
@@ -670,6 +779,7 @@ async function saveSingleStudentToLms(idx) {
         finalData: student.finalData || null,
         studentLetter: student.studentLetter || null,
         studentWork: student.studentWork || null,
+        retryPart: retryPartFor(student),
         forceOverwrite: true
       })
     });
@@ -679,8 +789,12 @@ async function saveSingleStudentToLms(idx) {
       updateProgressUI(false);
       return false;
     }
-    if (data.success && (data.status === 'VERIFIED' || data.status === 'SAVED_UNVERIFIED')) {
+    if (data.success && ['SAVED', 'VERIFIED'].includes(data.status)) {
       student.saveStatus = 'saved';
+      if (!isReviewCheckpoint()) student.attendance = 'PRESENT';
+      student.verification = data.verification || 'ACKNOWLEDGED';
+      student.retryPart = null;
+      student.retrySnapshot = null;
       if (data.studentWorkResult && data.studentWorkResult.work) {
         student.studentWork = data.studentWorkResult.work;
       }
@@ -698,8 +812,16 @@ async function saveSingleStudentToLms(idx) {
       toast.success(`Đã lưu nhận xét cho "${student.name}" lên LMS qua API.`);
       return true;
     }
-    student.saveStatus = 'error';
-    student.saveError = data.message || data.error || 'Chưa lưu được nhận xét';
+    if (data.status === 'SKIPPED_ABSENT') {
+      student.attendance = 'ABSENT';
+      student.saveStatus = 'skipped';
+      syncStudentStatusesToDraft(reviewStudents);
+      renderReviewUI();
+      updateProgressUI(false);
+      toast.info('Bỏ qua học viên vắng mặt theo điểm danh LMS.');
+      return false;
+    }
+    applySaveFailure(student, data);
     syncStudentStatusesToDraft(reviewStudents);
     renderReviewUI();
     updateProgressUI(false);
@@ -795,7 +917,7 @@ function bindReviewEvents() {
       const isCpNow = isReviewCheckpoint();
       const presentIndices = reviewStudents
         .map((s, i) => ({ s, i }))
-        .filter(({ s }) => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim());
+        .filter(({ s }) => isStudentRequiredForReview(s, isCpNow) && s.comment && s.comment.trim() && !['saved', 'unverified', 'saving'].includes(s.saveStatus));
 
       if (presentIndices.length === 0) {
         toast.warning('Không có học viên có mặt nào có nội dung nhận xét.');
@@ -815,6 +937,20 @@ function bindReviewEvents() {
     };
   }
 
+  // Công tắc Chế độ nhận xét Chuyên sâu (Lịch sử + Rubric)
+  const chkDeepMode = document.getElementById('chk-review-deep-mode');
+  if (chkDeepMode) {
+    try {
+      const saved = localStorage.getItem(DEEP_COMMENT_MODE_KEY);
+      chkDeepMode.checked = saved === null ? true : saved === '1';
+    } catch (_) {
+      chkDeepMode.checked = true;
+    }
+    chkDeepMode.onchange = () => {
+      try { localStorage.setItem(DEEP_COMMENT_MODE_KEY, chkDeepMode.checked ? '1' : '0'); } catch (_) {}
+    };
+  }
+
   // Nút Tạo lại nhận xét AI theo cấu hình phong cách mới nhất
   const btnRegenerateAi = document.getElementById('btn-review-regenerate-ai');
   if (btnRegenerateAi) {
@@ -831,7 +967,7 @@ function bindReviewEvents() {
       if (batchAbortController && !batchAbortController.signal.aborted) {
         batchAbortController.abort();
       }
-      await apiRequest('/api/automation/cancel', { method: 'POST' });
+      else await apiRequest('/api/automation/cancel', { method: 'POST' });
       toast.info('Đã gửi lệnh dừng tiến trình.');
     };
   }
@@ -877,19 +1013,20 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     return true;
   }
 
-  const geminiConfig = getGeminiConfig();
-  if (!geminiConfig.key) {
-    toast.error('Chưa cấu hình Gemini API Key. Vui lòng vào tab Cấu hình để nhập API Key.', 6000);
-    return false;
-  }
-
   const classCode = getReviewClassCode();
+  const courseGroup = classifyCourseGroup(classCode);
+  const isCp = isReviewCheckpoint();
+  const deepMode = isDeepCommentModeEnabled();
   const rawStyleConfig = await loadCommentStyleConfig();
-  const styleConfig = resolveStyleConfigForCourse(rawStyleConfig, classifyCourseGroup(classCode));
-  const styleSig = getStyleSignature(styleConfig);
+  const styleConfig = resolveStyleConfigForCourse(rawStyleConfig, courseGroup);
+  const styleSig = `${getStyleSignature(styleConfig)}|deep:${deepMode ? 1 : 0}`;
 
   const targetIndices = [];
   reviewStudents.forEach((st, idx) => {
+    if (st.attendance === "ABSENT") {
+      if (!st.comment?.trim()) st.comment = st.note?.trim() || "Học viên vắng mặt trong buổi học nên chưa có đủ cơ sở đánh giá.";
+      return;
+    }
     const currentSig = `${st.rating || 'Khá'}|${st.note || ''}|${styleSig}`;
     const hasValidComment = Boolean(st.comment && st.comment.trim());
     if (forceAll || !hasValidComment || st._lastCommentSignature !== currentSig) {
@@ -906,6 +1043,24 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
     return true;
   }
 
+  const geminiConfig = getGeminiConfig();
+  if (!geminiConfig.key) {
+    if (isCp && courseGroup === 'ROB') {
+      targetIndices.forEach((realIdx) => {
+        const st = reviewStudents[realIdx];
+        st.comment = generateOfflineRobCheckpointComment(st, realIdx);
+        st.generatedStyleSignature = styleSig;
+        st._lastCommentSignature = `${st.rating || 'Khá'}|${st.note || ''}|${styleSig}`;
+      });
+      saveCurrentDraft();
+      renderReviewUI();
+      toast.info(`Đã tạo nhận xét Checkpoint ROB theo dàn ý Rubric chuẩn (chế độ Offline — không dùng AI) cho ${targetIndices.length} học viên.`, 6000);
+      return true;
+    }
+    toast.error('Chưa cấu hình API Key AI. Vui lòng vào tab Cấu hình để nhập API Key.', 6000);
+    return false;
+  }
+
   isAiStreaming = true;
   userPickedStudentDuringStream = false;
   const activeEditor = document.getElementById('review-current-student-comment');
@@ -913,7 +1068,9 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
   targetIndices.forEach((idx) => {
     const st = reviewStudents[idx];
     st.comment = '';
-    if (st.saveStatus === 'saved' || st.saveStatus === 'error') {
+    if (['saved', 'error', 'partial', 'unverified'].includes(st.saveStatus)) {
+      st.retryPart = null;
+      st.retrySnapshot = null;
       st.saveStatus = '';
       st.saveError = '';
     }
@@ -925,6 +1082,45 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
   const btnRegenerateAi = document.getElementById('btn-review-regenerate-ai');
   if (btnRegenerateAi) {
     btnRegenerateAi.innerHTML = `${ICONS.loader(14)} AI đang viết (1/${targetIndices.length})...`;
+  }
+
+  // Gom ngữ cảnh 3 tầng (Giáo trình buổi/chặng + Lịch sử học viên đã cache + Rubric Checkpoint ROB)
+  const sessionNum = reviewSession ? Number(reviewSession.sessionNumber) : 1;
+  let lessonHardware = '';
+  let lessonObjectives = [];
+  let stageContext = '';
+  try {
+    const courseCode = curriculumService.extractCourseCode(classCode);
+    if (courseCode) {
+      const courseData = await curriculumService.getMergedCourseData(courseCode);
+      const currSession = courseData?.sessions?.find(s => Number(s.sessionNumber) === sessionNum);
+      if (currSession) {
+        lessonHardware = String(currSession.hardwareAndCommands || '').trim();
+        lessonObjectives = Array.isArray(currSession.objectives) ? currSession.objectives : [];
+      }
+      if (deepMode) {
+        stageContext = buildStageCurriculumContext(courseData, sessionNum, { isCheckpoint: isCp });
+      }
+    }
+  } catch (_) {}
+
+  const historyHintsByIdx = new Map();
+  if (deepMode) {
+    try {
+      const cachedClasses = await getCachedClasses(Infinity);
+      const teacherKey = cachedClasses?.teacherKey || reviewClass?.teacherKey || '';
+      const classId = reviewClass?.classId || reviewClass?.id || '';
+      if (teacherKey && classId) {
+        await Promise.all(targetIndices.map(async (realIdx) => {
+          const st = reviewStudents[realIdx];
+          const studentId = st?.studentId || st?.id;
+          if (!studentId) return;
+          const summary = await loadProgressSummary({ teacherKey, classId, studentId }).catch(() => null);
+          const hint = buildCompactHistoryHint({ progressSummary: summary });
+          if (hint) historyHintsByIdx.set(realIdx, hint);
+        }));
+      }
+    } catch (_) {}
   }
 
   try {
@@ -974,6 +1170,9 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
       body: JSON.stringify({
         students: targetIndices.map((realIdx) => {
           const st = reviewStudents[realIdx];
+          const rubricHint = (deepMode && isCp && courseGroup === 'ROB')
+            ? buildRubricAnchorHint(inferRubricScoresFromStudent(st), realIdx)
+            : '';
           return {
             id: st.id,
             studentId: st.studentId,
@@ -981,15 +1180,20 @@ export async function runReviewAiStreaming({ cls = reviewClass, session = review
             attendance: st.attendance,
             rating: st.rating,
             note: st.note,
-            studentIndex: realIdx
+            studentIndex: realIdx,
+            historyHint: historyHintsByIdx.get(realIdx) || '',
+            rubricHint
           };
         }),
         lessonData: {
           classCode,
           courseName: reviewClass ? String(reviewClass.courseName || reviewClass.title || '') : '',
           title: reviewSession ? reviewSession.title : 'Buổi học',
-          sessionNumber: reviewSession ? reviewSession.sessionNumber : 1,
-          summary: reviewSummary
+          sessionNumber: sessionNum,
+          summary: reviewSummary,
+          hardwareAndCommands: lessonHardware,
+          objectives: lessonObjectives,
+          stageContext
         },
         provider: geminiConfig.provider,
         apiKey: geminiConfig.key,

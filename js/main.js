@@ -1,11 +1,13 @@
 import { initWeeklyReport } from './tabs/weeklyReport.js';
+import { apiRequest, getCachedClasses } from './services/apiBridge.js';
 /**
- * MindX Assistant — Teacher Automation v1.3.0
+ * MindX Assistant — Teacher Automation v1.5.5
  * Main Application Orchestrator (ES Module)
  */
 
-import { initConfigTab } from './tabs/config.js';
-import { initClassesTab, openScheduledClass, preloadClassesTab, reloadClassesAfterLogin } from './tabs/classes.js';
+import { initConfigTab, connectLmsInteractive, renderLmsAccountCard, getLmsConfig } from './tabs/config.js';
+import { saveLmsConfig } from './services/storageService.js';
+import { initClassesTab, openScheduledClass, preloadClassesTab, reloadClassesAfterLogin, handleSyncClasses } from './tabs/classes.js';
 import { activeReportContext, flushDraft, initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
 import { initReviewTab, setReviewData } from './tabs/review.js';
 
@@ -22,7 +24,7 @@ const TAB_METADATA = {
   'tab-dashboard': { title: 'Tổng quan', subtitle: 'Lịch dạy, tiến độ nhận xét và công việc cần xử lý.' },
   'tab-config': {
     title: 'Cấu hình & Bảo mật',
-    subtitle: 'Quản lý thông tin tài khoản LMS MindX và cấu hình Google Gemini API.'
+    subtitle: 'Quản lý tài khoản MindX LMS, nhà cung cấp AI và tiêu chí nhận xét.'
   },
   'tab-classes': {
     title: 'Lớp & Buổi học',
@@ -61,7 +63,10 @@ export function switchTab(tabId, params = null) {
 
   // Cập nhật trạng thái sidebar buttons
   document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.getAttribute('data-tab') === tabId);
+    const selected = btn.getAttribute('data-tab') === tabId;
+    btn.classList.toggle('active', selected);
+    if (selected) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
 
   // Cập nhật hiển thị tab-pane
@@ -126,6 +131,9 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.removeItem('mindx_last_active_workspace');
     window.location.reload();
   });
+  window.addEventListener('mindx-lms-reconnected', async () => {
+    if (!await getCachedClasses(300000)) await handleSyncClasses({ silent: true });
+  });
   window.addEventListener('mindx-login-success', async () => {
     setReviewData(null, null, '', []);
     await reloadClassesAfterLogin();
@@ -143,6 +151,76 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   initLayout();
-  initConfigTab();
+  initConfigTab().then(() => initWelcomeOnboarding());
   switchTab('tab-dashboard');
 });
+
+async function initWelcomeOnboarding() {
+  const overlay = document.getElementById('welcome-overlay');
+  const btnConnect = document.getElementById('btn-welcome-connect');
+  const btnSkip = document.getElementById('btn-welcome-skip');
+  const statusEl = document.getElementById('welcome-connect-status');
+  if (!overlay) return;
+
+  const setWelcomeStatus = (text, tone = 'info') => {
+    if (!statusEl) return;
+    statusEl.hidden = !text;
+    statusEl.textContent = text || '';
+    statusEl.className = `welcome-status welcome-status-${tone}`;
+  };
+
+  if (btnSkip) {
+    btnSkip.addEventListener('click', () => {
+      overlay.hidden = true;
+      try { sessionStorage.setItem('hub_welcome_skipped', '1'); } catch (_) {}
+    });
+  }
+
+  if (btnConnect) {
+    btnConnect.addEventListener('click', async () => {
+      btnConnect.disabled = true;
+      try {
+        const res = await connectLmsInteractive({ onStatus: setWelcomeStatus });
+        if (res && res.success) {
+          overlay.hidden = true;
+          switchTab('tab-dashboard');
+        }
+      } catch (err) {
+        setWelcomeStatus(err.message || 'Không thể kết nối MindX LMS.', 'error');
+      } finally {
+        btnConnect.disabled = false;
+      }
+    });
+  }
+
+  try {
+    const check = await apiRequest('/api/automation/check-session');
+    if (check && check.success && check.valid) {
+      const current = getLmsConfig();
+      const resolvedEmail = String(check.email || current.email || '').trim();
+      const resolvedName = String(current.name || check.fullName || '').trim();
+      if (resolvedEmail || resolvedName) {
+        saveLmsConfig({ url: 'https://lms.mindx.edu.vn', email: resolvedEmail, name: resolvedName }).catch(() => {});
+        if (resolvedName) {
+          try { localStorage.setItem('mindx_teacher_name', resolvedName); } catch (_) {}
+        }
+      }
+      renderLmsAccountCard({
+        email: resolvedEmail,
+        name: resolvedName,
+        connected: true,
+        canRefresh: Boolean(check.canRefresh)
+      });
+      const greetingEl = document.getElementById('dash-greeting');
+      if (greetingEl && resolvedName) greetingEl.textContent = `Xin chào, ${resolvedName}!`;
+      overlay.hidden = true;
+      return;
+    }
+  } catch (_) {}
+
+  let skipped = false;
+  try { skipped = sessionStorage.getItem('hub_welcome_skipped') === '1'; } catch (_) {}
+  if (!skipped) {
+    overlay.hidden = false;
+  }
+}

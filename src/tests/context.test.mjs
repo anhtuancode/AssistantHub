@@ -145,3 +145,55 @@ test('Phương án phân vai theo cấp lớp, buổi học, và điểm danh kh
   })) }, me, now);
   assert.equal(absent.roleResolved, false);
 });
+
+// Phiên JWT còn hạn phải hoạt động dù người dùng đã đóng tab LMS.
+test('Đồng bộ lớp và kiểm tra phiên gọi API trực tiếp, không tìm tab LMS', async t => {
+  const s = setup(t);
+  s.db.mindx_lms_jwt_session.expMs = Date.now() + 30_000;
+  globalThis.chrome.tabs = { query: async () => { assert.fail('JWT còn hạn không cần tìm tab'); } };
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const { operationName } = JSON.parse(options.body);
+    s.calls.push(operationName);
+    const data = operationName === 'GetClasses'
+      ? { classes: { data: [], pagination: { total: 0 } } }
+      : { users: { findInfoInRoleById: { info: { id: 'T' } } } };
+    return { ok: true, json: async () => ({ data }) };
+  });
+  assert.equal((await api.scanClasses()).success, true);
+  assert.equal(await api.checkSession(), true);
+  assert.deepEqual(s.calls, ['GetClasses', 'GetClasses', 'FindInfoInRoleById']);
+});
+
+test('JWT bị từ chối không được dùng lại hoặc gọi API custom token khi LMS đã đóng', async t => {
+  const s = setup(t);
+  let tabQueries = 0;
+  globalThis.chrome.tabs = { query: async () => { tabQueries++; return []; },
+    create: async () => assert.fail('Không được tự mở tab LMS') };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://lms-api.mindx.edu.vn/');
+    s.calls.push(JSON.parse(options.body).operationName);
+    return { ok: false, status: 401 };
+  });
+  await assert.rejects(api.checkSession(), { errorCode: 'TOKEN_EXPIRED' });
+  assert.equal(tabQueries, 1);
+  assert.deepEqual(s.calls, ['FindInfoInRoleById']);
+});
+
+test('Chọn buổi từ cache lớp B tự thiết lập đúng ngữ cảnh, không tự báo đổi tài khoản',async t=>{
+  setup(t);
+  await api.selectClassAndScanSessions('A');
+  const result = await api.selectSessionAndReadData(1,{classId:'B',slotId:'slot-B',teacherKey:'T'});
+  assert.equal(result.success,true);
+  assert.equal(result.sessionNumber,1);
+  assert.equal((await api.getCachedSessionsFromContext({classId:'B'})).sessions[0].summary,'B');
+  await assert.rejects(api.selectSessionAndReadData(1,{classId:'A',slotId:'slot-A',teacherKey:'other'}),conflict);
+});
+test('Chuyển buổi chậm từ cache không được ghi đè lựa chọn lớp mới',async t=>{
+  setup(t);
+  await api.selectClassAndScanSessions('A');
+  const late = assert.rejects(api.selectSessionAndReadData(1,{classId:'slow',slotId:'slot-slow',teacherKey:'T'}),conflict);
+  await new Promise(resolve=>setTimeout(resolve,5));
+  await api.selectClassAndScanSessions('B');
+  await late;
+  assert.equal((await api.getCachedSessionsFromContext({classId:'B'})).sessions[0].summary,'B');
+});

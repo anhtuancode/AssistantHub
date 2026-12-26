@@ -8,7 +8,7 @@ import { isOwnLec, isClassExpired } from '../services/classVisibility.js';
 import { switchTab } from '../main.js';
 import { setSelectedClassAndSession } from './students.js';
 import { toast, showConfirm } from '../services/toast.js';
-import { apiRequest, getCachedClasses, getCachedSessions } from '../services/apiBridge.js';
+import { apiRequest, getCachedClasses, getCachedSessionsBatch } from '../services/apiBridge.js';
 import {
   checkFinalProjectEligibility,
   analyzeClassSessionProgress,
@@ -145,16 +145,15 @@ async function loadClassesFromCacheForFilter() {
     return false;
   }
 
-  const eligibleClasses = classes.filter(isOwnLec);
+  const eligibleClasses = classes.filter(cls => isOwnLec(cls) && extractC4KCourseCode(cls));
   const sheetsMap = await loadSavedSheetsMap();
+  const cachedSessions = await getCachedSessionsBatch(eligibleClasses.map(cls => cls.classId || cls.id || cls.link || getClassCodeFromClass(cls)), Infinity, cached.teacherKey);
   const items = [];
   let missingSessions = Date.now() - cached.updatedAt >= 300000;
 
   for (const cls of eligibleClasses) {
-    const courseCode = extractC4KCourseCode(cls);
-    if (!courseCode) continue;
     const classId = cls.classId || cls.id || cls.link || getClassCodeFromClass(cls);
-    const sessCache = await getCachedSessions(classId, Infinity);
+    const sessCache = cachedSessions.get(classId);
     if (sessCache && Date.now() - sessCache.updatedAt >= 30 * 60000) missingSessions = true;
     const sessions = sessCache && Array.isArray(sessCache.sessions) ? sessCache.sessions : [];
     if (sessions.length === 0) {
@@ -587,14 +586,13 @@ async function handleCreateSheet() {
       classCode,
       students: fpStudents,
       startSession: 10,
-      endSession: 13,
-      shareRole: 'writer'
+      endSession: 13
     });
     const matched = fpScannedClasses.find(x => x.classCode === classCode);
     if (matched) matched.hasSheet = true;
     renderFilteredClassesList();
 
-    toast.success(`Đã tạo Google Sheet (Buổi 10–13) cho lớp ${classCode}!`);
+    toast.success(`Đã tạo Sheet cho lớp ${classCode}. Mở Sheet để cấp quyền cho người cần truy cập.`);
     await refreshAuthStatusUI();
     await refreshSheetStateUI();
     if (meta && meta.spreadsheetUrl && navigator.clipboard) {

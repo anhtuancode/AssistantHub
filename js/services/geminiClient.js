@@ -628,11 +628,13 @@ class GeminiClient {
       sessionNumber = 1,
       summary = '',
       hardwareAndCommands = '',
-      objectives = []
+      objectives = [],
+      stageContext = ''
     } = lessonData || {};
     const lessonTopic = String(title || `Buổi ${sessionNumber}`).trim();
     const lessonContext = String(summary || '').trim();
     const hwText = String(hardwareAndCommands || '').trim();
+    const stageText = String(stageContext || '').trim();
     const objText = Array.isArray(objectives) && objectives.length > 0
       ? objectives.map(o => String(o).trim()).filter(Boolean).join('; ')
       : '';
@@ -643,6 +645,7 @@ class GeminiClient {
     ];
     if (hwText) lines.push(`- Linh kiện / Công cụ & Khối lệnh trọng tâm: ${hwText}`);
     if (objText) lines.push(`- Mục tiêu buổi học: ${objText}`);
+    if (stageText) lines.push(`- Kiến thức chặng vừa học: ${stageText}`);
     return { lessonTopic, lessonContext, contextBlock: lines.join('\n') };
   }
 
@@ -797,10 +800,18 @@ Bắt buộc nhận xét phải bám sát đủ 4 tiêu chí sau:
     const systemInstructionText = this._compactText(`Bạn là Giảng viên tại MindX Technology School. Viết nhận xét buổi học cá nhân hóa cho học viên, tuân thủ TUYỆT ĐỐI cấu hình phong cách và định dạng dưới đây:
 ${stylePrompt}`);
 
+    const historyHint = String(student.historyHint || '').trim();
+    const rubricHint = String(student.rubricHint || '').trim();
+    const personalizationLines = [
+      historyHint ? `- Hồ sơ & tiến bộ các buổi trước (đối chiếu để cá nhân hóa): ${historyHint}` : '',
+      rubricHint ? `- Dàn ý Rubric Checkpoint cần bám sát (viết lại tự nhiên, không chép nguyên văn): ${rubricHint}` : ''
+    ].filter(Boolean).join('\n');
+
     const prompt = this._compactText(`Viết nhận xét cá nhân hóa (Biến thể #${(studentIndex % 8) + 1}) cho học viên Buổi ${sessionNumber} (Lớp: ${classCode || 'N/A'}).
 ${contextBlock}
 - Xếp loại: ${rating} (${ratingTone})
 - Ghi chú riêng của giáo viên: ${note || 'Học tập chăm chỉ, tích cực thực hành'}
+${personalizationLines}
 - Mở đầu: ${styleVariation}
 ${criteriaInstructions}
 Quy tắc bắt buộc:
@@ -808,6 +819,7 @@ Quy tắc bắt buộc:
 - Bắt buộc nhắc đích danh tên chủ đề/mô hình, tên linh kiện hoặc tên khối lệnh cụ thể của buổi học vào nhận xét; tránh câu chung chung sáo rỗng.
 - Mỗi ý viết 2–3 câu ngắn: nêu rõ phần con đã làm tốt, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể gắn với bài học.
 - Lồng ghép ghi chú riêng tự nhiên, điều chỉnh sắc thái khác biệt theo xếp loại "${rating}" để không lặp văn mẫu.
+${historyHint || rubricHint ? '- Nếu có hồ sơ buổi trước hoặc dàn ý Rubric, BẮT BUỘC lồng ghép sự tiến bộ/điểm cần cải thiện riêng của con và bám sát sắc thái từng tiêu chí nhưng diễn đạt tự nhiên, không chép nguyên văn câu mẫu.' : ''}
 ${formatRule}`);
 
     if (cfg.type === 'openai-compatible') {
@@ -1031,10 +1043,15 @@ ${formatRule}`);
       ? 'ĐỊNH DẠNG BẮT BUỘC: Trả về dạng NDJSON (mỗi học viên 1 dòng JSON độc lập, không bọc trong mảng [], không markdown):\n{"id": 0, "comment": "nội_dung_nhận_xét"}'
       : 'ĐỊNH DẠNG BẮT BUỘC: Trả về mảng JSON gồm các đối tượng {"id": 0, "comment": "nội_dung_nhận_xét"} khớp đúng từng id học viên trong danh sách.';
 
+    const hasDeepContext = presentTasks.some(({ st }) => Boolean(String(st.historyHint || '').trim() || String(st.rubricHint || '').trim()));
+    const deepContextRule = hasDeepContext
+      ? 'Nếu học viên có trường "history" (lịch sử các buổi trước) hoặc "rubric" (dàn ý 4 tiêu chí Checkpoint), BẮT BUỘC lồng ghép tự nhiên sự tiến bộ/vấn đề lặp lại từ "history" và bám sát sắc thái từng tiêu chí trong "rubric" — tuyệt đối không chép nguyên văn câu mẫu mà phải viết lại tự nhiên gắn với linh kiện/khối lệnh của bài học.'
+      : '';
+
     const systemInstructionText = this._compactText(`Bạn là Giảng viên MindX. Viết nhận xét cá nhân hóa cho từng học viên trong danh sách.
 ${outputFormatRule}
 ${stylePrompt}
-Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Mỗi học viên trong cùng lô phải dùng cấu trúc câu mở đầu khác nhau, điều chỉnh sắc thái theo rating/note/variant để không lặp văn mẫu. ${courseHint} ${formatHint}`);
+Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao chép nguyên khối Summary. Bắt buộc nhắc đích danh tên chủ đề/mô hình, linh kiện hoặc khối lệnh của buổi học; nêu rõ điểm mạnh, chi tiết kỹ thuật còn vướng (nếu Khá/TBK/TB) và hướng cải thiện cụ thể. Mỗi học viên trong cùng lô phải dùng cấu trúc câu mở đầu khác nhau, điều chỉnh sắc thái theo rating/note/variant để không lặp văn mẫu. ${deepContextRule} ${courseHint} ${formatHint}`);
 
     const idToBatchMap = new Map();
     const taskByBatchId = new Map();
@@ -1087,12 +1104,19 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
     let activeModel = resolvedModel;
 
     const chunkFns = chunks.map((chunk) => async () => {
-      const compactStudents = chunk.map(({ st, studentIndex, batchId }) => ({
-        id: batchId,
-        rating: st.rating || 'Khá',
-        note: st.note || '',
-        variant: (studentIndex % 8) + 1
-      }));
+      const compactStudents = chunk.map(({ st, studentIndex, batchId }) => {
+        const item = {
+          id: batchId,
+          rating: st.rating || 'Khá',
+          note: st.note || '',
+          variant: (studentIndex % 8) + 1
+        };
+        const historyText = String(st.historyHint || '').trim();
+        const rubricText = String(st.rubricHint || '').trim();
+        if (historyText) item.history = historyText;
+        if (rubricText) item.rubric = rubricText;
+        return item;
+      });
 
       const batchListInstruction = isOpenAiCompat
         ? 'Danh sách học viên (trả về đúng từng dòng NDJSON theo id):'

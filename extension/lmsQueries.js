@@ -3,8 +3,6 @@
  */
 (() => {
   const LMS_GRAPHQL_QUERIES = {
-    GET_CUSTOM_TOKEN_MUTATION: `mutation GetCustomToken{users{getCustomToken{customToken}}}`,
-
     FIND_INFO_IN_ROLE_BY_ID_MUTATION: `mutation FindInfoInRoleById($payload: FindInfoInRoleByIdCommand!) {
   users {
     findInfoInRoleById(payload: $payload) {
@@ -21,32 +19,17 @@
     data {
       id
       name
-      level
       course {
         id
         name
         shortName
         __typename
       }
-      classSites {
-        _id
-        name
-        __typename
-      }
       startDate
       endDate
       status
-      centre {
-        id
-        name
-        shortName
-        __typename
-      }
-      openingRoomNo
       numberOfSessions
-      numberOfSessionsStatus
       sessionHour
-      totalHour
       slots {
         _id
         date
@@ -54,7 +37,6 @@
         endTime
         sessionHour
         summary
-        homework
         teachers {
           _id
           teacher {
@@ -62,8 +44,6 @@
             username
             code
             fullName
-            phoneNumber
-            imageUrl
             __typename
           }
           role {
@@ -104,8 +84,6 @@
           username
           code
           fullName
-          phoneNumber
-          imageUrl
           __typename
         }
         role {
@@ -117,22 +95,6 @@
         isActive
         __typename
       }
-      operator {
-        id
-        username
-        displayName
-        firstName
-        middleName
-        lastName
-        __typename
-      }
-      operationMethod {
-        id
-        name
-        __typename
-      }
-      classOpeningPlanId
-      hasSchedule
       scheduleSettings {
         _id
         date
@@ -141,10 +103,6 @@
         repeated
         __typename
       }
-      createdBy
-      createdAt
-      lastModifiedBy
-      lastModifiedAt
       __typename
     }
     pagination {
@@ -161,32 +119,17 @@
     data {
       id
       name
-      level
       course {
         id
         name
         shortName
         __typename
       }
-      classSites {
-        _id
-        name
-        __typename
-      }
       startDate
       endDate
       status
-      centre {
-        id
-        name
-        shortName
-        __typename
-      }
-      openingRoomNo
       numberOfSessions
-      numberOfSessionsStatus
       sessionHour
-      totalHour
       slots {
         _id
         index
@@ -195,7 +138,6 @@
         endTime
         sessionHour
         summary
-        homework
         teachers {
           _id
           teacher {
@@ -203,8 +145,6 @@
             username
             code
             fullName
-            phoneNumber
-            imageUrl
             __typename
           }
           role {
@@ -258,9 +198,7 @@
           code
           fullName
           email
-          phoneNumber
           user
-          imageUrl
           __typename
         }
         role {
@@ -272,22 +210,6 @@
         isActive
         __typename
       }
-      operator {
-        id
-        username
-        displayName
-        firstName
-        middleName
-        lastName
-        __typename
-      }
-      operationMethod {
-        id
-        name
-        __typename
-      }
-      classOpeningPlanId
-      hasSchedule
       scheduleSettings {
         _id
         date
@@ -296,10 +218,6 @@
         repeated
         __typename
       }
-      createdBy
-      createdAt
-      lastModifiedBy
-      lastModifiedAt
       __typename
     }
     pagination {
@@ -308,6 +226,100 @@
       __typename
     }
     __typename
+  }
+}`,
+
+    // Lịch/tiến độ cần vai trò, thời gian và trạng thái nhận xét; schema chấm điểm chỉ đọc khi mở buổi.
+    GET_CLASS_ATTENDANCE_QUERY: `query GetClassById($id: ID!) {
+  classesById(id: $id) {
+    id
+    slots {
+      _id
+      summary
+      studentAttendance {
+        _id
+        student { id }
+        status
+        comment
+        commentByAreas { content }
+      }
+    }
+  }
+}`,
+
+    GET_CLASS_EVALUATION_READBACK_QUERY: `query GetClassById($id: ID!) {
+  classesById(id: $id) {
+    id
+    slots {
+      _id
+      studentAttendance {
+        _id
+        student { id }
+        status
+        comment
+        commentByAreas {
+          commentAreaId grade content type
+          checkpoint {
+            practiceScore checkpointScore
+            checkpointQuestions { id result score }
+          }
+          demoQuestions { courseProcessDemoDetailId score maxScore }
+        }
+      }
+    }
+  }
+}`,
+
+    GET_CLASS_SCHEDULE_QUERY: `query GetClassById($id: ID!) {
+  classesById(id: $id) {
+    id
+    name
+    status
+    startDate
+    endDate
+    numberOfSessions
+    sessionHour
+    course { id name shortName numberOfSession courseProcess { id } }
+    courseProcessId
+    classSites { _id }
+    scheduleSettings { _id date startTime endTime repeated }
+    teachers {
+      teacher { id username code fullName email user }
+      role { id name shortName }
+      isActive
+    }
+    slots {
+      _id
+      index
+      date
+      startTime
+      endTime
+      sessionHour
+      summary
+      teachers {
+        teacher { id username code fullName email user }
+        role { id name shortName }
+        isActive
+      }
+      teacherAttendance {
+        teacher { id username code fullName email user }
+        status
+      }
+      studentAttendance {
+        _id
+        student { id }
+        status
+        comment
+        sendCommentStatus
+        commentStatus { status }
+        commentByAreas { content type }
+      }
+    }
+    students {
+      student { id status }
+      activeInClass
+      classSite { _id }
+    }
   }
 }`,
 
@@ -604,6 +616,7 @@
     numberOfSessionsStatus
     sessionHour
     totalHour
+    scheduleSettings { _id date startTime endTime repeated }
     slots {
       _id
       date
@@ -651,10 +664,6 @@
         student {
           id
           fullName
-          phoneNumber
-          email
-          gender
-          imageUrl
           __typename
         }
         commentStatus {
@@ -1100,58 +1109,7 @@
   classes {
     updateSlotComment(payload: $payload) {
       id
-      name
-      slots {
-        _id
-        date
-        startTime
-        endTime
-        sessionHour
-        studentAttendance {
-          _id
-          student {
-            id
-            fullName
-            __typename
-          }
-          comment
-          sendCommentStatus
-          status
-          commentByAreas {
-            grade
-            content
-            commentAreaId
-            checkpoint {
-              practiceScore
-              checkpointScore
-              checkpointQuestions {
-                id
-                title
-                result
-                score
-                __typename
-              }
-              __typename
-            }
-            type
-            __typename
-          }
-          commentStatus {
-            feedback
-            status
-            version
-            __typename
-          }
-          __typename
-        }
-        summary
-        homework
-        index
-        __typename
-      }
-      __typename
     }
-    __typename
   }
 }`,
 
@@ -1367,13 +1325,20 @@
   };
 
   LMS_GRAPHQL_QUERIES.GET_CLASSES_QUERY_MINIMAL = LMS_GRAPHQL_QUERIES.GET_CLASSES_QUERY_BASE
-    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+studentAttendance/, '\n        studentAttendance')
-    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+operator/, '\n      operator');
+    .replace(/^        teachers \{[\s\S]*?^        \}\n/m, '')
+    .replace(/^      teachers \{[\s\S]*?^      \}\n/m, '');
 
   LMS_GRAPHQL_QUERIES.GET_CLASS_BY_ID_QUERY_BASE = LMS_GRAPHQL_QUERIES.GET_CLASS_BY_ID_QUERY
-    .replace(/\n\s+email\n\s+user\n/g, '\n')
-    .replace(/\n\s+teacherAttendance\s*\{[\s\S]*?\n\s+note\n\s+__typename\n\s+\}/, '')
-    .replace(/\n\s+teachers\s*\{[\s\S]*?\n\s+isActive\n\s+__typename\n\s+\}\n\s+classSites/, '\n    classSites');
+    .replace(/^[ \t]+email\n[ \t]+user\n/gm, '')
+    .replace(/^      teacherAttendance \{[\s\S]*?^      \}\n/m, '')
+    .replace(/^    teachers \{[\s\S]*?^    \}\n/m, '')
+    .replace(/^    scheduleSettings \{[^\n]*\}\n/m, '');
+
+  LMS_GRAPHQL_QUERIES.GET_CLASS_SCHEDULE_QUERY_BASE = LMS_GRAPHQL_QUERIES.GET_CLASS_SCHEDULE_QUERY
+    .replace(/ email user(?= \})/g, '')
+    .replace(/^      teacherAttendance \{[\s\S]*?^      \}\n/m, '')
+    .replace(/^    teachers \{[\s\S]*?^    \}\n/m, '')
+    .replace(/^    scheduleSettings \{[^\n]*\}\n/m, '');
 
   globalThis.LMS_GRAPHQL_QUERIES = LMS_GRAPHQL_QUERIES;
   if (typeof module !== 'undefined' && module.exports) {

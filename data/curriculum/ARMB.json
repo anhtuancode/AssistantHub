@@ -8,197 +8,267 @@
     "1": {
       "sessionNumber": 1,
       "title": "Thám hiểm đáy đại dương",
-      "summary": "Làm quen bộ VEX GO Kit và các chi tiết nhựa lắp ráp mô hình đơn giản; tìm hiểu các loài động vật đáy đại dương và cơ cấu truyền chuyển động bằng bánh răng theo hai mẫu.",
-      "hardwareAndCommands": "Bộ VEX GO Kit, hệ thống bánh răng, cơ cấu truyền chuyển động.",
+      "summary": "Học viên được giới thiệu VEX GO Kit và sử dụng tất cả các chi tiết nhựa có trong bộ Kit lắp ráp các mô hình đơn giản; tìm hiểu các loài động vật sinh sống ở đại dương, đáy đại dương; thảo luận mô hình Robot có sử dụng bánh răng theo hai mẫu và được giới thiệu về cơ cấu truyền chuyển động.",
+      "hardwareAndCommands": "Bộ VEX GO Kit, các chi tiết nhựa, hệ thống bánh răng và cơ cấu truyền chuyển động.",
       "objectives": [
-        "Hiểu chức năng từng thành phần trong bộ Kit VEX GO",
-        "Hiểu sự thích nghi của động vật đáy đại dương",
-        "Phân tích và bố trí bánh răng phù hợp mục đích truyền động"
+        "Học viên hiểu chức năng của từng thành phần trong bộ Kit VEX GO.",
+        "Học viên hiểu sự thích nghi và tiến hóa của động vật dưới đáy đại dương.",
+        "Học viên phân tích cơ cấu truyền động để lắp ráp và bố trí bánh răng tùy thuộc vào mục đích khác nhau."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1jms60ZNpZ0j-NZ1NcwpcKiyN5TvLmlb4/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1uRYIb3JIehtb8wOOnCq6Jd3D5-wJSZS4/view",
       "builds": [
         { "label": "Mô hình Crab", "url": "https://drive.google.com/file/d/1Rl4faVuSxZOub9MLIdPiPgY-UcC9D4ID/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1bV2didQ8pVf5PISJEprIdd4QcpNraF56/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn lại kiến thức buổi học",
+      "nextLesson": "Giải cứu gấu Bắc cực"
     },
     "2": {
       "sessionNumber": 2,
       "title": "Giải cứu gấu Bắc cực",
-      "summary": "Tìm hiểu động vật vùng Bắc Cực và ý thức bảo vệ môi trường; thiết kế lắp ráp phương tiện di chuyển đến Bắc Cực và lập trình điều khiển giải cứu gấu Bắc Cực.",
-      "hardwareAndCommands": "Mô hình xe VEX GO; thẻ lệnh di chuyển tiến-lùi, vòng lặp hữu hạn repeat (), chờ điều kiện wait until <>.",
+      "summary": "Khám phá thế giới Bắc Cực, tìm hiểu về các loài động vật sinh sống tại đây (đặc biệt là gấu Bắc Cực và những nguy cơ đe dọa sự tồn tại của chúng) nhằm nâng cao ý thức bảo vệ động vật hoang dã và môi trường tự nhiên; thiết kế và lắp ráp mô hình phương tiện di chuyển đến Bắc Cực; thực hành lập trình điều khiển mô hình bằng các thẻ lệnh di chuyển kết hợp vòng lặp hữu hạn để hoàn thành nhiệm vụ giải cứu gấu Bắc Cực.",
+      "hardwareAndCommands": "Mô hình phương tiện di chuyển VEX GO; thẻ lệnh điều khiển chuyển động tiến – lùi, vòng lặp hữu hạn repeat () và chờ điều kiện wait until <>.",
       "objectives": [
-        "Hoàn thiện mô hình phương tiện di chuyển",
-        "Ghi nhớ thẻ lệnh điều khiển chuyển động tiến-lùi",
-        "Hiểu và vận dụng thẻ lệnh repeat () và wait until <>"
+        "Kỹ năng lắp ráp: Hoàn thiện mô hình theo yêu cầu, rèn luyện khả năng quan sát, tư duy logic và phối hợp các chi tiết lắp ráp.",
+        "Kiến thức lập trình: Củng cố và ghi nhớ cách sử dụng các thẻ lệnh điều khiển chuyển động tiến – lùi của mô hình.",
+        "Tư duy thuật toán: Hiểu và vận dụng các thẻ lệnh repeat () (lặp lại) và wait until <> (chờ đến khi điều kiện được đáp ứng) để xây dựng chương trình, điều khiển mô hình hoàn thành nhiệm vụ.",
+        "Nhận thức và thái độ: Khơi gợi tinh thần khám phá, khả năng giải quyết vấn đề và ý thức bảo vệ môi trường, động vật hoang dã."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1YfvNy3EAUqM7JRre5AfqakaYbsfpJke7/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1AqlTxIDeW_J0BoSnhcDveHvxqgfl8HyU/view",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/13vfQrou0UA5af00oHsGFizq8PNb2oNyt/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1h0vJI0ecJXdktcdIV6-cr5ihjvN59Wtk/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn lại kiến thức buổi học",
+      "nextLesson": "Hang động kỳ bí"
     },
     "3": {
       "sessionNumber": 3,
       "title": "Hang động kỳ bí",
-      "summary": "Tìm hiểu hang động ở Việt Nam; lắp ráp phương tiện giao thông trang bị 2 động cơ, LED Bumper và cảm biến mắt; lập trình di chuyển trong không gian chật hẹp, thiếu sáng.",
-      "hardwareAndCommands": "02 động cơ, LED Bumper, cảm biến mắt; thẻ lệnh di chuyển tới-lui, rẽ trái-phải, vòng lặp, câu lệnh điều kiện if - else.",
+      "summary": "Tìm hiểu về các hang động nổi tiếng tại Việt Nam, những khó khăn khi di chuyển trong không gian hạn chế, thiếu ánh sáng và vai trò của cảm biến, hệ thống chiếu sáng. Thực hành lắp ráp mô hình phương tiện thám hiểm sử dụng 02 động cơ, đèn LED-Bumper và cảm biến mắt; lập trình vận dụng các khối lệnh tiến, lùi, rẽ trái, rẽ phải, vòng lặp và câu lệnh điều kiện If – Else kết hợp cảm biến mắt để nhận biết thay đổi ánh sáng và điều khiển đèn LED-Bumper.",
+      "hardwareAndCommands": "02 động cơ, đèn LED-Bumper, cảm biến mắt; khối lệnh di chuyển tiến, lùi, rẽ trái, rẽ phải, vòng lặp và câu lệnh điều kiện If – Else.",
       "objectives": [
-        "Ghi nhớ thẻ lệnh di chuyển và vòng lặp",
-        "Hiểu và vận dụng câu lệnh điều kiện if ... else kết hợp cảm biến mắt và LED Bumper"
+        "Mở rộng hiểu biết về các hang động tại Việt Nam, nhận biết những đặc điểm nổi bật và điều kiện môi trường bên trong hang động.",
+        "Ghi nhớ và vận dụng các khối lệnh điều khiển chuyển động tiến, lùi, rẽ trái, rẽ phải và vòng lặp trong lập trình.",
+        "Hiểu nguyên lý cơ bản của câu lệnh điều kiện If – Else, biết cách sử dụng để điều khiển mô hình phản hồi theo tín hiệu từ cảm biến.",
+        "Nhận biết chức năng của cảm biến mắt và đèn LED-Bumper, hiểu cách ứng dụng các thiết bị này trong mô hình thám hiểm.",
+        "Hoàn thiện mô hình phương tiện sử dụng hai động cơ, cảm biến mắt và hệ thống đèn LED, đồng thời rèn luyện kỹ năng lắp ráp và kết nối thiết bị.",
+        "Hiểu yêu cầu của nhiệm vụ lập trình, biết phân tích và lựa chọn các khối lệnh phù hợp để giải quyết thử thách.",
+        "Rèn luyện khả năng quan sát, tư duy logic và kỹ năng giải quyết vấn đề thông qua quá trình kiểm tra, phát hiện lỗi và điều chỉnh chương trình."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1gUDhnF--e4xJVsSEeB5_Nuuifn86JqhB/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1BK3xDIDbuylMEnybMxQ-CIE_xF7egdHn/view",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/1jIoGlFWQF6FGuLokzog9F1HBSnfYG6HD/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/15FAsuh__gyDISchpfxSx5ek_p5sW5DdV/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập kiến thức",
+      "nextLesson": "Công xưởng sáng tạo (học viên chuẩn bị trước ý tưởng chủ đề thám hiểm trái đất)"
     },
     "4": {
       "sessionNumber": 4,
       "title": "Công xưởng sáng tạo",
-      "summary": "Thảo luận nhóm lựa chọn và lắp ráp mô hình Robot di chuyển linh hoạt trên nhiều địa hình; lập trình vận hành và tham gia thi đấu cùng nhóm khác.",
-      "hardwareAndCommands": "Hệ thống bánh răng, 02 động cơ, LED Bumper, cảm biến mắt; tổng hợp kiến thức lập trình các buổi trước.",
+      "summary": "Lên ý tưởng, thảo luận nhóm và lựa chọn mô hình Robot có khả năng di chuyển linh hoạt trên nhiều dạng địa hình; thực hành lắp ráp và chế tạo mô hình kết hợp hệ thống bánh răng, 02 động cơ, LED-Bumper và cảm biến mắt; thử nghiệm, cải tiến thiết kế, lập trình tối ưu và tham gia thi đấu cùng các nhóm khác.",
+      "hardwareAndCommands": "Hệ thống bánh răng, 02 động cơ, LED-Bumper, cảm biến mắt; vận dụng linh hoạt các thẻ lệnh đã học để điều khiển, tối ưu và thi đấu.",
       "objectives": [
-        "Ghi nhớ quy trình thiết kế, lắp ráp và tối ưu mô hình Robot",
-        "Phối hợp làm việc nhóm và thi đấu sản phẩm"
+        "Củng cố kiến thức lập trình và ghi nhớ quy trình thiết kế, lắp ráp Robot.",
+        "Biết vận dụng kiến thức về cơ cấu truyền động, động cơ và cảm biến vào việc chế tạo mô hình.",
+        "Hoàn thiện và tối ưu mô hình Robot có khả năng di chuyển linh hoạt theo yêu cầu.",
+        "Phát triển tư duy kỹ thuật, khả năng sáng tạo, kỹ năng làm việc nhóm và giải quyết vấn đề.",
+        "Rèn luyện tinh thần kiên trì, chủ động thử nghiệm và không ngại điều chỉnh khi gặp khó khăn."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1zsjZ_-Hotr3GNTHqGHosj-GL8InKWzT7/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1oDGk7aujcWtWb1KDPDZCK44c8RHaobw-/view",
       "builds": [],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1-55YE9esUhSpMen0LKG9lojTHa0_MQe6/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập kiến thức",
+      "nextLesson": "Bão cát sa mạc"
     },
     "5": {
       "sessionNumber": 5,
       "title": "Bão cát sa mạc",
-      "summary": "Tìm hiểu hiện tượng bão cát ở sa mạc; hai nhóm phối hợp lắp ráp mô hình di chuyển tốc độ nhanh và khỏe trên sa mạc; lập trình điều khiển độc lập hai động cơ.",
-      "hardwareAndCommands": "02 động cơ độc lập; thẻ lệnh điều khiển từng động cơ độc lập, di chuyển tới-lui, rẽ trái-phải và vòng lặp.",
+      "summary": "Khám phá hiện tượng bão cát và những đặc điểm của môi trường sa mạc; làm việc theo nhóm sử dụng hai bộ Kit để thiết kế và lắp ráp mô hình phương tiện có khả năng di chuyển nhanh, mạnh mẽ trên địa hình sa mạc; thực hành lập trình mô hình thông qua các thẻ lệnh điều khiển độc lập hai động cơ.",
+      "hardwareAndCommands": "02 bộ Kit VEX GO với 02 động cơ độc lập; thẻ lệnh điều khiển độc lập hai động cơ (tiến, lùi, rẽ trái, rẽ phải) và vòng lặp.",
       "objectives": [
-        "Ghi nhớ thẻ lệnh di chuyển độc lập của hai động cơ và vòng lặp",
-        "Hoàn thiện mô hình có tốc độ và lực kéo tốt"
+        "Ghi nhớ và vận dụng các thẻ lệnh lập trình: tiến, lùi, rẽ trái, rẽ phải và vòng lặp.",
+        "Hiểu rõ yêu cầu nhiệm vụ và cách xây dựng chương trình điều khiển mô hình.",
+        "Phát triển tư duy logic, khả năng sáng tạo và kỹ năng giải quyết vấn đề.",
+        "Rèn luyện kỹ năng làm việc nhóm, giao tiếp và phối hợp cùng bạn bè."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1qT4vxCzH7F09MRh61xVccB_0ja_8QvBQ/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://docs.google.com/presentation/d/1e2CCh3jg7pK8eagePuvyLB732hQRH0in/edit#slide=id.p3",
       "builds": [
         { "label": "Mô hình 1 động cơ", "url": "https://drive.google.com/file/d/1EOrH8lIGmtoUBAwF9KQOQi9yMmRkokfw/view?usp=drivesdk" },
         { "label": "Mô hình 2 động cơ", "url": "https://drive.google.com/file/d/1g8aHkaZebjKNCEx0rlIO7bNV6fPR8rjh/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1CKUrhdRPu9J9tGuQUsJ_NjUXkvJ_ocLC/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn lại kiến thức buổi học",
+      "nextLesson": "Thiên nhiên châu Phi hoang dã"
     },
     "6": {
       "sessionNumber": 6,
       "title": "Châu Phi thiên nhiên hoang dã",
-      "summary": "Tìm hiểu động vật hoang dã Châu Phi; lắp ráp mô hình Base Bot 2 động cơ đối xứng; tìm hiểu nguyên tắc di chuyển và lập trình tương tác.",
-      "hardwareAndCommands": "Mô hình Base Bot 2 động cơ đối xứng; thẻ lệnh spin motor, vòng lặp, đa điều kiện if-then kết hợp wait until.",
+      "summary": "Khám phá thế giới động vật hoang dã tại châu Phi, tìm hiểu nguy cơ tuyệt chủng của một số loài động vật và nâng cao ý thức bảo vệ thiên nhiên; thực hành lắp ráp mô hình Base Bot sử dụng hai động cơ được bố trí đối xứng; tìm hiểu nguyên lý di chuyển hai động cơ độc lập và vận dụng các khối lệnh di chuyển, vòng lặp, câu lệnh điều kiện để lập trình mô hình thực hiện nhiệm vụ.",
+      "hardwareAndCommands": "Mô hình Base Bot với 02 động cơ bố trí đối xứng, cảm biến mắt; khối lệnh điều khiển động cơ (Spin Motor), chờ điều kiện (Wait Until), vòng lặp và cấu trúc điều kiện If–Then.",
       "objectives": [
-        "Hiểu nguyên tắc tới-lùi, rẽ trái-phải của 2 động cơ độc lập",
-        "Hiểu nhiệm vụ lập trình kết hợp đa điều kiện if-then và wait until"
+        "Hiểu nguyên lý hoạt động của hai động cơ độc lập khi mô hình tiến, lùi, rẽ trái và rẽ phải.",
+        "Hiểu và vận dụng cấu trúc điều kiện If–Then kết hợp với khối lệnh Wait Until để giải quyết các nhiệm vụ lập trình đa điều kiện.",
+        "Nắm được chức năng của các khối lệnh điều khiển động cơ (Spin Motor), chờ điều kiện (Wait Until) và các khối lệnh tương tác với cảm biến mắt.",
+        "Vận dụng kiến thức đã học để lập trình, điều khiển mô hình và xử lý các tình huống thực tế.",
+        "Rèn luyện tư duy logic, khả năng quan sát, kỹ năng sáng tạo và giải quyết vấn đề thông qua hoạt động thực hành Robotics."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1-xlyz_CFh_lSFn9KSdqzNHJM0PzifqYz/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://docs.google.com/presentation/d/1gFEEiBSDrHfebiYvdh7Mo7pZNKUIWxAktrdj0LNmKM0/edit#slide=id.p2",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/1GqunX2TU_X4evmSb_vUQrUU4dj9ZjvUq/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1veKMIMgQzY78Jhu-_KffaNgXAJq_SRW6/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập và củng cố kiến thức",
+      "nextLesson": "Bí ẩn Ai Cập"
     },
     "7": {
       "sessionNumber": 7,
       "title": "Bí ẩn Ai Cập",
-      "summary": "Tìm hiểu văn minh Ai Cập; nâng cấp cảm biến mắt cho mô hình Base Bot, tìm hiểu thông số nhạy sáng và lập trình điều khiển.",
-      "hardwareAndCommands": "Mô hình Base Bot trang bị cảm biến mắt; thông số nhạy sáng, câu lệnh điều kiện <if ... then ... else> và vòng lặp.",
+      "summary": "Khám phá nền văn minh Ai Cập cổ đại cùng những nét đặc trưng về văn hóa và kiến trúc; tìm hiểu cảm biến mắt và khả năng nhận biết cường độ ánh sáng; nâng cấp mô hình xe Robot từ buổi học trước bằng cách tích hợp cảm biến mắt; vận dụng câu lệnh điều kiện If – Then – Else kết hợp với vòng lặp để Robot tự động phản hồi khi ánh sáng thay đổi.",
+      "hardwareAndCommands": "Mô hình xe Robot nâng cấp tích hợp cảm biến mắt; nhận biết cường độ ánh sáng, câu lệnh điều kiện If – Then – Else và vòng lặp.",
       "objectives": [
-        "Hoàn thiện mô hình có sử dụng cảm biến mắt",
-        "Thành thạo thiết lập, kết nối, kéo thả lệnh và vận dụng <if ... then ... else>"
+        "Kiến thức: Hiểu cách Robot nhận biết và phản hồi với ánh sáng từ môi trường.",
+        "Kỹ năng kỹ thuật: Rèn luyện khả năng lắp ráp, kết nối thiết bị và thao tác lập trình.",
+        "Tư duy logic: Hình thành khả năng phân tích điều kiện và xây dựng giải pháp điều khiển Robot.",
+        "Giải quyết vấn đề: Rèn luyện khả năng kiểm tra, phát hiện lỗi và điều chỉnh chương trình."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1on49snFfJXYYagEnuHFlkw-LamhDaNp6/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1UMeHD3tV8qwK3jqf820NPAF-MvalD85K/view",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/1eYQRn7qI9KbrmOMvw17P0QcJjPl9eW7f/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1mo8WH5g43-Pgaf_lYLMQw0B-jR-KfkPe/view",
+      "reviewDocLabel": "Tài liệu ôn tập kiến thức",
+      "parentQuestions": [
+        "Con biết những công trình kiến trúc nổi tiếng nào của Ai Cập cổ đại?",
+        "Cảm biến mắt giúp Robot nhận biết điều gì?",
+        "Làm thế nào để Robot thực hiện những hành động khác nhau khi môi trường sáng hoặc tối?",
+        "Vì sao Robot cần sử dụng vòng lặp để liên tục kiểm tra ánh sáng?"
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
     },
     "8": {
       "sessionNumber": 8,
-      "title": "Công xưởng sáng tạo (Thám hiểm Trái Đất)",
-      "summary": "Ôn tập di chuyển và rẽ có khoảng cách, điều kiện vòng lặp; thảo luận nhóm sáng tạo mô hình chủ đề thám hiểm Trái Đất, lập trình thi đấu và thuyết trình sản phẩm.",
-      "hardwareAndCommands": "02 động cơ, cảm biến mắt, LED Bumper; thẻ lệnh di chuyển/rẽ có khoảng cách, điều kiện và vòng lặp.",
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập các thẻ lệnh điều khiển mô hình di chuyển và rẽ theo khoảng cách xác định, câu lệnh điều kiện If – Then – Else, vòng lặp cùng chức năng động cơ, cảm biến mắt và LED-Bumper; thảo luận nhóm thiết kế và lắp ráp mô hình sáng tạo chủ đề “Thám hiểm Trái Đất” sử dụng 02 động cơ, cảm biến mắt và LED-Bumper; lập trình, tham gia thi đấu giữa các nhóm và thuyết trình sản phẩm.",
+      "hardwareAndCommands": "02 động cơ, cảm biến mắt, LED-Bumper; thẻ lệnh di chuyển/rẽ theo khoảng cách xác định, câu lệnh điều kiện If – Then – Else và vòng lặp.",
       "objectives": [
-        "Lên ý tưởng lắp ráp sáng tạo mô hình theo chủ đề",
-        "Lập trình vận hành mô hình và hoàn thành thuyết trình nhóm"
+        "Hệ thống hóa và củng cố các kiến thức về lắp ráp, cảm biến và lập trình đã học.",
+        "Biết vận dụng kiến thức để thiết kế và hoàn thiện mô hình sáng tạo theo chủ đề.",
+        "Nâng cao tư duy logic, khả năng lập trình và kỹ năng xử lý các vấn đề phát sinh trong quá trình vận hành mô hình.",
+        "Rèn luyện kỹ năng giao tiếp, phân công nhiệm vụ và phối hợp làm việc nhóm.",
+        "Phát triển sự tự tin, khả năng trình bày ý tưởng và thuyết trình sản phẩm trước lớp."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1X97-qvI7Scdc4yXdfimafXqgw98aX7Vx/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1t9ONCYf1d7qvv48LVF455MuYQR4Bz1MB/view",
       "builds": [],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1m6UTCECgKctazCGijYzcau3QTEysEn_W/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập kiến thức",
+      "nextLesson": "Phan-xi-păng hùng vĩ"
     },
     "9": {
       "sessionNumber": 9,
       "title": "Phan-xi-păng hùng vĩ",
-      "summary": "Tìm hiểu đỉnh Phan-xi-păng; lắp ráp mô hình trang bị LED Bumper; lập trình xe leo dốc hoặc dừng khẩn cấp khi xuống dốc.",
-      "hardwareAndCommands": "Hệ thống bánh răng tăng tốc/tăng sức kéo, LED Bumper; câu lệnh điều kiện if ... else và vòng lặp.",
+      "summary": "Khám phá những kiến thức thú vị về đỉnh Phan-xi-păng – nóc nhà Đông Dương; lắp ráp mô hình và tích hợp cảm biến LED-Bumper; tìm hiểu cách bố trí bánh răng để tối ưu tốc độ và sức kéo của mô hình; vận dụng câu lệnh điều kiện If... Else kết hợp với vòng lặp và cảm biến LED-Bumper để lập trình mô hình di chuyển lên dốc hoặc dừng khẩn cấp khi xuống dốc.",
+      "hardwareAndCommands": "Hệ thống bánh răng tối ưu tốc độ và sức kéo, cảm biến LED-Bumper; câu lệnh điều kiện If... Else và vòng lặp.",
       "objectives": [
-        "Áp dụng bố trí bánh răng để tăng tốc hoặc tăng sức kéo",
-        "Vận dụng câu lệnh điều kiện if ... else kết hợp LED Bumper"
+        "Ghi nhớ những kiến thức nổi bật về đỉnh Phan-xi-păng.",
+        "Hiểu và vận dụng nguyên lý truyền động bánh răng để tăng tốc độ hoặc sức kéo.",
+        "Hoàn thiện mô hình và thực hiện các nhiệm vụ lập trình.",
+        "Phát triển tư duy logic, khả năng sáng tạo và kỹ năng giải quyết vấn đề thông qua các hoạt động thực hành."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/16IsRmKpdFHtySQFGo2umbisBT3JpEKJv/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/16IsRmKpdFHtySQFGo2umbisBT3JpEKJv/view",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/1cLRiE6Vw5dXedn1N9KYnROy2FJHZgYnk/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1rDhkUd4L1kwq-VFtuy6thUd_kSMdoods/view",
+      "reviewDocLabel": "Bài tập ôn tập",
+      "nextLesson": "Ngược dòng sông Hồng"
     },
     "10": {
       "sessionNumber": 10,
       "title": "Ngược dòng sông Hồng",
-      "summary": "Tìm hiểu sông Hồng và phương tiện giao thông đường thủy; lắp ráp mô hình có bánh răng, LED Bumper, cảm biến mắt và lập trình vận hành.",
-      "hardwareAndCommands": "Hệ thống bánh răng, LED Bumper, cảm biến mắt; câu lệnh điều kiện <if - then - else> và vòng lặp.",
+      "summary": "Tìm hiểu về sông Hồng, những đặc điểm nổi bật của dòng sông và giao thông đường thủy; thực hành lắp ráp mô hình kết hợp các bộ phận như bánh răng, đèn LED-Bumper và cảm biến mắt; vận dụng câu lệnh điều kiện If – Then – Else dựa trên tín hiệu từ cảm biến mắt kết hợp với vòng lặp để thiết lập các hoạt động tự động cho mô hình.",
+      "hardwareAndCommands": "Hệ thống bánh răng, đèn LED-Bumper, cảm biến mắt; câu lệnh điều kiện If – Then – Else và vòng lặp.",
       "objectives": [
-        "Ghi nhớ nguyên tắc hoạt động của cảm biến mắt với ánh sáng",
-        "Hoàn thiện mô hình và vận dụng câu lệnh điều kiện vào nhiệm vụ"
+        "Hiểu và ghi nhớ nguyên lý hoạt động của cảm biến mắt trong việc nhận biết ánh sáng.",
+        "Hoàn thiện mô hình theo yêu cầu, đồng thời nâng cao khả năng quan sát và kỹ năng lắp ráp.",
+        "Biết vận dụng câu lệnh điều kiện và vòng lặp để giải quyết các thử thách lập trình.",
+        "Phát triển tư duy logic, khả năng sáng tạo và kỹ năng giải quyết vấn đề thông qua quá trình thực hành."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/13Kat6c2jEqbB33UoGtH_jH7zhrBMhs4q/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/17efAukao2RCvRPw0pIAHfsmsdoHplICs/view",
       "builds": [
         { "label": "Hướng dẫn lắp ráp", "url": "https://drive.google.com/file/d/1YAL3vYHbpHzYDgDFsG4KV4J_QXN2W1kV/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1zvAkZ4H22tzXewJ3Kg1vexrzJCmBw9_S/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập kiến thức",
+      "nextLesson": "Hành trình biển Đông"
     },
     "11": {
       "sessionNumber": 11,
       "title": "Hành trình biển Đông",
-      "summary": "Tìm hiểu lịch sử biển Đông - quần đảo Hoàng Sa, Trường Sa; trang bị cảm biến mắt và LED Bumper cho xe; ôn tập và lập trình điều khiển.",
-      "hardwareAndCommands": "Mô hình xe, cảm biến mắt, LED Bumper; thẻ lệnh tương tác cảm biến mắt, LED Bumper, câu lệnh điều kiện if - then - else và vòng lặp.",
+      "summary": "Khám phá những kiến thức về lịch sử Biển Đông, tìm hiểu về quần đảo Hoàng Sa và Trường Sa nhằm bồi đắp tình yêu quê hương và ý thức chủ quyền biển đảo Việt Nam; thực hành lắp ráp mô hình xe kết hợp cánh tay nâng hạ, tích hợp Cảm biến mắt (Eye Sensor) và cảm biến chạm LED-Bumper; ôn tập và vận dụng cấu trúc lệnh điều kiện If – Then – Else kết hợp vòng lặp để Robot tự động thực hiện hành động dựa trên tín hiệu cảm biến.",
+      "hardwareAndCommands": "Mô hình xe kết hợp cánh tay nâng hạ, Cảm biến mắt (Eye Sensor), cảm biến chạm LED-Bumper; thẻ lệnh cảm biến, cấu trúc điều kiện If – Then – Else và vòng lặp.",
       "objectives": [
-        "Ghi nhớ nguyên tắc hoạt động cảm biến mắt và cách hiển thị LED Bumper",
-        "Hoàn thiện mô hình và chương trình điều khiển"
+        "Hiểu mối liên hệ giữa tín hiệu đầu vào từ cảm biến và hành động đầu ra của Robot.",
+        "Phát triển khả năng phân tích điều kiện, xây dựng trình tự xử lý và lựa chọn hành động phù hợp.",
+        "Rèn luyện sự chính xác trong lắp ráp, kiểm tra và điều chỉnh mô hình.",
+        "Rèn luyện khả năng quan sát, thử nghiệm và tìm kiếm giải pháp khi Robot hoạt động chưa đúng yêu cầu.",
+        "Bồi đắp tình yêu quê hương và ý thức tìm hiểu về biển đảo Việt Nam."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1_zy-6xb83nxqw6KI5MVhMxXHkbvVWhKv/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/16xye9E8uVlNkk_eZay3DIEAHK1jXataB/view",
       "builds": [
         { "label": "Mô hình cơ bản", "url": "https://drive.google.com/file/d/1ULHKA0bEHmFYZpxI90ojqoUHHi2sAzpN/view?usp=drivesdk" },
         { "label": "Mô hình cải tiến", "url": "https://drive.google.com/file/d/1LwlWvHWn9mOfr5A7b-hyca_7jgXBTp4u/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1hKuBNejs7EnEr_B7wwepf0YBkqRHTPz7/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn tập",
+      "parentQuestions": [
+        "Con có thể kể tên hai quần đảo mà con được tìm hiểu trong buổi học hôm nay không?",
+        "Cảm biến mắt có công dụng gì đối với Robot?",
+        "LED-Bumper có những chức năng nào?",
+        "Khối lệnh If – Then – Else giúp Robot đưa ra quyết định như thế nào?",
+        "Tại sao chúng ta cần sử dụng vòng lặp khi muốn Robot liên tục kiểm tra tín hiệu từ cảm biến?"
+      ],
+      "nextLesson": "Công xưởng sáng tạo"
     },
     "12": {
       "sessionNumber": 12,
-      "title": "Công xưởng sáng tạo (Giải đề cuối khóa)",
-      "summary": "Ôn tập tổng hợp kiến thức; thiết kế mô hình giải đề cuối khóa chủ đề Hành trình thám hiểm Trái Đất; hướng dẫn quy trình thuyết trình Demo.",
-      "hardwareAndCommands": "03 động cơ, nam châm điện, cảm biến mắt, LED Bumper; tổng hợp toàn bộ thẻ lệnh đã học.",
+      "title": "Công xưởng sáng tạo",
+      "summary": "Ôn tập kiến thức đã học và lựa chọn mô hình thiết kế theo chủ đề bài học; học viên tham gia giải đề cuối khóa xoay quanh chủ đề Hành trình thám hiểm Trái Đất; hướng dẫn thuyết trình và quy trình trong buổi Demo.",
+      "hardwareAndCommands": "03 động cơ, nam châm điện, cảm biến mắt, LED-Bumper; tổng hợp toàn bộ thẻ lệnh đã học.",
       "objectives": [
-        "Lên ý tưởng, lắp ráp và lập trình vận hành mô hình giải đề cuối khóa",
-        "Hiểu rõ quy trình Demo và tiêu chí thuyết trình"
+        "Học viên lên ý tưởng lắp ráp mô hình gồm 03 động cơ, nam châm điện, cảm biến mắt, LED-Bumper.",
+        "Học viên lập trình vận hành mô hình.",
+        "Học viên hiểu được quy trình demo và các mục tiêu của phần thuyết trình."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1sv_l2Q6EmGixp_b1bdHvf1waMQCmLeLt/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1-IQaXb0RVlydHnabp90jUbM7PryySF_a/view",
       "builds": [],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/11fMMTId1Kl402ddwEMyI1xy4MLwzG4io/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn lại kiến thức buổi học",
+      "nextLesson": "Demo Robot"
     },
     "13": {
       "sessionNumber": 13,
       "title": "Demo Robot",
-      "summary": "Ôn tập kiến thức thẻ lệnh đã học; hướng dẫn thuyết trình sản phẩm và luyện tập trả lời câu hỏi phản biện từ ban giám khảo.",
-      "hardwareAndCommands": "Sản phẩm Robot dự án cuối khóa và kỹ năng thuyết trình.",
+      "summary": "Ôn tập kiến thức các thẻ lệnh đã học; hướng dẫn học viên thuyết trình và trả lời các câu hỏi của ban giám khảo.",
+      "hardwareAndCommands": "Sản phẩm Robot dự án cuối khóa, ôn tập thẻ lệnh đã học và kỹ năng thuyết trình.",
       "objectives": [
-        "Nắm vững kiến thức để trả lời câu hỏi ban giám khảo",
-        "Hoàn thành thuyết trình thử tự tin, rõ ràng"
+        "Học viên hiểu được quy trình demo và nắm rõ các kiến thức để trả lời câu hỏi từ ban giám khảo.",
+        "Học viên hoàn thành thuyết trình thử."
       ],
-      "slideUrl": "https://docs.google.com/presentation/d/1NaRzoka0ulFMMiUixdXEC45eW2U76pOk/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
+      "slideUrl": "https://drive.google.com/file/d/1dM3_4vn80jS6sMiJV9wvDOvO9eBUYVBK/view",
       "builds": [
         { "label": "Mô hình Rev3", "url": "https://drive.google.com/file/d/1did693eLuVK-Nnl0joO5qEEmPxzo1d2s/view?usp=drivesdk" },
         { "label": "Mô hình Rev6", "url": "https://drive.google.com/file/d/1h6V7XIjhomC1oV5QjtsLewqLIhu-1r5d/view?usp=drivesdk" },
         { "label": "Mô hình Rev6 cải tiến", "url": "https://drive.google.com/file/d/1k6qGJ3MvP6HHgc30E_xuyJ3OH5F6f-G4/view?usp=drivesdk" }
       ],
-      "reviewDocUrl": ""
+      "reviewDocUrl": "https://drive.google.com/file/d/1H19wZjiF6W0pKmn3shTempMsjn60NUP4/view?usp=sharing",
+      "reviewDocLabel": "Tài liệu ôn lại kiến thức buổi học",
+      "extraLinks": [
+        { "label": "Liên kết ôn lại kiến thức thuyết trình (Canva 1)", "url": "https://canva.link/b5y4pz5uvykl5as" },
+        { "label": "Liên kết ôn lại kiến thức thuyết trình (Canva 2)", "url": "https://canva.link/tfyma7h7f1ffntz" }
+      ],
+      "nextLesson": "Thuyết trình Robot"
     },
     "14": {
       "sessionNumber": 14,
@@ -206,8 +276,8 @@
       "summary": "Học viên trình diễn và thuyết trình sản phẩm Robot cuối khóa trước lớp, Ban giám khảo và Phụ huynh; giải thích cơ cấu truyền động, cảm biến và câu lệnh lập trình; tổng kết khóa học ARMB.",
       "hardwareAndCommands": "Sản phẩm Robot dự án cuối khóa, kỹ năng thuyết trình và trả lời câu hỏi Q&A.",
       "objectives": [
-        "Tự tin thuyết trình và vận hành sản phẩm Robot hoàn chỉnh",
-        "Tổng hợp kiến thức cơ khí và lập trình VEXcode GO trong suốt 14 buổi"
+        "Tự tin thuyết trình và vận hành sản phẩm Robot hoàn chỉnh.",
+        "Tổng hợp kiến thức cơ khí và lập trình VEXcode GO trong suốt 14 buổi."
       ],
       "slideUrl": "https://docs.google.com/presentation/d/1PO_rpYDPOljiMq4wpU-VEOFLOfL0lJvn/edit?usp=drivesdk&ouid=101545815412274045929&rtpof=true&sd=true",
       "builds": [],

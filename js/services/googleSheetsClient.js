@@ -632,20 +632,16 @@ export async function createFinalProjectSpreadsheet({
   classCode,
   students = [],
   startSession = 10,
-  endSession = 13,
-  shareRole = 'writer'
+  endSession = 13
 }) {
   if (!classCode) throw new Error('Thiếu mã lớp.');
   if (!Array.isArray(students) || students.length === 0) {
     throw new Error('Danh sách học viên trống. Vui lòng đồng bộ danh sách học viên trước.');
   }
 
-  const token = await getGoogleAuthToken(true);
-  // Đảm bảo 1 lớp chỉ có 1 Sheet duy nhất: xóa Sheet cũ trên Drive nếu đã tồn tại
   const prevMeta = await getClassSheetMeta(classCode);
-  if (prevMeta && prevMeta.spreadsheetId) {
-    await deleteGoogleDriveFile(prevMeta.spreadsheetId, { token }).catch(() => {});
-  }
+  if (prevMeta?.spreadsheetId) return prevMeta;
+  const token = await getGoogleAuthToken(true);
 
   const sStart = 10;
   const sEnd = 13;
@@ -993,19 +989,6 @@ export async function createFinalProjectSpreadsheet({
     { method: 'POST', body: JSON.stringify({ requests }) }
   );
 
-  // 4. Bật chia sẻ link công khai qua Google Drive API
-  await googleApiFetch(
-    `https://www.googleapis.com/drive/v3/files/${spreadsheetId}/permissions`,
-    token,
-    {
-      method: 'POST',
-      body: JSON.stringify({
-        role: shareRole === 'reader' ? 'reader' : 'writer',
-        type: 'anyone'
-      })
-    }
-  );
-
   const meta = {
     classCode,
     spreadsheetId,
@@ -1013,7 +996,7 @@ export async function createFinalProjectSpreadsheet({
     title,
     startSession: sStart,
     endSession: sEnd,
-    shareRole,
+    shareRole: 'private',
     studentTabs,
     createdAt: Date.now(),
     lastSyncedAt: null

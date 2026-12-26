@@ -17,24 +17,46 @@ function disclosure(card, folded) {
   toggle(folded);
 }
 
-export function initLayout() {
-  const toggle=byId('compact-nav');
-  const setCompact=compact=>{
-    document.body.classList.toggle('compact',compact);
-    toggle.textContent=compact?'›':'‹';
-    toggle.setAttribute('aria-expanded',String(!compact));
-    toggle.setAttribute('aria-label',compact?'Mở thanh bên':'Thu gọn thanh bên');
-  };
-  setCompact(localStorage.getItem('hub-compact')==='1');
-  toggle.onclick=()=>{
-    const compact=!document.body.classList.contains('compact');
-    setCompact(compact);
-    localStorage.setItem('hub-compact',compact?'1':'0');
-  };
-  document.querySelectorAll('.nav-btn').forEach(b=>{
-    b.title=b.querySelector('.label').textContent;
-    b.setAttribute('aria-label',b.title);
+export function initNavigation() {
+  const sidebar = byId('hub-sidebar');
+  const navigation = byId('hub-navigation');
+  const close = byId('compact-nav');
+  const open = byId('nav-open');
+  const dock = byId('hub-dock');
+  const toDock = byId('nav-dock-mode');
+  const toSidebar = byId('nav-sidebar-mode');
+  const saved = localStorage.getItem('hub-nav-mode');
+  const initialMode = saved === 'hidden' || localStorage.getItem('hub-compact') === '1' && !saved
+    ? 'compact'
+    : ['sidebar', 'compact', 'dock'].includes(saved) ? saved : 'sidebar';
+
+  function setMode(mode, focusTarget) {
+    document.body.dataset.navMode = mode;
+    if (mode === 'dock') dock.append(navigation);
+    else toDock.before(navigation);
+    sidebar.hidden = mode === 'dock';
+    dock.hidden = mode !== 'dock';
+    close.hidden = mode !== 'sidebar';
+    open.hidden = mode !== 'compact';
+    close.setAttribute('aria-expanded', String(mode === 'sidebar'));
+    open.setAttribute('aria-expanded', String(mode === 'sidebar'));
+    localStorage.setItem('hub-nav-mode', mode);
+    if (focusTarget) focusTarget.focus();
+  }
+
+  close.addEventListener('click', () => setMode('compact', open));
+  open.addEventListener('click', () => setMode('sidebar', close));
+  toDock.addEventListener('click', () => setMode('dock', toSidebar));
+  toSidebar.addEventListener('click', () => setMode('sidebar', toDock));
+  navigation.querySelectorAll('.nav-btn').forEach(button => {
+    button.title = button.querySelector('.label').textContent;
+    button.setAttribute('aria-label', button.title);
   });
+  setMode(initialMode);
+}
+
+export function initLayout() {
+  initNavigation();
   const form=byId('input-tp-form-url');
   disclosure(form.closest('.card'),Boolean(form.value && byId('select-tp-campus').value));
   const more=document.createElement('details');

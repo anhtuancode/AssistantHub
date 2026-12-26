@@ -1,4 +1,4 @@
-import { isOwnLec, isClassExpired, isOwnSupplySession, canReadClassHistory, getClassDisplayRole, completedCommentKey } from '../services/classVisibility.js';
+import { isOwnLec, isClassExpired, isOwnSupplySession, canReadClassHistory, getClassDisplayRole } from '../services/classVisibility.js';
 /**
  * Page 3: Học viên & Ghi chú (Students Tab Controller)
  * Quản lý thông tin lớp, chỉnh sửa Summary buổi học, danh sách học viên và sinh nhận xét.
@@ -207,13 +207,13 @@ function recalculateFinalData(fd = {}, finalBundle = currentFinalBundle, grading
   const rateAreas = finalBundle?.allFinalRateAreas || [];
   let vals = [];
   if (rateAreas.length > 0) {
-    vals = rateAreas.map(a => Number(rateGrades[a.id])).filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+    vals = rateAreas.map(a => Number(rateGrades[a.id])).filter(v => Number.isFinite(v) && v >= 0 && v <= 5);
   } else {
-    vals = Object.values(rateGrades).map(v => Number(v)).filter(v => Number.isFinite(v) && v >= 1 && v <= 5);
+    vals = Object.values(rateGrades).map(v => Number(v)).filter(v => Number.isFinite(v) && v >= 0 && v <= 5);
   }
   const competencyScore = vals.length > 0
     ? round2UI(vals.reduce((a, b) => a + b, 0) / vals.length)
-    : round2UI(Number(fd.competencyScore) || 4);
+    : round2UI(Number(fd.competencyScore ?? 4));
 
   const dw = Number.isFinite(Number(gradingCfg?.demoWeight)) ? Number(gradingCfg.demoWeight) : 0.6;
   const cw = Number.isFinite(Number(gradingCfg?.competencyWeight)) ? Number(gradingCfg.competencyWeight) : 0.4;
@@ -272,7 +272,7 @@ function hasScale1to5Rates(area = {}) {
   const vals = new Set(
     area.rates
       .map(r => Number(r?.value))
-      .filter(v => Number.isFinite(v) && v >= 1 && v <= 5)
+      .filter(v => Number.isFinite(v) && v >= 0 && v <= 5)
   );
   return vals.size >= 2;
 }
@@ -493,20 +493,20 @@ function recalculateCheckpointData(cpData = {}, areas = currentCheckpointAreas, 
   if (rateAreas.length > 0) {
     rateAreas.forEach(a => {
       const g = Number(rateGrades[a.id] ?? rateGrades._default);
-      if (g > 0) { rSum += g; rCnt++; }
+      if (Number.isFinite(g) && g >= 0 && g <= 5) { rSum += g; rCnt++; }
     });
   } else {
     Object.entries(rateGrades).forEach(([k, v]) => {
       if (k === '_default' && Object.keys(rateGrades).length > 1) return;
       const g = Number(v);
-      if (g > 0) { rSum += g; rCnt++; }
+      if (Number.isFinite(g) && g >= 0 && g <= 5) { rSum += g; rCnt++; }
     });
   }
 
   const fallbackGrade = getDefaultGradeForRating(rating || cpData.rating);
   const competencyScore = rCnt > 0
     ? round2(rSum / rCnt)
-    : round2(Number(cpData.competencyScore) > 0 ? cpData.competencyScore : fallbackGrade);
+    : round2(cpData.competencyScore ?? fallbackGrade);
   const practiceScore = Math.max(0, Math.min(5, round2(cpData.practiceScore ?? 0)));
   const questions = Array.isArray(cpData.checkpointQuestions) && cpData.checkpointQuestions.length > 0
     ? cpData.checkpointQuestions
@@ -667,37 +667,7 @@ export function markSessionSavedToLms(studentsList = null) {
   }
   saveCurrentDraft({ status: 'saved', savedAt: Date.now() });
 
-  const code = String(currentClass?.classCode || currentClass?.code || '').trim();
-  const sNum = parseInt(currentSession?.sessionNumber, 10);
-
-  // Ghi nhận buổi học đã fill đủ nhận xét (để tab Lớp & Buổi học cập nhật badge xanh ngay lập tức)
-  if (code && Number.isFinite(sNum) && typeof localStorage !== 'undefined') {
-    try {
-      const targetStudents = (Array.isArray(studentsList) && studentsList.length > 0) ? studentsList : currentStudents;
-      const isCp = isCurrentSessionCheckpoint();
-      const nonAbsent = Array.isArray(targetStudents)
-        ? targetStudents.filter(s => isStudentCommentable(s, isCp))
-        : [];
-      const allNonAbsentCommented = nonAbsent.length > 0 && nonAbsent.every(
-        s => (s?.comment && String(s.comment).trim().length > 0) || s?.saveStatus === 'saved'
-      );
-      if (allNonAbsentCommented) {
-        const doneKey = 'mindx_completed_comment_sessions';
-        const now = Date.now();
-        const rawDone = localStorage.getItem(doneKey);
-        const parsedDone = rawDone ? JSON.parse(rawDone) : {};
-        const doneMap = (parsedDone && typeof parsedDone === 'object' && !Array.isArray(parsedDone)) ? parsedDone : {};
-        doneMap[completedCommentKey(currentClass, sNum)] = now;
-        const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
-        const cleaned = {};
-        for (const [k, ts] of Object.entries(doneMap)) {
-          if (Number.isFinite(ts) && (now - ts) <= maxAgeMs) cleaned[k] = ts;
-        }
-        localStorage.setItem(doneKey, JSON.stringify(cleaned));
-        globalThis.window?.dispatchEvent?.(new Event('mindx-comments-saved'));
-      }
-    } catch (_) {}
-  }
+  globalThis.window?.dispatchEvent?.(new Event('mindx-comments-saved'));
 }
 
 export function syncStudentStatusesToDraft(studentsList = null) {
@@ -777,7 +747,7 @@ function updateDraftBannerUI(visible, customDraftLabel = null) {
   if (resetBtn) resetBtn.style.display = visible ? 'inline-flex' : 'none';
 }
 
-function tryRestoreDraftIfExists() {
+function tryRestoreDraftIfExists({ offline = false } = {}) {
   const key = getDraftKey();
   if (!key) return false;
   try {
@@ -801,6 +771,7 @@ function tryRestoreDraftIfExists() {
     if (!raw) return false;
     const draft = JSON.parse(raw);
     if (!draft || !Array.isArray(draft.students)) return false;
+    if (offline && (!draft.teacherKey || !draft.slotId || draft.teacherKey !== currentClass?.teacherKey || draft.slotId !== currentSession?.slotId)) return false;
     if (draft.teacherKey && draft.teacherKey !== currentClass?.teacherKey) return false;
     if (draft.slotId && draft.slotId !== currentSession?.slotId) return false;
     const ids = new Set(currentStudents.map(s => s.studentId || s.id).filter(Boolean));
@@ -829,6 +800,7 @@ function tryRestoreDraftIfExists() {
     }
     const isCp = isCurrentSessionCheckpoint();
     if (draft.students.length > 0) {
+      const freshById = new Map(currentStudents.map(s => [s.id, s]));
       const statusMap = draft.studentStatuses && typeof draft.studentStatuses === 'object' ? draft.studentStatuses : {};
       currentStudents = draft.students.map((s, idx) => {
         const stKey = getStudentStatusKey(s, idx);
@@ -836,16 +808,22 @@ function tryRestoreDraftIfExists() {
         const nextSt = (!s.saveStatus && mappedStatus && mappedStatus !== 'pending')
           ? { ...s, saveStatus: mappedStatus }
           : { ...s };
+        nextSt.lmsCommentIssues = freshById.get(s.id)?.lmsCommentIssues || [];
+        if (nextSt.saveStatus === 'saving') { nextSt.saveStatus = 'unverified'; nextSt.saveError = 'Tác vụ bị gián đoạn. Hãy kiểm tra LMS.'; }
+        if (nextSt.attendance === "ABSENT" && !nextSt.note && !nextSt.comment && !nextSt.saveStatus) {
+          applyAbsentDefaults(nextSt, isCp, isCurrentSession14());
+        }
         if (isCp && nextSt.canComment !== false) {
           const baseCp = nextSt.checkpointData || buildAutoMappedCheckpointData(nextSt.rating || 'Khá', currentCheckpointAreas);
           const rateAreas = currentCheckpointAreas.filter(a => isCompetencyRateArea(a));
           const mergedGrades = { ...(baseCp.rateGrades || {}) };
           const missingAreas = rateAreas.filter(a => {
             const existingG = Number(mergedGrades[a.id] ?? mergedGrades[a.commentAreaId]);
-            return !(existingG >= 1 && existingG <= 5);
+            return !(existingG >= 0 && existingG <= 5);
           });
           if (missingAreas.length > 0) {
-            Object.assign(mergedGrades, generateDistributedRateGrades(missingAreas, nextSt.rating || 'Khá'));
+            if (nextSt.attendance === 'ABSENT') missingAreas.forEach(area => { mergedGrades[area.id] = mergedGrades._default ?? 0; });
+            else Object.assign(mergedGrades, generateDistributedRateGrades(missingAreas, nextSt.rating || 'Khá'));
           }
           nextSt.checkpointData = recalculateCheckpointData({ ...baseCp, rateGrades: mergedGrades }, currentCheckpointAreas, nextSt.rating || 'Khá');
         }
@@ -991,11 +969,15 @@ async function loadSessionDataFromLms() {
       const selData = await apiRequest('/api/automation/sessions/select', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ classId: currentClass?.classId || currentClass?.id, sessionNumber: currentSession.sessionNumber, slotId: currentSession.slotId })
+        body: JSON.stringify({ classId: currentClass?.classId || currentClass?.id, teacherKey: currentClass?.teacherKey, roleMeta: { isSupply: currentClass?.isSupply, supplySessions: currentClass?.supplySessions }, sessionNumber: currentSession.sessionNumber, slotId: currentSession.slotId })
       });
       if (requestedClass !== currentClass || requestedSession !== currentSession) return;
       selectedData = selData;
       if (!selData.success) {
+        if (tryRestoreDraftIfExists({ offline: true })) {
+          toast.warning('LMS chưa đồng bộ được. Đang mở bản nháp đã lưu; MeoHub sẽ kiểm tra điểm danh trước khi Fill.');
+          return;
+        }
         if (await handleSessionExpiredIfAny(selData)) return;
         const errMsg = selData.message || selData.error || 'Không thể chọn buổi học trên LMS.';
         currentStudents = [];
@@ -1048,8 +1030,10 @@ async function loadSessionDataFromLms() {
 
     if (requestedClass !== currentClass || requestedSession !== currentSession) return;
     // 4. Kiểm tra và khôi phục bản nháp nếu có (chống mất dữ liệu khi F5)
-    tryRestoreDraftIfExists();
+    const restored = tryRestoreDraftIfExists();
+    if (!restored && currentClass?.teacherKey && currentSession?.slotId && currentStudents.length) saveCurrentDraft({ isRestored: true });
   } catch (err) {
+    if (tryRestoreDraftIfExists({ offline: true })) toast.warning('Đang sử dụng bản nháp đã lưu vì LMS chưa phản hồi.');
     console.warn('[Students] Lỗi quy trình SELECT_SESSION -> LOAD_STUDENTS:', err);
   }
 }
@@ -1226,9 +1210,11 @@ function renderStudentsErrorBanner(errorInfo = {}) {
         if (res.ok && res.data && res.data.valid) {
           toast.success('Phiên đăng nhập MindX LMS hợp lệ! Đang thử tải lại danh sách...');
           await loadStudentsForSession();
-        } else {
+        } else if (res.ok && res.data?.valid === false) {
           toast.error('Phiên đăng nhập MindX LMS không hợp lệ hoặc đã hết hạn. Đang chuyển sang Cấu hình.');
           switchTab('tab-config');
+        } else {
+          toast.error(`Không thể kiểm tra kết nối LMS: ${res.error || 'LMS chưa phản hồi.'}`);
         }
       } catch (err) {
         toast.error(`Không thể kiểm tra kết nối LMS: ${err.message}`);
@@ -1281,17 +1267,22 @@ async function loadStudentsForSession(selectedData) {
       if (res.studentLetterTemplate !== undefined) {
         currentStudentLetterTemplate = res.studentLetterTemplate || null;
       }
+      if (res.commentAudit?.issues?.some(issue => issue.reason === 'MISSING_ATTENDANCE')) {
+        const missing = res.commentAudit.issues.filter(issue => issue.reason === 'MISSING_ATTENDANCE');
+        toast.warning('LMS chưa trả điểm danh cho ' + missing.length + ' học viên trong danh sách lớp. Cần kiểm tra trước khi kết luận đã Fill đủ.');
+      }
       const isCp = isCurrentSessionCheckpoint();
       const isS14 = isCurrentSession14();
       const usedInitScores = new Set();
       currentStudents = studentsList.map((s, idx) => {
-        const rawAtt = (s.attendanceStatus || s.attendance || 'ATTENDED').toUpperCase();
-        const normalizedAtt = rawAtt === 'ABSENT' ? 'ABSENT' : 'PRESENT';
+        const rawAtt = (s.attendanceStatus || s.attendance || 'UNMARKED').toUpperCase();
+        const normalizedAtt = rawAtt === 'ABSENT' || rawAtt === 'UNMARKED' ? rawAtt : 'PRESENT';
         const stObj = {
           id: s.id || `st-${idx}`,
           name: s.studentName || s.name,
           attendance: normalizedAtt,
           attendanceLabel: s.attendanceLabel || '',
+          lmsCommentIssues: Array.isArray(s.lmsCommentIssues) ? s.lmsCommentIssues : [],
           canComment: isCp ? (s.canComment !== false) : (s.canComment !== false && normalizedAtt !== 'ABSENT'),
           rating: 'Khá',
           note: '',
@@ -1323,6 +1314,11 @@ async function loadStudentsForSession(selectedData) {
               futureDirection: ''
             };
           }
+        }
+        if (normalizedAtt === "ABSENT") {
+          const savedComment = String(s.comment || "").trim();
+          if (savedComment) stObj.comment = stObj.note = savedComment;
+          applyAbsentDefaults(stObj, isCp, isS14, Boolean(savedComment && (isCp ? s.checkpointData : s.finalData)));
         }
         return stObj;
       });
@@ -1565,6 +1561,7 @@ function renderQuickNotePopoverContent(studentIdx) {
 
       const updatedNote = toggleQuickTagInNote(st.note, tagLabel);
       st.note = updatedNote;
+      if (st.attendance === "ABSENT") st.comment = updatedNote;
       saveCurrentDraft();
 
       const inp = document.querySelector(`#students-table-body .st-note-input[data-idx="${studentIdx}"]`);
@@ -1674,8 +1671,9 @@ function renderStudentsTable(rowIndex = null) {
 
   const studentRow = (st, idx) => {
     const isPresent = st.attendance === 'PRESENT';
-    const isAbsent = !isPresent;
-    const isEditable = isCp || isPresent;
+    const isAbsent = st.attendance === 'ABSENT';
+    const isUnmarked = st.attendance === 'UNMARKED';
+    const isEditable = true;
     const disabledAttr = isEditable ? '' : 'disabled';
     const disabledStyle = isEditable ? '' : 'opacity: 0.55; cursor: not-allowed; background-color: #F1F5F9;';
 
@@ -1722,17 +1720,17 @@ function renderStudentsTable(rowIndex = null) {
         `;
       }
     } else if (isSession14) {
-      if (isPresent) {
+      if (isEditable) {
         if (!st.finalData) {
           st.finalData = buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
         }
         const fd = st.finalData;
         const rankInfo = getRankBadgeInfo(fd.rank);
         const maxDemo = currentFinalBundle?.demoConfig?.maxTotalScore || 5;
-        const awardVal = rankContentArea ? Math.max(1, Math.min(5, Math.round(Number(fd.rateGrades?.[rankContentArea.id]) || 4))) : null;
+        const awardVal = rankContentArea ? Math.max(0, Math.min(5, Math.round(Number(fd.rateGrades?.[rankContentArea.id] ?? 4)))) : null;
         const awardSelectHtml = rankContentArea
           ? `<select class="form-control st-final-award-rank" data-idx="${idx}" data-area-id="${escapeHtml(rankContentArea.id)}" title="${escapeHtml(rankContentArea.name || 'Xếp hạng giải trên lớp')}" style="width: 82px; padding: 3px 6px; font-size: 12px; height: 30px;">
-              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${awardVal === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
+              ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${awardVal === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
             </select>`
           : '';
         cpCellHtml = `
@@ -1776,25 +1774,19 @@ function renderStudentsTable(rowIndex = null) {
     const robFinalContentVal = (isSession14 && rankContentArea && st.finalData?.areaContents)
       ? (st.finalData.areaContents[rankContentArea.id] || '')
       : '';
-    const robFinalContentBoxHtml = (isSession14 && rankContentArea && isPresent)
+    const robFinalContentBoxHtml = (isSession14 && rankContentArea && isEditable)
       ? `<textarea class="form-control st-final-content-input" data-idx="${idx}" data-area-id="${escapeHtml(rankContentArea.id)}" rows="2" placeholder="Nhận xét buổi thuyết trình (thuyết trình, lập trình Robot, trả lời BGK) — để trống AI tự điền..." style="margin-top: 6px; font-size: 12px; line-height: 1.4; resize: vertical; background: #FFFDF7; border-color: #FDE68A;">${escapeHtml(robFinalContentVal)}</textarea>`
       : '';
-
-    const attBadgeHtml = isAbsent
-      ? `<span class="tag tag-red" style="font-size: 10px; padding: 1px 6px; margin-left: 6px;">${escapeHtml(st.attendanceLabel || 'Vắng')}${isCp ? ' • Bắt buộc CP' : ''}</span>`
-      : (st.attendanceLabel === 'Đi trễ'
-        ? '<span class="tag tag-amber" style="font-size: 10px; padding: 1px 6px; margin-left: 6px;">Đi trễ</span>'
-        : '');
 
     return `
       <tr data-student-idx="${idx}" class="${(!isEditable) ? 'student-row-absent' : ''}">
         <td style="font-weight: 700; color: ${(!isEditable) ? '#94A3B8' : '#0F172A'};">
           ${escapeHtml(st.name)}
-          ${attBadgeHtml}
           ${canReadClassHistory(currentClass) && currentSession?.slotId && st.id && !/^st-\d+$/.test(st.id) ? '<button type="button" class="dash-link progress-link" data-profile="'+idx+'">Xem tiến độ →</button>' : ''}
         </td>
         <td>
           <select class="form-control st-attendance-select" data-idx="${idx}" style="width: 112px; ${isAbsent ? 'border-color: #FCA5A5; color: #DC2626; background: #FEF2F2; font-weight: 600;' : ''}">
+            <option value="UNMARKED" ${isUnmarked ? 'selected' : ''}>Chưa điểm danh</option>
             <option value="PRESENT" ${isPresent ? 'selected' : ''}>Có mặt</option>
             <option value="ABSENT" ${isAbsent ? 'selected' : ''}>Vắng mặt</option>
           </select>
@@ -1841,8 +1833,8 @@ function renderStudentsTable(rowIndex = null) {
   scope.querySelectorAll('.st-attendance-select').forEach(sel => {
     sel.onchange = () => {
       const idx = parseInt(sel.getAttribute('data-idx'), 10);
-      currentStudents[idx].attendance = sel.value;
-      currentStudents[idx].canComment = isCp ? true : (sel.value !== 'ABSENT');
+      updateStudentAttendance(currentStudents[idx], sel.value, isCp, isSession14);
+      toast.info("Điểm danh đã sửa trong bản nháp MeoHub.");
       saveCurrentDraft();
       renderStudentsTable(idx);
     };
@@ -1927,7 +1919,7 @@ function renderStudentsTable(rowIndex = null) {
         const st = currentStudents[idx];
         if (!st || !areaId) return;
         const baseFd = st.finalData || buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
-        const nextRateGrades = { ...(baseFd.rateGrades || {}), [areaId]: Number(sel.value) || 4 };
+        const nextRateGrades = { ...(baseFd.rateGrades || {}), [areaId]: Number(sel.value) };
         st.finalData = recalculateFinalData(
           { ...baseFd, rateGrades: nextRateGrades },
           currentFinalBundle,
@@ -2029,6 +2021,7 @@ function renderStudentsTable(rowIndex = null) {
     inp.oninput = () => {
       const idx = parseInt(inp.getAttribute('data-idx'), 10);
       currentStudents[idx].note = inp.value;
+      if (currentStudents[idx].attendance === 'ABSENT') currentStudents[idx].comment = inp.value;
       scheduleDraft();
       if (activeNotePopoverIdx === idx) {
         renderQuickNotePopoverContent(idx);
@@ -2046,9 +2039,75 @@ function renderStudentsTable(rowIndex = null) {
   });
 }
 
+const ABSENT_COMMENT = 'Học viên vắng mặt trong buổi học nên chưa có đủ cơ sở đánh giá.';
+
+export function applyAbsentDefaults(st, isCp, isFinal, preserveScores = false) {
+  if (!st.note) st.note = ABSENT_COMMENT;
+  if (!st.comment) st.comment = ABSENT_COMMENT;
+  if (preserveScores) return;
+  if (isCp) {
+    const rateGrades = { _default: 0 };
+    currentCheckpointAreas.filter(isCompetencyRateArea).forEach(area => { rateGrades[area.id] = 0; });
+    st.checkpointData = recalculateCheckpointData({ rateGrades, practiceScore: 0, competencyScore: 0,
+      checkpointQuestions: buildDefaultQuestionsForUi(st.checkpointData?.checkpointQuestions || [], 0) });
+  } else if (isFinal) {
+    const rateGrades = { _default: 0 };
+    (currentFinalBundle?.allFinalRateAreas || []).forEach(area => { rateGrades[area.id] = 0; });
+    st.finalData = recalculateFinalData({ demoScore: 0, competencyScore: 0, rateGrades });
+  }
+}
+
+function updateStudentAttendance(st, attendance, isCp, isFinal) {
+  const previous = st.attendance;
+  st.attendance = attendance;
+  st.canComment = isCp || attendance !== 'ABSENT';
+  if (attendance === 'ABSENT' && previous !== 'ABSENT') applyAbsentDefaults(st, isCp, isFinal);
+  if (attendance === 'PRESENT' && previous === 'ABSENT') {
+    if (st.note === ABSENT_COMMENT) {
+      st.note = '';
+      if (isCp && st.checkpointData?.totalScore === 0) st.checkpointData = buildAutoMappedCheckpointData(st.rating || 'Khá', currentCheckpointAreas);
+      if (isFinal && st.finalData?.totalScore === 0) st.finalData = buildAutoMappedFinalData(st.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig);
+    }
+    if (st.comment === ABSENT_COMMENT) st.comment = '';
+  }
+}
+
+async function syncAttendance(button) {
+  if (!currentClass?.teacherKey || !currentSession?.slotId || !currentStudents.length) {
+    toast.warning('Hãy mở buổi học từ LMS trước khi đồng bộ.');
+    return;
+  }
+  const cls = currentClass;
+  const session = currentSession;
+  button.disabled = true;
+  try {
+    const result = await apiRequest('/api/automation/attendance/sync', { method: 'POST', body: JSON.stringify({
+      classId: cls.classId || cls.id, teacherKey: cls.teacherKey, slotId: session.slotId, sessionNumber: session.sessionNumber
+    }) });
+    if (currentClass !== cls || currentSession !== session) return;
+    if (!result.ok || !Array.isArray(result.attendance)) throw new Error(result.message || 'Không đọc được điểm danh LMS.');
+    const byId = new Map(result.attendance.map(row => [String(row.studentId), row.attendance]));
+    let matched = 0;
+    for (const st of currentStudents) {
+      const value = byId.get(String(st.id));
+      if (!['PRESENT', 'ABSENT', 'UNMARKED'].includes(value)) continue;
+      updateStudentAttendance(st, value, isCurrentSessionCheckpoint(), isCurrentSession14());
+      matched++;
+    }
+    saveCurrentDraft();
+    renderStudentsTable();
+    toast.success('Đã đồng bộ điểm danh từ LMS cho ' + matched + ' học viên.');
+    if (matched !== currentStudents.length || byId.size !== matched) toast.warning('Danh sách lớp đã thay đổi. Hãy mở lại buổi để kiểm tra.');
+  } catch (error) {
+    toast.error(error.message || 'Đồng bộ điểm danh thất bại.');
+  } finally { button.disabled = false; }
+}
+
 function bindStudentsEvents() {
   if (isStudentsEventsBound) return;
   isStudentsEventsBound = true;
+  const syncButton = document.getElementById("btn-sync-attendance");
+  if (syncButton) syncButton.onclick = () => syncAttendance(syncButton);
   window.addEventListener('pagehide', flushDraft);
   document.addEventListener('visibilitychange', flushDraft);
   document.getElementById('tab-students').addEventListener('focusout', flushDraft);
@@ -2143,7 +2202,7 @@ function bindStudentsEvents() {
       const isS14 = isCurrentSession14();
       const usedScores = new Set();
       currentStudents.forEach(st => {
-        if (st.attendance === 'PRESENT') {
+        if (st.attendance !== 'ABSENT') {
           st.rating = rate;
           if (isCp) {
             st.checkpointData = buildAutoMappedCheckpointData(rate, currentCheckpointAreas, st.checkpointData, usedScores);
@@ -2173,7 +2232,7 @@ function bindStudentsEvents() {
       }
 
       const geminiConfig = getGeminiConfig();
-      if (!geminiConfig.key) {
+      if (!geminiConfig.key && presentStudents.some(st => st.attendance !== 'ABSENT')) {
         toast.error('Chưa cấu hình Gemini API Key. Vui lòng vào tab Cấu hình để nhập API Key trước khi tạo nhận xét.', 6000);
         return;
       }
@@ -2345,7 +2404,7 @@ function openCheckpointCriteriaModal(studentIdx) {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
             <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Tiêu chí năng lực')}</span>
             <select class="form-control cp-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
-              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+              ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
             </select>
           </div>
         `;
@@ -2357,7 +2416,7 @@ function openCheckpointCriteriaModal(studentIdx) {
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
         <span style="font-size: 13px; font-weight: 600; color: #0F172A;">Điểm năng lực chung (RATE 1–5)</span>
         <select class="form-control cp-modal-rate-select" data-area-id="_default" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
-          ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(Number(cp.rateGrades?._default ?? 4) === n) ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+          ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(Number(cp.rateGrades?._default ?? 4) === n) ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
         </select>
       </div>
     `;
@@ -2388,7 +2447,7 @@ function openCheckpointCriteriaModal(studentIdx) {
     const nextRateGrades = { ...(cp.rateGrades || {}) };
     bodyEl.querySelectorAll('.cp-modal-rate-select').forEach(sel => {
       const areaId = sel.getAttribute('data-area-id');
-      if (areaId) nextRateGrades[areaId] = Number(sel.value) || 4;
+      if (areaId) nextRateGrades[areaId] = Number(sel.value);
     });
     const nextQuestions = (cp.checkpointQuestions || []).map(q => ({ ...q }));
     bodyEl.querySelectorAll('.cp-modal-q-check').forEach(chk => {
@@ -2506,7 +2565,7 @@ function openFinalCriteriaModal(studentIdx) {
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
                 <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Xếp hạng giải của học viên')}</span>
                 <select class="form-control final-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
-                  ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
+                  ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Hạng ${n}</option>`).join('')}
                 </select>
               </div>
               <textarea class="form-control final-modal-content-input" data-area-id="${escapeHtml(area.id)}" rows="3" placeholder="Nhận xét buổi thuyết trình (thuyết trình, phần lập trình Robot, trả lời câu hỏi BGK)..." style="font-size: 12.5px; line-height: 1.45; background: #FFFFFF;">${escapeHtml(contentVal)}</textarea>
@@ -2517,7 +2576,7 @@ function openFinalCriteriaModal(studentIdx) {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
             <span style="font-size: 13px; font-weight: 600; color: #0F172A;">${escapeHtml(area.name || area.fieldName || 'Tiêu chí năng lực')}</span>
             <select class="form-control final-modal-rate-select" data-area-id="${escapeHtml(area.id)}" style="width: 110px; font-size: 12.5px; padding: 4px 8px;">
-              ${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
+              ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${val === n ? 'selected' : ''}>Mức ${n}/5</option>`).join('')}
             </select>
           </div>
         `;
@@ -2543,7 +2602,7 @@ function openFinalCriteriaModal(studentIdx) {
     const nextRateGrades = { ...(fd.rateGrades || {}) };
     bodyEl.querySelectorAll('.final-modal-rate-select').forEach(sel => {
       const areaId = sel.getAttribute('data-area-id');
-      if (areaId) nextRateGrades[areaId] = Number(sel.value) || 4;
+      if (areaId) nextRateGrades[areaId] = Number(sel.value);
     });
     const nextAreaContents = { ...(fd.areaContents || {}) };
     bodyEl.querySelectorAll('.final-modal-content-input').forEach(ta => {

@@ -68,7 +68,7 @@ export function showCalendar(items, esc) {
     const dow=new Date(t+7*3600000).getUTCDay();
     const rows=visible.filter(l=>dayKey(l.start)===key);
     return '<div class="dash-day '+(key===dayKey(Date.now())?'today':'')+'"><strong>'+(dow?'T'+(dow+1):'CN')+' · '+date(t).slice(0,5)+'</strong>'+
-      rows.map(l=>'<div class="dash-week-lesson '+(l.supply?'supply':'')+'"><button data-class="'+esc(l.classId)+'"><b>'+esc(l.time)+'</b><span>'+esc(l.code)+'</span><small>B'+l.number+' · '+(l.supply?'Supply':'LEC')+'</small>'+l.tags.map(tag=>'<em>'+esc(tag)+'</em>').join('')+'</button>'+
+      rows.map(l=>'<div class="dash-week-lesson '+(l.supply?'supply':'')+'"><button data-class="'+esc(l.classId)+'" data-session="'+esc(l.number)+'"><b>'+esc(l.time)+'</b><span>'+esc(l.code)+'</span><small>B'+l.number+' · '+(l.supply?'Supply':'LEC')+'</small>'+l.tags.map(tag=>'<em>'+esc(tag)+'</em>').join('')+'</button>'+
       (timed(l)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(googleLink(l))+'">+ Google Calendar</a>':'')+'</div>').join('')+
       (!rows.length && mode==='day'?'<p class="dash-empty">Chưa có buổi trong lịch đã tải.</p>':'')+'</div>';
   }).join('');

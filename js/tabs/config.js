@@ -3,7 +3,7 @@
  * Quản lý thông tin tài khoản MindX LMS và cấu hình Google Gemini API Key.
  */
 
-import { toast } from '../services/toast.js';
+import { toast, showConfirm } from '../services/toast.js';
 import { ICONS } from '../services/icons.js';
 import { apiRequest } from '../services/apiBridge.js';
 import {
@@ -150,36 +150,124 @@ export async function initConfigTab() {
   bindCommentStyleEvents();
 }
 
+function getInitials(name = '', email = '') {
+  const cleanName = String(name || '').trim();
+  if (cleanName) {
+    const parts = cleanName.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return cleanName.slice(0, 2).toUpperCase();
+  }
+  const cleanEmail = String(email || '').trim();
+  if (cleanEmail) return cleanEmail.slice(0, 2).toUpperCase();
+  return 'MX';
+}
+
+export function renderLmsAccountCard({ email = '', name = '', connected = false, canRefresh = false, statusText = '', statusTone = '' } = {}) {
+  const emailInp = document.getElementById('cfg-lms-email');
+  const nameInp = document.getElementById('cfg-lms-name');
+  const avatarEl = document.getElementById('cfg-account-avatar');
+  const nameDisplayEl = document.getElementById('cfg-account-name-display');
+  const emailDisplayEl = document.getElementById('cfg-account-email-display');
+  const statusEl = document.getElementById('cfg-lms-status');
+  const loginBtn = document.getElementById('btn-cfg-login-lms');
+  const disconnectBtn = document.getElementById('btn-cfg-disconnect-lms');
+
+  const resolvedEmail = String(email || (emailInp ? emailInp.value : '') || '').trim();
+  const resolvedName = String(name || (nameInp ? nameInp.value : '') || '').trim();
+
+  if (emailInp && email !== undefined) emailInp.value = resolvedEmail;
+  if (nameInp && name !== undefined) nameInp.value = resolvedName;
+
+  if (avatarEl) {
+    avatarEl.textContent = getInitials(resolvedName, resolvedEmail);
+    avatarEl.classList.toggle('connected', Boolean(connected));
+  }
+  if (nameDisplayEl) {
+    nameDisplayEl.textContent = resolvedName || (resolvedEmail ? resolvedEmail.split('@')[0] : 'Chưa đăng nhập');
+  }
+  if (emailDisplayEl) {
+    emailDisplayEl.textContent = resolvedEmail || 'Kết nối tài khoản MindX để tự động đồng bộ lớp & lịch dạy';
+  }
+  if (statusEl) {
+    statusEl.style.display = 'inline-block';
+    if (statusText) {
+      statusEl.textContent = statusText;
+      statusEl.className = `tag ${statusTone || 'tag-blue'} hub-caption`;
+    } else if (connected) {
+      statusEl.textContent = canRefresh ? 'Đã kết nối · Tự gia hạn' : 'Đã kết nối';
+      statusEl.className = `tag ${canRefresh ? 'tag-green' : 'tag-amber'} hub-caption`;
+    } else {
+      statusEl.textContent = 'Chưa kết nối';
+      statusEl.className = 'tag tag-gray hub-caption';
+    }
+  }
+  if (loginBtn) {
+    const label = connected ? 'Kết nối lại' : 'Kết nối MindX LMS';
+    loginBtn.className = `btn ${connected ? 'btn-secondary' : 'btn-primary'} btn-sm ui-btn-cfg-login-lms`;
+    loginBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg> ${label}`;
+  }
+  if (disconnectBtn) {
+    disconnectBtn.hidden = !connected;
+  }
+}
+
+export async function connectLmsInteractive({ onStatus = null } = {}) {
+  if (typeof onStatus === 'function') {
+    onStatus('Đang kiểm tra phiên hoặc mở trang đăng nhập MindX LMS...', 'info');
+  }
+  const data = await apiRequest('/api/automation/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ interactive: true })
+  });
+  if (data.success) {
+    const current = getLmsConfig();
+    const resolvedEmail = String(data.email || current.email || '').trim();
+    const resolvedName = String(current.name || data.fullName || '').trim();
+    await saveLmsConfig({
+      url: 'https://lms.mindx.edu.vn',
+      email: resolvedEmail,
+      name: resolvedName
+    }).catch(() => {});
+    if (resolvedName) {
+      try { localStorage.setItem('mindx_teacher_name', resolvedName); } catch (_) {}
+    }
+    renderLmsAccountCard({
+      email: resolvedEmail,
+      name: resolvedName,
+      connected: true,
+      canRefresh: data.canRefresh !== false
+    });
+    if (typeof onStatus === 'function') {
+      onStatus(data.message || 'Kết nối MindX LMS thành công!', 'success');
+    }
+  } else if (typeof onStatus === 'function') {
+    onStatus(data.error || 'Không thể kết nối MindX LMS.', 'error');
+  }
+  return data;
+}
+
 async function loadSavedConfigs() {
   try {
     await migrateFromLocalStorageOnce();
 
     const lms = await loadLmsConfig();
-    if (lms) {
-      const urlSel = document.getElementById('cfg-lms-url');
-      const emailInp = document.getElementById('cfg-lms-email');
-      const nameInp = document.getElementById('cfg-lms-name');
-      const passInp = document.getElementById('cfg-lms-pass');
-
-      if (urlSel && lms.url) urlSel.value = lms.url;
-      if (emailInp && lms.email) emailInp.value = lms.email;
-      if (nameInp && lms.name) nameInp.value = lms.name;
-      if (passInp && lms.pass) passInp.value = lms.pass;
-      if (lms.name && typeof lms.name === 'string' && lms.name.trim()) {
-        try {
-          if (!localStorage.getItem('mindx_teacher_name')) {
-            localStorage.setItem('mindx_teacher_name', lms.name.trim());
-          }
-        } catch (_) {}
-      }
-    }
-
-    const introInp = document.getElementById('cfg-teacher-intro');
-    if (introInp) {
+    const savedEmail = lms?.email ? String(lms.email).trim() : '';
+    const savedName = lms?.name ? String(lms.name).trim() : '';
+    if (savedName) {
       try {
-        introInp.value = localStorage.getItem('mindx_teacher_intro') || '';
+        if (!localStorage.getItem('mindx_teacher_name')) {
+          localStorage.setItem('mindx_teacher_name', savedName);
+        }
       } catch (_) {}
     }
+    renderLmsAccountCard({
+      email: savedEmail,
+      name: savedName,
+      connected: false
+    });
 
     const chromeModels = await readChromeStorage(STORAGE_KEY_AI_MODELS_BY_PROVIDER);
     if (chromeModels && typeof chromeModels === 'object') {
@@ -231,16 +319,14 @@ async function loadSavedConfigs() {
 }
 
 export function getLmsConfig() {
-  const urlSel = document.getElementById('cfg-lms-url');
   const emailInp = document.getElementById('cfg-lms-email');
   const nameInp = document.getElementById('cfg-lms-name');
-  const passInp = document.getElementById('cfg-lms-pass');
 
   return {
-    url: urlSel ? urlSel.value : 'https://lms.mindx.edu.vn',
+    url: 'https://lms.mindx.edu.vn',
     email: emailInp ? emailInp.value.trim() : '',
     name: nameInp ? nameInp.value.trim() : '',
-    pass: passInp ? passInp.value : ''
+    pass: ''
   };
 }
 
@@ -265,16 +351,6 @@ let configBound = false;
 function bindConfigEvents() {
   if (configBound) return;
   configBound = true;
-  // Toggle password eye icons
-  const toggleLmsPass = document.getElementById('btn-toggle-lms-pass');
-  const lmsPassInp = document.getElementById('cfg-lms-pass');
-  if (toggleLmsPass && lmsPassInp) {
-    toggleLmsPass.onclick = () => {
-      const isPass = lmsPassInp.type === 'password';
-      lmsPassInp.type = isPass ? 'text' : 'password';
-      toggleLmsPass.innerHTML = isPass ? ICONS.eyeOff(16) : ICONS.eye(16);
-    };
-  }
 
   const toggleGeminiKey = document.getElementById('btn-toggle-gemini-key');
   const geminiKeyInp = document.getElementById('cfg-gemini-key');
@@ -286,26 +362,51 @@ function bindConfigEvents() {
     };
   }
 
-  // Tự động lưu khi gõ phím (mã hóa mật khẩu vào chrome.storage.local)
-  const lmsInputs = ['cfg-lms-url', 'cfg-lms-email', 'cfg-lms-name', 'cfg-lms-pass'];
-  lmsInputs.forEach(id => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', () => {
-        const cfg = getLmsConfig();
-        saveLmsConfig(cfg).catch(() => {});
-        if (cfg.name) {
-          try { localStorage.setItem('mindx_teacher_name', cfg.name); } catch (_) {}
-        }
+  // Đổi tên hiển thị inline trên Profile Card (dùng cho lời chào Tổng quan & Báo bài Zalo)
+  const btnEditName = document.getElementById('btn-edit-teacher-name');
+  const nameRow = document.getElementById('cfg-account-name-row');
+  const nameEditBox = document.getElementById('cfg-account-name-edit');
+  const nameInp = document.getElementById('cfg-lms-name');
+  const btnSaveName = document.getElementById('btn-save-teacher-name');
+
+  const commitTeacherName = () => {
+    const cfg = getLmsConfig();
+    saveLmsConfig(cfg).catch(() => {});
+    if (cfg.name) {
+      try { localStorage.setItem('mindx_teacher_name', cfg.name); } catch (_) {}
+    }
+    const nameDisplayEl = document.getElementById('cfg-account-name-display');
+    const avatarEl = document.getElementById('cfg-account-avatar');
+    const greetingEl = document.getElementById('dash-greeting');
+    if (nameDisplayEl) nameDisplayEl.textContent = cfg.name || (cfg.email ? cfg.email.split('@')[0] : 'Chưa đăng nhập');
+    if (avatarEl) avatarEl.textContent = getInitials(cfg.name, cfg.email);
+    if (greetingEl && cfg.name) greetingEl.textContent = `Xin chào, ${cfg.name}!`;
+    if (nameEditBox) nameEditBox.hidden = true;
+    if (nameRow) nameRow.hidden = false;
+  };
+
+  if (btnEditName && nameRow && nameEditBox && nameInp) {
+    btnEditName.addEventListener('click', () => {
+      nameRow.hidden = true;
+      nameEditBox.hidden = false;
+      nameInp.focus();
+      nameInp.select();
+    });
+    nameInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitTeacherName();
+      } else if (e.key === 'Escape') {
+        nameEditBox.hidden = true;
+        nameRow.hidden = false;
+      }
+    });
+    if (btnSaveName) {
+      btnSaveName.addEventListener('click', () => {
+        commitTeacherName();
+        toast.success('Đã cập nhật tên hiển thị.');
       });
     }
-  });
-
-  const teacherIntroInp = document.getElementById('cfg-teacher-intro');
-  if (teacherIntroInp) {
-    teacherIntroInp.addEventListener('input', () => {
-      try { localStorage.setItem('mindx_teacher_intro', teacherIntroInp.value.trim()); } catch (_) {}
-    });
   }
 
   const providerSel = document.getElementById('cfg-ai-provider');
@@ -433,49 +534,63 @@ function bindConfigEvents() {
     });
   }
 
-  // Nút Mở trình duyệt & Đăng nhập LMS
+  // Kết nối MindX LMS 1-chạm (tự bắt phiên hoặc mở trang đăng nhập chính chủ).
   const btnLoginLms = document.getElementById('btn-cfg-login-lms');
-  const statusLms = document.getElementById('cfg-lms-status');
   if (btnLoginLms) {
     btnLoginLms.onclick = async () => {
-      const config = getLmsConfig();
-      if (!config.email || !config.pass) {
-        toast.warning('Vui lòng nhập Email và Mật khẩu LMS.');
-        return;
-      }
-
       btnLoginLms.disabled = true;
-      if (statusLms) {
-        statusLms.style.display = 'inline-block';
-        statusLms.textContent = '⏳ Đang đăng nhập MindX LMS...';
-        statusLms.className = 'tag tag-blue';
-      }
+      renderLmsAccountCard({
+        statusText: '⏳ Đang kết nối MindX LMS...',
+        statusTone: 'tag-blue'
+      });
 
       try {
-        const data = await apiRequest('/api/automation/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: config.email, password: config.pass, headless: true })
-        });
-
+        const data = await connectLmsInteractive();
         if (data.success) {
-          if (statusLms) {
-            statusLms.textContent = 'Đăng nhập LMS thành công! ✓';
-            statusLms.className = 'tag tag-green';
-          }
+          toast.success(data.message || 'Kết nối MindX LMS thành công!');
         } else {
-          if (statusLms) {
-            statusLms.textContent = `Thất bại: ${data.error || 'Sai thông tin đăng nhập'}`;
-            statusLms.className = 'tag tag-red';
-          }
+          renderLmsAccountCard({
+            connected: false,
+            statusText: data.error || 'Kết nối thất bại',
+            statusTone: 'tag-red'
+          });
+          toast.error(data.error || 'Không thể kết nối MindX LMS.');
         }
       } catch (err) {
-        if (statusLms) {
-          statusLms.textContent = `Lỗi kết nối: ${err.message}`;
-          statusLms.className = 'tag tag-red';
-        }
+        renderLmsAccountCard({
+          connected: false,
+          statusText: `Lỗi kết nối: ${err.message}`,
+          statusTone: 'tag-red'
+        });
       } finally {
         btnLoginLms.disabled = false;
+      }
+    };
+  }
+
+  const disconnectLms = document.getElementById('btn-cfg-disconnect-lms');
+  if (disconnectLms) {
+    disconnectLms.onclick = async () => {
+      if (btnLoginLms?.disabled) return;
+      const confirmed = await showConfirm('Xóa phiên và token gia hạn trong MeoHub? Bạn sẽ cần kết nối lại để đồng bộ LMS.', {
+        title: 'Ngắt kết nối MindX LMS', confirmText: 'Ngắt kết nối', cancelText: 'Hủy'
+      });
+      if (!confirmed) return;
+      disconnectLms.disabled = true;
+      try {
+        const result = await apiRequest('/api/automation/disconnect', { method: 'POST' });
+        if (!result.success) throw new Error(result.error);
+        renderLmsAccountCard({
+          email: '',
+          connected: false,
+          statusText: 'Đã ngắt kết nối',
+          statusTone: 'tag-gray'
+        });
+        toast.info('Đã ngắt kết nối MindX LMS.');
+      } catch (err) {
+        toast.error(err.message);
+      } finally {
+        disconnectLms.disabled = false;
       }
     };
   }

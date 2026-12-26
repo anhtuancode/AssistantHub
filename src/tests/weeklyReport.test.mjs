@@ -23,22 +23,25 @@ test('Chỉ lớp FINISHED hết hạn sau 168 giờ tính từ demo', () => {
   assert.ok(client.isCurrentClass({ status: 'RUNNING', slots: [{ ...last, index: 1 }] }, monday));
 });
 
-const rows = [{ code: cls.name, sessionNumber: 4, endMs: finish, supply: true, done: 1, total: 2 }];
+const recentFinish = monday - 2 * day;
+const rows = [{ code: cls.name, sessionNumber: 4, endMs: recentFinish, supply: true, done: 1, total: 2 }];
 test('Chọn đúng buổi phụ trách, bỏ buổi tương lai và đã đủ, tính vắng ở Checkpoint', () => {
-  const attended = { status: 'ATTENDED', student: { fullName: 'Bí mật' } };
+  const attended = { status: 'ATTENDED', student: { id: 's1', fullName: 'Bí mật' } };
   const commented = { ...attended, comment: 'Đã xong' };
-  const absent = { status: 'ABSENT' };
-  const item = { ...cls, slots: [
-    { ...last, index: 3, studentAttendance: [commented, absent] },
-    { ...last, index: 4, studentAttendance: [commented, absent] },
-    { ...last, index: 5, studentAttendance: [attended, commented] },
+  const absent = { status: 'ABSENT', student: { id: 's2' } };
+  const recent = { ...last, date: new Date(recentFinish - 2*3600000).toISOString(), endTime: new Date(recentFinish).toISOString() };
+  const item = { ...cls, students: [{ student: { id: 's1' } }, { student: { id: 's2' } }], slots: [
+    { ...recent, index: 3, studentAttendance: [commented, absent] },
+    { ...recent, index: 4, studentAttendance: [commented, absent] },
+    { ...recent, index: 5, studentAttendance: [attended, { ...commented, student: { id: 's2' } }] },
     { ...last, index: 6, endTime: '2027-01-01T10:00:00Z', studentAttendance: [attended] }
   ] };
   assert.deepEqual(client.collectPendingRows(item, { isSupply: true, supplySessions: [4] }, monday), rows);
   const lec = client.collectPendingRows(item, { isSupply: false, otherSupplySessions: [4] }, monday);
   assert.deepEqual(lec.map(r => r.sessionNumber), [5]);
   assert.ok(!report.table(lec).includes('Bí mật'));
-  assert.throws(() => client.collectPendingRows(cls, { isSupply: false, otherSupplySessions: [] }, monday));
+  assert.deepEqual(client.collectPendingRows(cls, { isSupply: false, otherSupplySessions: [] }, monday), []);
+  assert.throws(() => client.collectPendingRows({ ...cls, slots: [{ ...recent, index: 1 }] }, { isSupply: false, otherSupplySessions: [] }, monday));
 });
 
 test('Mốc thứ Hai tính theo giờ Việt Nam', () => {
@@ -182,7 +185,8 @@ test('SEMIA15 chỉ phân công ở từng buổi, PTA30 dạy thay lần cuối
   assert.deepEqual(ui.classes.map(c => c.classCode), [pta.name, semia.name]);
   assert.equal(ui.classes.find(c => c.classCode === semia.name).isLec, true);
   const summary = await client.scanClasses({ now, report: { lec: true, supply: true } });
-  assert.ok(summary.rows.length && summary.rows.every(row => row.code === semia.name));
+  assert.ok(summary.rows.some(row => row.code === semia.name));
+  assert.ok(summary.rows.filter(row => row.code === pta.name).every(row => row.unmarked || row.needsVerification));
 });
 
 test('Hai mẫu HTML và logo nhúng, không chèn mã từ tên lớp', () => {
@@ -190,7 +194,7 @@ test('Hai mẫu HTML và logo nhúng, không chèn mã từ tên lớp', () => {
   const rows = [false,true].map(supply => ({ code: '<X>', sessionNumber: 3, endMs: monday-day, supply, done: 2, total: 4 }));
   const html = report.render(rows, opts).html;
   for (const part of ['LEC','Supply','width:50%', 'A &amp; B','&lt;X&gt;']) assert.ok(html.includes(part));
-  assert.match(report.render([],opts).html, /Bạn đã hoàn tất/);
+  assert.match(report.render([],opts).html, /Chưa phát hiện buổi thiếu/);
   const mime = Buffer.from(report.message('a@mindx.net.vn',rows,opts),'base64url').toString();
   assert.match(mime,/Content-ID: <logo@meohub>/);
   assert.match(Buffer.from(mime.split('base64\r\n\r\n')[1].split('--meohub')[0],'base64').toString(), /cid:logo@meohub/);

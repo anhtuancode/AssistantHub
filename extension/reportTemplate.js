@@ -7,14 +7,14 @@ globalThis.createReportTemplate = slot => {
   function table(rows) {
     const missing = rows.reduce((n, r) => n + r.total - r.done, 0);
     let text = 'Tuấn Mèo Hub • Báo cáo nhận xét\n\n' +
-      new Set(rows.map(r => r.code)).size + ' lớp · ' + rows.length + ' buổi · ' + missing + ' lượt nhận xét còn thiếu\n';
+      new Set(rows.map(r => r.code)).size + ' lớp · ' + rows.length + ' buổi · ' + missing + ' lượt cần kiểm tra\n';
     for (const supply of [false, true]) {
       const group = rows.filter(r => r.supply === supply).sort((a,b) => a.endMs - b.endMs);
       if (!group.length) continue;
       text += supply ? '\nDạy thay (Supply)\n' : '\nGiáo viên chính (LEC)\n';
       for (const r of group) {
         text += r.code + ' • B' + r.sessionNumber + ' • ' + formatDate(r.endMs) +
-          (r.unmarked ? ' • Chưa có điểm danh' : ' • Đã nhận xét ' + r.done + '/' + r.total) + '\n';
+          (r.unmarked ? ' • Chưa có điểm danh' : r.needsVerification ? ' • Cần đối chiếu dữ liệu' : ' • Đã nhận xét ' + r.done + '/' + r.total) + '\n';
       }
     }
     return text + '\nMở LMS: https://lms.mindx.edu.vn/admin/classes';
@@ -35,7 +35,7 @@ globalThis.createReportTemplate = slot => {
     const unmarked = rows.filter(r => r.unmarked).length;
     const subject = '[Tuấn Mèo Hub] ' + (test ? '[Gửi thử] ' : '') + 'Báo cáo nhận xét tuần ' + week;
     const grid = 'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
-    const metrics = [[new Set(rows.map(r => r.code)).size, 'Lớp cần xử lý'], [rows.length, 'Buổi cần xử lý'], [missing, 'Nhận xét thiếu']]
+    const metrics = [[new Set(rows.map(r => r.code)).size, 'Lớp cần xử lý'], [rows.length, 'Buổi cần xử lý'], [missing, 'Lượt cần kiểm tra']]
       .map(([n,label],i) => `<td width="33%" align="center" style="padding:16px 3px;${i ? 'border-left:1px solid #dfe6ee' : ''}">
         <b style="font-size:27px;color:${pending ? '#991b32' : '#087954'}">${n}</b><br>
         <span style="font-size:12px;color:#485770">${label}</span></td>`).join('');
@@ -44,7 +44,7 @@ globalThis.createReportTemplate = slot => {
       if (!group.length) return '';
       const lines = group.map(r => {
         const pct = r.total ? Math.min(100,Math.round(r.done * 100 / r.total)) : 0;
-        const progress = r.unmarked ? 'Chưa điểm danh' : `${r.done}/${r.total} đã nhận xét
+        const progress = r.unmarked ? 'Chưa điểm danh' : r.needsVerification ? 'Cần đối chiếu dữ liệu' : `${r.done}/${r.total} đã nhận xét
           <div style="margin-top:6px;background:#e7edf4;border-radius:4px">
           <div style="width:${pct}%;height:5px;font-size:1px;background:#168269;border-radius:4px"></div></div>`;
         return `<tr><td style="padding:13px 6px 13px 0;border-bottom:1px solid #e7edf4;word-break:break-word">
@@ -55,7 +55,7 @@ globalThis.createReportTemplate = slot => {
         <table ${grid} style="font:14px/1.55 Arial,sans-serif;color:#172945">${lines}</table>
         ${supply ? '<p style="font-size:13px;color:#586882">Buổi dạy thay tự ẩn sau 7 ngày kể từ khi kết thúc.</p>' : ''}`;
     }
-    const title = pending ? 'Bạn còn ' + rows.length + ' buổi cần xử lý' : 'Bạn đã hoàn tất nhận xét';
+    const title = pending ? 'Bạn còn ' + rows.length + ' buổi cần xử lý' : 'Chưa phát hiện buổi thiếu trong phạm vi quét';
     const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
       <body style="margin:0;background:#eef1f6"><table ${grid} bgcolor="#eef1f6"><tr><td align="center" style="padding:22px 8px">
       <table ${grid} bgcolor="#ffffff" style="max-width:600px;border-radius:16px;overflow:hidden;font:15px/1.55 Arial,sans-serif;color:#182c48">

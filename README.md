@@ -4,7 +4,7 @@
 
 # Tuấn Mèo Hub — MindX Teacher Assistant
 
-**Phiên bản 1.3.0 · Tiện ích Google Chrome · Manifest V3**
+**Phiên bản 1.5.6 · Tiện ích Google Chrome · Manifest V3**
 
 Tuấn Mèo Hub giúp giáo viên MindX xem lịch dạy, theo dõi tiến độ từng học viên, tìm buổi học còn thiếu nhận xét, soạn và duyệt nội dung trước khi lưu lên LMS. Bạn cũng có thể chuẩn bị tin nhắn Zalo, tra giáo trình, gửi khảo sát Teacher Point và theo dõi sản phẩm cuối khóa.
 
@@ -19,9 +19,11 @@ Tuấn Mèo Hub giúp giáo viên MindX xem lịch dạy, theo dõi tiến độ
 2. Mở `chrome://extensions` trong Chrome và bật **Developer mode** (Chế độ dành cho nhà phát triển).
 3. Nhấn **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục chứa cả [manifest.json](manifest.json) và [index.html](index.html).
 4. Ghim **Tuấn Mèo Hub** lên thanh công cụ, mở tiện ích rồi vào **Cấu hình**.
-5. Nhập email MindX và thông tin đăng nhập LMS. Nhấn **Mở trình duyệt & Đăng nhập LMS** và hoàn tất đăng nhập.
+5. Nhập email MindX và thông tin đăng nhập LMS. Nhấn **Kết nối MindX LMS** và hoàn tất đăng nhập nếu được yêu cầu.
 
 Bạn có thể dùng mã nguồn trực tiếp, không cần chạy máy chủ hay cài Node.js để sử dụng tiện ích.
+
+Sau lần kết nối có lưu phiên gia hạn, Hub tự đổi Firebase refresh token lấy JWT mới khi cần. Bạn có thể đóng tab LMS và tiếp tục đồng bộ lớp hoặc lưu nhận xét. Khi nâng cấp từ bản chỉ lưu JWT, kết nối LMS một lần để Hub ghi nhận thông tin gia hạn. Nút **Ngắt kết nối LMS** xóa phiên của Hub và dừng tự gia hạn.
 
 ### Cập nhật từ bản cũ
 
@@ -49,7 +51,7 @@ Lịch xuất là bản sao tại thời điểm xuất. Nếu LMS đổi lịch
 4. Đối chiếu kết quả với bài làm thực tế. Hub không tự lưu bản phân tích lên LMS. Đóng cửa sổ để kết thúc lượt xem.
 
 <a id="su-dung"></a>
-## Thao tác nhanh trong v1.3.0
+## Thao tác nhanh trong v1.5.6
 
 - Chọn một việc trên **Tổng quan** để đến lớp hoặc buổi tương ứng. Nút ở chân thanh bên giúp thu gọn menu.
 - Khi nhập ghi chú hoặc tóm tắt, Hub lưu nháp sau 350 ms tạm dừng và khi rời ô nhập. Kiểm tra trạng thái lưu trước khi đóng Hub.
@@ -125,7 +127,10 @@ Các tính năng trực tuyến kết nối trực tiếp tới dịch vụ tư�
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | [extension/background.js](extension/background.js) | Service worker điều phối yêu cầu từ giao diện và các tab LMS. |
-| [extension/lmsApiClient.js](extension/lmsApiClient.js), [extension/lmsQueries.js](extension/lmsQueries.js) | Phiên LMS, truy vấn GraphQL, phân công và kiểm tra ngữ cảnh khi đọc hoặc ghi. |
+| [extension/lmsApiClient.js](extension/lmsApiClient.js), [extension/lmsQueries.js](extension/lmsQueries.js) | Điều phối lớp, buổi, học viên, truy vấn và kiểm tra ngữ cảnh. |
+| [extension/auth/sessionManager.js](extension/auth/sessionManager.js), [extension/api/graphqlClient.js](extension/api/graphqlClient.js) | Phiên Firebase, gia hạn token và giao tiếp GraphQL. |
+| [extension/domain](extension/domain), [extension/services/commentService.js](extension/services/commentService.js) | Tính điểm, lịch dạy, phân vai và quy trình Fill dùng chung. |
+| [js/services/cacheManager.js](js/services/cacheManager.js) | Cache theo giáo viên, trạng thái lớp và danh sách buổi. |
 | [js/services/apiBridge.js](js/services/apiBridge.js), [js/services/classVisibility.js](js/services/classVisibility.js) | Giao tiếp với background, cache theo tài khoản và lớp, quy tắc hiển thị. |
 | [extension/weeklyReport.js](extension/weeklyReport.js), [extension/reportTemplate.js](extension/reportTemplate.js) | Lịch báo cáo, Gmail API và hai mẫu email HTML. |
 | [dashboard.js](js/tabs/dashboard.js), [calendar.js](js/tabs/calendar.js) | Tổng hợp công việc, hiển thị và xuất lịch. |
@@ -150,3 +155,35 @@ Hai lệnh đầu kiểm tra chức năng và các tình huống hồi quy. Lệ
 ---
 
 Phát triển bởi **Nguyễn Anh Tuấn**.
+
+### Độ tin cậy khi Fill
+
+- MeoHub đọc điểm danh trực tiếp từ LMS trước mỗi nhóm thao tác ghi. Học viên chưa điểm danh ở buổi thường vẫn có thể soạn nháp, nhưng cần cập nhật điểm danh trên LMS trước khi ghi.
+- Nhận xét thường và tóm tắt đã khớp với LMS sẽ không gửi mutation lại. Sau Fill, một truy vấn chung đối chiếu nhận xét và vùng điểm đã gửi. Thư và sản phẩm được kiểm tra thông qua phản hồi mutation.
+- Trạng thái lưu phân biệt xác nhận ghi, đối chiếu dữ liệu, lưu một phần và kết quả chưa xác định. Lần thử lại thư hoặc sản phẩm dùng dấu xác nhận theo đúng tài khoản, buổi, học viên và nội dung.
+- Bản nháp và tiến độ được lưu trên máy. Khi mất kết nối trong lúc ghi, cần đối chiếu LMS trước khi gửi lại thao tác chưa xác định.
+- Mật khẩu LMS chỉ dùng lúc kết nối và không lưu trong MeoHub. Cache danh sách lớp đang chạy có thời hạn 15 phút, cache lịch buổi học 30 phút.
+
+### v1.4.1 — kiểm soát thiếu nhận xét
+
+Dashboard liệt kê từng buổi cần kiểm tra, kể cả các buổi quá hạn cũ thuộc phạm vi đồng bộ. Không dùng dấu hoàn tất cục bộ làm bằng chứng LMS. Dữ liệu thiếu danh sách, điểm danh, nhận xét hoặc bằng chứng đánh giá được giữ trong danh sách cần kiểm tra. Checkpoint và Final cần đối chiếu chi tiết điểm, thư và sản phẩm. Mốc 24 giờ là giả định hiện tại, cần đối chiếu quy định MindX.
+
+### v1.5.0 — Nhật ký xác minh
+
+Trong v1.5.0, bộ quét nền mặc định bật, chạy mỗi 10 phút qua Chrome Alarms khi Chrome còn hoạt động, kể cả khi đã đóng tab MeoHub và LMS. Mốc cảnh báo là 6 giờ, 2 giờ, 30 phút và một lần mỗi ngày khi quá hạn; thông báo tổng hợp và badge trên icon extension. Khi Chrome khởi động lại, MeoHub quét ngay. Nếu phiên hết hạn hoặc LMS lỗi, dữ liệu cũ được đánh dấu chưa xác minh. Hạn 24 giờ sau khi kết thúc buổi vẫn là giả định cấu hình hiện tại, cần đối chiếu quy định MindX. Chrome có thể trì hoãn alarm hoặc thông báo khi máy ngủ, tắt trình duyệt hoặc chặn thông báo.
+
+Nhật ký lưu tối đa 1.500 sự kiện gần nhất theo tài khoản, chỉ lưu mã lớp, buổi, học viên, tên, thời gian, trạng thái ghi, đối chiếu và mã lỗi. Nội dung nhận xét, điểm số và thông tin xác thực không được lưu trong nhật ký. Các sự kiện bắt đầu, kết quả ghi, đọc lại hoặc đọc lại lỗi có cùng mã thao tác để đối soát. Nhật ký mới chỉ có dữ liệu từ v1.5.0.
+
+### v1.5.1 — Khắc phục cảnh báo Fill sai
+
+Ưu tiên các trạng thái nhận xét/gửi nhận xét từ LMS, sau đó dùng nội dung nhận xét thực tế làm căn cứ dự phòng. Chỉ xét học viên có dữ liệu điểm danh thuộc buổi học, không dùng danh sách lớp hiện tại để mở lại nghĩa vụ cũ. Học viên chưa điểm danh không được tính là thiếu nhận xét; buổi Checkpoint/Final có nhận xét hợp lệ không tự động bị đánh dấu thiếu do chưa kiểm tra mọi vùng điểm. Công việc cần xử lý và báo cáo tuần giới hạn 7 ngày gần nhất sau khi buổi kết thúc. Nhật ký cũ vẫn được giữ. Trạng thái hoàn thành không đổi đỏ chỉ vì cache đã cũ. Chuyển lớp từ cache được bảo vệ bằng bộ đếm phiên dùng chung, tránh báo sai ngữ cảnh khi tải học viên.
+
+Các trạng thái đã gửi/duyệt/nhận xét được lấy từ trường API hiện có và đối chiếu với logic bản cũ. Chưa xác minh trực tiếp tổ hợp trường tạo ô xanh dương của giao diện LMS trên dữ liệu thật. Hạn 24 giờ và cửa sổ theo dõi 7 ngày là cấu hình hiện tại.
+
+### v1.5.3 — Gỡ nhắc hạn Fill tự động
+
+Gỡ bộ quét hạn chạy nền, thông báo Chrome, badge cảnh báo và bảng nhắc hạn trên Dashboard. Danh sách công việc cần xử lý, lịch dạy, báo cáo tuần qua Gmail và nhật ký xác minh khi lưu LMS vẫn được hỗ trợ. Khi cập nhật, tiện ích dọn lịch quét cũ và dữ liệu của bộ nhắc hạn.
+
+### v1.5.5 — Điều hướng và kiểm tra an toàn
+
+Nút × thu gọn thanh điều hướng thành cột icon, giữ đủ chức năng và chế độ Dock. Tổng quan thể hiện phân công LEC/Supply, dữ liệu chưa đủ hoặc đã cũ và mở đúng buổi từ lịch. Sheet sản phẩm mới được tạo riêng tư; giáo viên quản lý chia sẻ trong Google Drive. MeoHub không tự xóa Sheet đã liên kết khi bấm tạo lại.

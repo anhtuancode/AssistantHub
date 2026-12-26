@@ -1,7 +1,7 @@
 /**
  * StorageService (ES Module)
  * Hợp nhất cấu hình vào chrome.storage.local, tự động migrate từ localStorage,
- * và mã hóa mật khẩu LMS + AI API Keys bằng Web Crypto API (AES-GCM 256-bit).
+ * và mã hóa AI API Keys bằng Web Crypto API (AES-GCM 256-bit).
  */
 
 export const STORAGE_KEYS = {
@@ -163,12 +163,11 @@ export async function decryptSecret(cipherText) {
 }
 
 export async function saveLmsConfig(config = {}) {
-  const encryptedPass = await encryptSecret(config.pass || '');
   const payload = {
     url: config.url || 'https://lms.mindx.edu.vn',
     email: config.email || '',
     name: config.name || '',
-    pass: encryptedPass
+    pass: ''
   };
   await chromeStorageSet(STORAGE_KEYS.LMS_CONFIG, payload);
   return payload;
@@ -184,12 +183,13 @@ export async function loadLmsConfig() {
   }
   if (!raw || typeof raw !== 'object') return null;
 
-  const plainPass = await decryptSecret(raw.pass || '');
+  if (raw.pass) await chromeStorageSet(STORAGE_KEYS.LMS_CONFIG, { ...raw, pass: '' });
+  try { localStorage.removeItem(STORAGE_KEYS.LMS_CONFIG); } catch (_) {}
   return {
     url: raw.url || 'https://lms.mindx.edu.vn',
     email: raw.email || '',
     name: raw.name || '',
-    pass: plainPass
+    pass: ''
   };
 }
 
