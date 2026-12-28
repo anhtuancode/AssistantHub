@@ -778,7 +778,7 @@ test('ROBOGEN Curriculum: loads all 14/14 sessions, registers in index.json, and
   assert.ok(s14.summary.includes('50%'));
 });
 
-// 45. KINDB Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND before PRE, Zalo report, Checkpoint 4/8 & KINDB -> KINDA -> KINDI -> PREB
+// 45. KINDB Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND before PRE, Zalo report, Checkpoint 5/9 & KINDB -> KINDA -> KINDI -> PREB
 test('KINDB Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, KIND before PRE, Zalo parentQuestions & roadmap', async () => {
   const store = {
     mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
@@ -928,17 +928,19 @@ test('KINDB Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, KIND bef
 
   assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDB02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
   assert.deepStrictEqual(geminiClient.classifyCourseType('PVT-ROB-KINDB01'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 4), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 8), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 5), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 4), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 8), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 5), true);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDB02', 9), true);
 
   const lmsClient = require(path.join(ROOT, 'extension/lmsApiClient.js'));
-  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 4), true);
-  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 8), true);
-  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 5), false);
+  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 4), false);
+  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 8), false);
+  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 5), true);
+  assert.strictEqual(lmsClient.isCheckpointSession('TK-KINDB02', 9), true);
 });
 
-// 46. KINDA Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 4/8 & KINDA -> KINDI
+// 46. KINDA Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 5/9 & KINDA -> KINDI
 test('KINDA Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo parentQuestions & roadmap', async () => {
   const store = {
     mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
@@ -1044,12 +1046,13 @@ test('KINDA Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo par
   const { geminiClient } = await import(geminiUrl);
 
   assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDA02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 4), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 8), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 5), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 4), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 8), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 5), true);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDA02', 9), true);
 });
 
-// 47. KINDI Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 4/8 & KINDI -> PREB
+// 47. KINDI Curriculum Test — 14/14 sessions, LEGO SPIKE Essential, KIND cluster, Zalo report, Checkpoint 5/9 & KINDI -> PREB
 test('KINDI Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo parentQuestions & roadmap KINDI -> PREB', async () => {
   const store = {
     mindx_lms_config: JSON.stringify({ name: 'Nguyễn Thảo Vy' })
@@ -1155,8 +1158,9 @@ test('KINDI Curriculum: loads 14/14 sessions, LEGO SPIKE Essential kit, Zalo par
   const { geminiClient } = await import(geminiUrl);
 
   assert.deepStrictEqual(geminiClient.classifyCourseType('TK-KINDI02'), { group: 'ROB', kit: 'LEGO SPIKE Essential' });
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 4), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 8), true);
-  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 5), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 4), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 8), false);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 5), true);
+  assert.strictEqual(geminiClient.isCheckpointSession('TK-KINDI02', 9), true);
 });
 

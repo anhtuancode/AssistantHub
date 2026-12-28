@@ -1351,12 +1351,26 @@ async function main() {
 
   });
 
+  function assertLegoSessions(check) {
+    for (const code of ['PVT-ROB-KINDB01', 'TK-KINDA02', 'ROB-KINDI03', 'ROB-LEGO01']) {
+      assert.strictEqual(check(code, '8'), false, code);
+      assert.strictEqual(check(code, 4), false, code);
+      assert.strictEqual(check(code, 5), true, code);
+      assert.strictEqual(check(code, 9), true, code);
+    }
+    assert.strictEqual(check('ROB-01', 8, 'Robotics Kinder Basic'), false);
+    assert.strictEqual(check('ROB-01', 8, 'LEGO SPIKE Essential'), false);
+    assert.strictEqual(check('ROB-01', 9, 'LEGO SPIKE Essential'), true);
+    assert.strictEqual(check('ROB-ARMA01', 8), true);
+  }
+
   // 32. Task 2: Checkpoint session detection (ROB & C4K incl. course prefixes), 2-decimal totalScore & Rank thresholds
   await runTest('Task 2 Checkpoint detection & scoring: ROB (4,8), C4K (5,9), 2-decimal totalScore (4.37 -> Rank A) & empty-area fallback', async () => {
     const client = require(path.join(ROOT, 'extension/lmsApiClient.js'));
 
     // Robotics (with and without explicit ROB) -> sessions 4, 8
     assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 4), true);
+    assertLegoSessions((...args) => client.isCheckpointSession(...args));
     assert.strictEqual(client.isCheckpointSession('PVT-ROB-ARMA26', 8), true);
     assert.strictEqual(client.isCheckpointSession('PVT-PREB01', 4), true);
     assert.strictEqual(client.isCheckpointSession('TK-SEMII02', 8), true);
@@ -2154,6 +2168,7 @@ async function main() {
     assert.strictEqual(classifyCourseGroup('UNKNOWN-01'), 'GENERAL');
 
     assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 4), true);
+    assertLegoSessions((...args) => isCheckpointSession(...args));
     assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 8), true);
     assert.strictEqual(isCheckpointSession('PVT-ROB-ARMA26', 5), false);
     assert.strictEqual(isCheckpointSession('QT-C4K-PTB12', 5), true);
@@ -3559,6 +3574,7 @@ async function main() {
 
     const balanced5 = { mode: 'custom', customCriteria: 'A, B, C, D, E', outputFormat: 'bullets', itemLength: 'balanced' };
     const detailed5 = { mode: 'custom', customCriteria: 'A, B, C, D, E', outputFormat: 'bullets', itemLength: 'detailed' };
+    assertLegoSessions((...args) => geminiClient.isCheckpointSession(...args));
     assert.strictEqual(geminiClient._getAdaptiveChunkLimit(balanced5), 12);
     assert.strictEqual(geminiClient._getAdaptiveChunkLimit(detailed5), 8);
     assert.strictEqual(geminiClient._splitTasksBalanced(new Array(12).fill({}), balanced5).length, 1, '12 students in balanced custom mode must fit in 1 request');
