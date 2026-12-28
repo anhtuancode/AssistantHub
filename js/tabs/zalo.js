@@ -482,7 +482,8 @@ export function buildZaloWelcomeContent({
   const isRobogen = /ROBOGEN/.test(upperCode) || upperCode === 'ROG' || /ROBOGEN/i.test(courseName);
   const isPtb = upperCode === 'PTB';
 
-  const checkpointText = (isCoding || isRobogen) ? 'Buổi 5 & Buổi 9' : 'Buổi 4 & Buổi 8';
+  const isLego = /(?:^|[^a-z])(?:lego|kinder|kind[bai]?)(?![a-z])/i.test([upperCode, courseName].join(' '));
+  const checkpointText = (isCoding || isRobogen || isLego) ? 'Buổi 5 & Buổi 9' : 'Buổi 4 & Buổi 8';
   const topics = getCourseTopicHighlights(course, 6);
   const topicsSuffix = topics.length > 0 ? ` (${topics.join(', ')}...)` : '';
 

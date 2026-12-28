@@ -315,7 +315,9 @@
       const upper = String(classCode || '').toUpperCase();
       const sNum = Number(sessionNumber);
       if (!Number.isFinite(sNum)) return false;
-      // ROBOGEN: Checkpoint ở Buổi 5 và Buổi 9 (khác các khóa Robotics còn lại là Buổi 4, 8)
+      // LEGO Kinder: Checkpoint 5, 9.
+      if (/(?:^|[^a-z])(?:lego|kinder|kind[bai]?)(?![a-z])/i.test([classCode, courseName].join(' '))) return sNum === 5 || sNum === 9;
+      // ROBOGEN: Checkpoint ở Buổi 5 và Buổi 9 (khác đa số khóa Robotics là Buổi 4, 8)
       if (isRobogenCourse(classCode, courseName)) return sNum === 5 || sNum === 9;
       const isRob = upper.includes('ROB') || /(?:^|[-_])(ROBOGEN|ROG|KINDB|KINDA|KINDI|KIND|PREB|PREA|PREI|ARMB|ARMA|ARMI|SEMIB|SEMIA|SEMII|PRE|ARM|SEMI)(?:\d|[-_]|$)/.test(upper);
       if (isRob) return sNum === 4 || sNum === 8;
