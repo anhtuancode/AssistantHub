@@ -6,7 +6,7 @@
 
 if (typeof importScripts === 'function') {
   try {
-    importScripts('lmsQueries.js', 'auth/sessionManager.js', 'api/graphqlClient.js', 'domain/grading.js', 'domain/schedule.js', 'domain/teacherRole.js', 'lmsApiClient.js', 'services/commentService.js', 'reportTemplate.js', 'weeklyReport.js');
+    importScripts('lmsQueries.js', 'auth/sessionManager.js', 'api/graphqlClient.js', 'domain/grading.js', 'domain/schedule.js', 'domain/teacherRole.js', 'lmsApiClient.js', 'services/fillJournal.js', 'services/commentService.js', 'reportTemplate.js', 'weeklyReport.js');
   } catch (error) {
     console.error('Không nạp được module nền của Hub', error.message);
   }
@@ -510,8 +510,11 @@ async function handleGetClasses(tab, filterStatus = 'running', searchKeyword = '
   return res;
 }
 
+const fillJournal = (typeof globalThis.createFillJournal === 'function' && chrome.storage?.local?.get && chrome.storage?.local?.set)
+  ? globalThis.createFillJournal({ storage: chrome.storage.local })
+  : null;
 const { runExclusiveWrite, saveCommentItem, verifyCommentResults, runFillBatch, isWriting, cancelFill, recordUnstarted } =
-  globalThis.createCommentService({ setState, appendLog });
+  globalThis.createCommentService({ setState, appendLog, journal: fillJournal });
 
 // Remove state left by the retired Fill deadline monitor on upgrade.
 chrome.runtime.onInstalled?.addListener(async ({ reason } = {}) => {
@@ -571,6 +574,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const data = await chrome.storage.local.get(LOG_STORAGE_KEY);
         const logs = Array.isArray(data[LOG_STORAGE_KEY]) ? data[LOG_STORAGE_KEY] : [];
         sendResponse({ success: true, logs: logs.slice(-limit) });
+        return;
+      }
+
+      if (type === 'API_FILL_JOURNAL') {
+        const auth = await globalThis.lmsApiClient?.getStoredAuth?.();
+        if (!fillJournal || !auth?.userId) {
+          sendResponse({ success: true, entries: [], dropped: 0 });
+          return;
+        }
+        const limit = Math.min(200, Math.max(1, Number(payload.limit) || 50));
+        const data = await fillJournal.read(auth.userId, {
+          classId: payload.classId || undefined,
+          slotId: payload.slotId || undefined,
+          studentId: payload.studentId || undefined,
+          limit
+        });
+        sendResponse({ success: true, entries: data.entries || [], dropped: data.dropped || 0 });
         return;
       }
 

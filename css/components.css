@@ -261,7 +261,7 @@ details[open]>summary {color:var(--accent-mindx)}
   .nav-btn {padding-block:8px}
 }
 @media(prefers-reduced-motion:reduce){
-  .card,.nav-btn,.btn,.class-card-item {transition:none}
+  .card,.nav-btn,.btn,.class-card-item,.toast-item,.ui-review-progress-fill,.mh-skeleton,.mh-loading-bar,.pulse-dot,.review-filter-pill {animation:none;transition:none}
 }
 
 .calendar-options {position:relative}

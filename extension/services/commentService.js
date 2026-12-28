@@ -272,96 +272,131 @@
         completedSteps++;
       }
 
-      for (let i = 0; i < students.length; i++) {
-        if (signal.aborted) {
-          await recordUnstarted(report.owner, payload, students.slice(i), 'CANCELLED');
-          report.endTime = new Date().toISOString();
-          await setState({ state: 'CANCELLED', currentTask: 'Đã hủy tiến trình', lastReport: report });
-          safePost({ type: 'CANCELLED', current: i, total: students.length, report });
-          return;
-        }
+      const concurrency = Number(payload.sessionNumber) === 14 ? 2 : 3;
+      const detailsByIndex = new Array(students.length);
+      const started = new Set();
+      let nextIdx = 0;
+      let authError = null;
+      let authErrObj = null;
 
-        const item = students[i];
-        const studentName = item.name || item.studentName;
-        const attendance = (item.attendance || '').toUpperCase();
-        const percent = Math.min(99, Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
+      api.beginBatchPersist?.();
+      try {
+        const workerCount = Math.min(concurrency, Math.max(1, students.length));
+        const workers = Array.from({ length: workerCount }, async () => {
+          while (nextIdx < students.length) {
+            if (signal.aborted || authError) break;
+            const i = nextIdx++;
+            if (signal.aborted || authError) break;
+            started.add(i);
 
-        safePost({
-          type: 'PROGRESS',
-          stage: 'STUDENT',
-          index: i,
-          current: i + 1,
-          total: students.length,
-          percent,
-          studentName
-        });
+            const item = students[i];
+            const studentName = item.name || item.studentName;
+            const attendance = (item.attendance || '').toUpperCase();
+            const percent = Math.min(99, Math.round((completedSteps / Math.max(1, totalSteps)) * 100));
 
-        if (!api.refreshAttendanceForWrite && attendance === 'ABSENT' && !item.checkpointData) {
-          report.skippedCount++;
-          const skipRes = { success: true, studentName, studentId: item.studentId || item.id, status: 'SKIPPED_ABSENT', message: 'Bỏ qua do học viên vắng mặt' };
-          report.details.push(skipRes);
-          await setState({ lastReport: report });
-          safePost({ type: 'ITEM_DONE', index: i, studentName, result: skipRes });
-          completedSteps++;
-          continue;
-        }
-
-        await setState({ lastReport: { ...report, pendingStudent: studentName, pendingStudentId: item.studentId || item.id } });
-        try {
-          const res = await saveCommentItem(api, payload, item);
-          if (res && res.success && ['SAVED', 'VERIFIED'].includes(res.status)) {
-            report.savedCount++;
-            if (res.verification === 'READ_BACK') report.verifiedCount++;
-          } else if (res && res.status && res.status.startsWith('SKIPPED')) {
-            report.skippedCount++;
-          } else {
-            report.failedCount++;
-          }
-          report.details.push({ ...(res || { studentName, status: 'FAILED', error: 'Không có phản hồi' }), studentId: item.studentId || item.id });
-          await setState({ lastReport: report });
-          safePost({ type: 'ITEM_DONE', index: i, studentName, result: res });
-        } catch (gqlErr) {
-          const code = gqlErr?.errorCode || gqlErr?.code || 'GRAPHQL_ERROR';
-          const isAuth = code === 'SESSION_EXPIRED' || code === 'TOKEN_EXPIRED';
-          await appendLog('ERROR', `[GraphQL] Lỗi lưu nhận xét (${studentName}): ${gqlErr.message}`);
-          report.failedCount++;
-          const errRes = {
-            success: false,
-            studentName,
-            studentId: item.studentId || item.id,
-            status: ['SAVE_UNVERIFIED', 'TIMEOUT', 'NETWORK_ERROR'].includes(code) ? 'UNVERIFIED' : 'FAILED',
-            code,
-            errorCode: code,
-            error: gqlErr.message,
-            message: gqlErr.message
-          };
-          report.details.push(errRes);
-          await setState({ lastReport: report });
-          safePost({ type: 'ITEM_DONE', index: i, studentName, result: errRes });
-
-          if (isAuth) {
-            await recordUnstarted(report.owner, payload, students.slice(i+1), code);
-            report.endTime = new Date().toISOString();
-            await setState({ state: 'SESSION_EXPIRED', currentTask: null, hasSavedSession: false, lastReport: report });
             safePost({
-              type: 'DONE',
-              savedCount: report.savedCount,
-              failedCount: report.failedCount,
-              result: {
+              type: 'PROGRESS',
+              stage: 'STUDENT',
+              index: i,
+              current: i + 1,
+              total: students.length,
+              percent,
+              studentName
+            });
+
+            if (!api.refreshAttendanceForWrite && attendance === 'ABSENT' && !item.checkpointData) {
+              report.skippedCount++;
+              const skipRes = { success: true, studentName, studentId: item.studentId || item.id, status: 'SKIPPED_ABSENT', message: 'Bỏ qua do học viên vắng mặt' };
+              detailsByIndex[i] = skipRes;
+              completedSteps++;
+              report.details = detailsByIndex.filter(Boolean);
+              await setState({ lastReport: report });
+              safePost({ type: 'ITEM_DONE', index: i, studentName, result: skipRes });
+              continue;
+            }
+
+            try {
+              const res = await saveCommentItem(api, payload, item);
+              if (res && res.success && ['SAVED', 'VERIFIED'].includes(res.status)) {
+                report.savedCount++;
+                if (res.verification === 'READ_BACK') report.verifiedCount++;
+              } else if (res && res.status && res.status.startsWith('SKIPPED')) {
+                report.skippedCount++;
+              } else {
+                report.failedCount++;
+              }
+              detailsByIndex[i] = { ...(res || { studentName, status: 'FAILED', error: 'Không có phản hồi' }), studentId: item.studentId || item.id };
+              completedSteps++;
+              report.details = detailsByIndex.filter(Boolean);
+              await setState({ lastReport: report });
+              safePost({ type: 'ITEM_DONE', index: i, studentName, result: res });
+            } catch (gqlErr) {
+              const code = gqlErr?.errorCode || gqlErr?.code || 'GRAPHQL_ERROR';
+              const isAuth = code === 'SESSION_EXPIRED' || code === 'TOKEN_EXPIRED';
+              await appendLog('ERROR', `[GraphQL] Lỗi lưu nhận xét (${studentName}): ${gqlErr.message}`);
+              report.failedCount++;
+              const errRes = {
                 success: false,
+                studentName,
+                studentId: item.studentId || item.id,
+                status: ['SAVE_UNVERIFIED', 'TIMEOUT', 'NETWORK_ERROR'].includes(code) ? 'UNVERIFIED' : 'FAILED',
                 code,
                 errorCode: code,
                 error: gqlErr.message,
-                message: gqlErr.message,
-                report
+                message: gqlErr.message
+              };
+              detailsByIndex[i] = errRes;
+              completedSteps++;
+              report.details = detailsByIndex.filter(Boolean);
+              await setState({ lastReport: report });
+              safePost({ type: 'ITEM_DONE', index: i, studentName, result: errRes });
+
+              if (isAuth && !authError) {
+                authError = code;
+                authErrObj = gqlErr;
+                break;
               }
-            });
-            return;
+            }
           }
-        }
-        completedSteps++;
+        });
+
+        await Promise.all(workers);
+      } finally {
+        await api.flushSessionContext?.().catch(() => {});
       }
 
+      const unstarted = students.filter((_s, idx) => !started.has(idx));
+      report.details = detailsByIndex.filter(Boolean);
+
+      if (authError) {
+        if (unstarted.length) await recordUnstarted(report.owner, payload, unstarted, authError);
+        report.endTime = new Date().toISOString();
+        await setState({ state: 'SESSION_EXPIRED', currentTask: null, hasSavedSession: false, lastReport: report });
+        safePost({
+          type: 'DONE',
+          savedCount: report.savedCount,
+          failedCount: report.failedCount,
+          result: {
+            success: false,
+            code: authError,
+            errorCode: authError,
+            error: authErrObj?.message || 'Phiên đăng nhập đã hết hạn.',
+            message: authErrObj?.message || 'Phiên đăng nhập đã hết hạn.',
+            report
+          }
+        });
+        return;
+      }
+
+      if (signal.aborted) {
+        if (unstarted.length) await recordUnstarted(report.owner, payload, unstarted, 'CANCELLED');
+        report.endTime = new Date().toISOString();
+        await setState({ state: 'CANCELLED', currentTask: 'Đã hủy tiến trình', lastReport: report });
+        safePost({ type: 'CANCELLED', current: started.size, total: students.length, report });
+        return;
+      }
+
+      report.details = detailsByIndex;
       await verifyCommentResults(api, payload, report.details);
       report.readBackCount = report.details.filter(item => ['READ_BACK', 'EVALUATION_READ_BACK'].includes(item.verification)).length;
       report.verifiedCount = report.readBackCount;

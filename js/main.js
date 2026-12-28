@@ -1,13 +1,13 @@
 import { initWeeklyReport } from './tabs/weeklyReport.js';
 import { apiRequest, getCachedClasses } from './services/apiBridge.js';
 /**
- * MindX Assistant — Teacher Automation v1.5.5
+ * MindX Assistant — Teacher Automation v1.5.6
  * Main Application Orchestrator (ES Module)
  */
 
 import { initConfigTab, connectLmsInteractive, renderLmsAccountCard, getLmsConfig } from './tabs/config.js';
 import { saveLmsConfig } from './services/storageService.js';
-import { initClassesTab, openScheduledClass, preloadClassesTab, reloadClassesAfterLogin, handleSyncClasses } from './tabs/classes.js';
+import { initClassesTab, openScheduledClass, reloadClassesAfterLogin, handleSyncClasses } from './tabs/classes.js';
 import { activeReportContext, flushDraft, initStudentsTab, cleanupExpiredSessionDrafts } from './tabs/students.js';
 import { initReviewTab, setReviewData } from './tabs/review.js';
 
@@ -58,7 +58,7 @@ const TAB_METADATA = {
 
 export function switchTab(tabId, params = null) {
   if (!TAB_METADATA[tabId]) return;
-  if (activeTab === 'tab-students') flushDraft();
+  if (activeTab === 'tab-students' || activeTab === 'tab-review') flushDraft();
   activeTab = tabId;
 
   // Cập nhật trạng thái sidebar buttons
@@ -86,6 +86,9 @@ export function switchTab(tabId, params = null) {
     topbarEl.style.display = isStudentsTab ? 'none' : 'flex';
   }
   if (titleEl) titleEl.textContent = TAB_METADATA[tabId].title;
+  if (typeof document !== 'undefined') {
+    document.title = `${TAB_METADATA[tabId].title} — Tuấn Mèo Hub`;
+  }
   if (subEl) {
     subEl.textContent = TAB_METADATA[tabId].subtitle;
     subEl.style.display = isCurrTab ? 'none' : 'block';
@@ -138,7 +141,6 @@ document.addEventListener('DOMContentLoaded', () => {
     setReviewData(null, null, '', []);
     await reloadClassesAfterLogin();
   });
-  preloadClassesTab();
 
   // Gắn sự kiện chuyển tab trên Sidebar
   document.querySelectorAll('.nav-btn').forEach(btn => {

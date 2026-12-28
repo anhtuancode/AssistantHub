@@ -184,8 +184,11 @@ class GeminiClient {
     try {
       let rawList = [];
       if (cfg.type === 'gemini') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
-        const response = await this._fetchWithTimeout(url, { method: 'GET' }, 12000);
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models';
+        const response = await this._fetchWithTimeout(url, {
+          method: 'GET',
+          headers: { 'x-goog-api-key': cleanKey }
+        }, 12000);
         const data = await response.json().catch(() => null);
         if (!response.ok || !data) {
           return { success: false, error: data?.error?.message || `HTTP ${response.status}`, models: [] };
@@ -246,6 +249,11 @@ class GeminiClient {
       return requestedModel;
     }
     if (provider === 'gemini') {
+      const cleanKey = String(apiKey || '').trim();
+      const fetched = this._modelsCache.get(`gemini:${cleanKey}`);
+      if (fetched?.models?.length && Date.now() - fetched.fetchedAt < 10 * 60 * 1000) {
+        return pickBestEconomicalModel('gemini', fetched.models);
+      }
       const listRes = await this.listModels(apiKey);
       if (listRes.success && listRes.recommendedModel) {
         return listRes.recommendedModel;
@@ -350,7 +358,15 @@ class GeminiClient {
   _getFallbackModelCandidates(providerId, primaryModel) {
     const cfg = getProviderConfig(providerId);
     const priorityList = Array.isArray(cfg.priorityModels) ? cfg.priorityModels : [];
-    const cachedModels = this._modelsCache.get(cfg.id)?.models || [];
+    let cachedModels = this._modelsCache.get(cfg.id)?.models || [];
+    if (!cachedModels.length) {
+      for (const [k, v] of this._modelsCache.entries()) {
+        if (k.startsWith(`${cfg.id}:`) && Array.isArray(v?.models) && v.models.length > 0) {
+          cachedModels = v.models;
+          break;
+        }
+      }
+    }
     const cachedIds = cachedModels.map(m => m && m.id).filter(Boolean);
     const pool = [...priorityList, ...cachedIds];
     const uniqueFallbacks = pool.filter((m, idx) => m && m !== primaryModel && pool.indexOf(m) === idx);
@@ -620,6 +636,97 @@ class GeminiClient {
       items.set(id, { comment: out, done });
     }
     return items;
+  }
+
+  _createIncrementalStreamExtractor(idToBatchMap = null) {
+    let scanPos = 0;
+    const completed = new Map();
+    const lastEmitted = new Map();
+
+    const resolveBatchId = (rawKey) => {
+      if (rawKey === null || rawKey === undefined) return null;
+      const keyStr = String(rawKey);
+      if (idToBatchMap && idToBatchMap.has(keyStr)) return idToBatchMap.get(keyStr);
+      const num = Number(keyStr);
+      return Number.isFinite(num) ? num : null;
+    };
+
+    const decodeJsonStringAt = (text, startIdx) => {
+      let i = startIdx;
+      let out = '';
+      let done = false;
+      while (i < text.length) {
+        const ch = text[i];
+        if (ch === '"') {
+          done = true;
+          i++;
+          break;
+        }
+        if (ch === '\\') {
+          if (i + 1 >= text.length) break;
+          const next = text[i + 1];
+          if (next === 'n') { out += '\n'; i += 2; continue; }
+          if (next === 'r') { out += '\r'; i += 2; continue; }
+          if (next === 't') { out += '\t'; i += 2; continue; }
+          if (next === '"' || next === '\\' || next === '/') { out += next; i += 2; continue; }
+          if (next === 'u' && i + 5 < text.length) {
+            const hex = text.slice(i + 2, i + 6);
+            if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+              out += String.fromCharCode(parseInt(hex, 16));
+              i += 6;
+              continue;
+            }
+          }
+          out += next;
+          i += 2;
+          continue;
+        }
+        out += ch;
+        i++;
+      }
+      return { value: out, done, endPos: i };
+    };
+
+    return {
+      get scanPos() { return scanPos; },
+      get completedCount() { return completed.size; },
+      feed(rawText = '') {
+        const text = String(rawText || '');
+        const updates = [];
+        if (scanPos >= text.length) return updates;
+
+        const idRe = /"(?:studentId|id)"\s*:\s*(?:"([^"]+)"|(\d+))/g;
+        idRe.lastIndex = scanPos;
+        let match;
+        while ((match = idRe.exec(text)) !== null) {
+          const rawKey = match[1] !== undefined ? match[1] : match[2];
+          const batchId = resolveBatchId(rawKey);
+          const afterIdIdx = match.index + match[0].length;
+          const slice = text.slice(afterIdIdx);
+          const commentKey = /"comment"\s*:\s*"/.exec(slice);
+          if (!commentKey) break;
+
+          const valueStart = afterIdIdx + commentKey.index + commentKey[0].length;
+          const decoded = decodeJsonStringAt(text, valueStart);
+          if (batchId !== null) {
+            const prev = lastEmitted.get(batchId);
+            const newlyDone = decoded.done && !completed.has(batchId);
+            if (prev !== decoded.value || newlyDone) {
+              lastEmitted.set(batchId, decoded.value);
+              if (decoded.done) completed.set(batchId, decoded.value);
+              updates.push({ batchId, comment: decoded.value, done: decoded.done });
+            }
+          }
+          if (decoded.done) {
+            scanPos = decoded.endPos;
+            idRe.lastIndex = scanPos;
+          } else {
+            break;
+          }
+        }
+        return updates;
+      }
+    };
   }
 
   _buildLessonContextBlock(lessonData) {
@@ -1064,9 +1171,10 @@ Quy tắc: Không chèn tên học viên, chỉ xưng "con"/"Con", không sao ch
     const lastEmittedText = new Map();
     const completedIds = new Set();
 
-    const emitStreamingUpdates = (rawText) => {
-      const extracted = this._extractNdjsonAndJsonItems(rawText, idToBatchMap);
-      for (const [id, info] of extracted.entries()) {
+    const emitStreamingUpdates = (rawText, extractor) => {
+      const updates = extractor.feed(rawText);
+      for (const info of updates) {
+        const id = info.batchId;
         const task = taskByBatchId.get(id);
         if (!task) continue;
         const prev = lastEmittedText.get(id);
@@ -1138,6 +1246,7 @@ ${JSON.stringify(compactStudents)}`);
       for (let mIdx = 0; mIdx < candidates.length; mIdx++) {
         const targetModel = candidates[mIdx];
         chunkRawText = '';
+        const streamExtractor = this._createIncrementalStreamExtractor(idToBatchMap);
         try {
           if (isOpenAiCompat) {
             chunkRawText = await this._callOpenAICompatible({
@@ -1149,10 +1258,10 @@ ${JSON.stringify(compactStudents)}`);
               maxTokens: Math.min(8192, Math.max(1536, chunk.length * 420)),
               temperature: 0.8,
               stream: true,
-              onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated),
+              onChunk: (_delta, accumulated) => emitStreamingUpdates(accumulated, streamExtractor),
               timeoutMs: 45000
             });
-            emitStreamingUpdates(chunkRawText);
+            emitStreamingUpdates(chunkRawText, streamExtractor);
           } else {
             const generationConfig = this._buildGenerationConfig(targetModel, Math.min(8192, Math.max(2048, chunk.length * 450)), {
               responseMimeType: 'application/json',
@@ -1225,7 +1334,7 @@ ${JSON.stringify(compactStudents)}`);
                     const partText = parsedChunk?.candidates?.[0]?.content?.parts?.[0]?.text || '';
                     if (partText) {
                       chunkRawText += partText;
-                      emitStreamingUpdates(chunkRawText);
+                      emitStreamingUpdates(chunkRawText, streamExtractor);
                     }
                   } catch (_) {}
                 }
@@ -1237,7 +1346,7 @@ ${JSON.stringify(compactStudents)}`);
               } else {
                 chunkRawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
               }
-              emitStreamingUpdates(chunkRawText);
+              emitStreamingUpdates(chunkRawText, streamExtractor);
             }
           }
 
@@ -1399,7 +1508,7 @@ ${JSON.stringify(compactStudents)}`);
     const { strengths, improvements } = this._splitNoteTokens(note);
     const v = Math.abs(Number(studentIndex) || 0) % 8;
 
-    const cfg = resolveStyleConfigForCourse(styleConfig, this.classifyCourseType(classCode).group);
+    const cfg = resolveStyleConfigForCourse(styleConfig, (courseType && courseType.group) || this.classifyCourseType(title).group);
     if (cfg.mode === 'custom') {
       const criteria = parseCustomCriteria(cfg.customCriteria);
       if (criteria.length > 0) {

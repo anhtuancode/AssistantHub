@@ -27,6 +27,23 @@ const {
 } = createCacheManager({ visibleClasses, getGeneration: () => loginGeneration });
 export { getCachedClasses, setCachedClasses, getCachedSessions, getCachedSessionsBatch, setCachedSessions };
 
+export async function clearLocalCaches() {
+  await pruneSessions(true).catch(() => {});
+  inFlightClassesRequests.clear();
+  try {
+    await globalThis.chrome?.storage?.local?.remove?.([
+      CLASSES_CACHE_KEY,
+      `${CLASSES_CACHE_KEY}:finished`,
+      `${CLASSES_CACHE_KEY}:search`,
+      SESSIONS_CACHE_KEY
+    ]);
+  } catch (_) {}
+  if (curriculumService && typeof curriculumService === 'object') {
+    curriculumService.allCoursesData = null;
+  }
+  return { success: true };
+}
+
 let batchQueue = Promise.resolve();
 async function readSessionsBatch(ids, refresh, generation, partial = false) {
   const result = new Map();
@@ -486,6 +503,16 @@ export async function apiRequest(endpoint, options = {}) {
     if (path === '/api/automation/logs' && method === 'GET') {
       const limit = parseInt(url.searchParams.get('limit'), 10) || 100;
       return normalizeApiResponse(await sendToBackground('API_LOGS', { limit }), 'background');
+    }
+    if (path === '/api/automation/fill-journal' && method === 'GET') {
+      const limit = parseInt(url.searchParams.get('limit'), 10) || 50;
+      const classId = url.searchParams.get('classId') || '';
+      const slotId = url.searchParams.get('slotId') || '';
+      const studentId = url.searchParams.get('studentId') || '';
+      return normalizeApiResponse(
+        await sendToBackground('API_FILL_JOURNAL', { limit, classId, slotId, studentId }),
+        'background'
+      );
     }
 
     // --- AI Multi-Provider Routes ---

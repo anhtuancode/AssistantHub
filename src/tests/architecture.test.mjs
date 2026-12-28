@@ -123,3 +123,103 @@ test('Sheet mới riêng tư và yêu cầu tạo lại không xóa Sheet đã l
   assert.equal(existing.spreadsheetId, created.spreadsheetId);
   assert.equal(calls.length, 3);
 });
+
+test('background.js nạp services/fillJournal.js và truyền journal vào commentService khi có storage.local', () => {
+  const bgSource = fs.readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8');
+  assert.ok(bgSource.includes("'services/fillJournal.js'"));
+  assert.ok(bgSource.includes('createFillJournal'));
+  assert.ok(bgSource.includes('journal: fillJournal'));
+});
+
+test('executeFillBatch chạy song song có giới hạn, giữ đúng thứ tự report.details và gọi begin/flushSessionContext đúng 1 lần', async () => {
+  const { default: createCommentService } = await import('../../extension/services/commentService.js');
+  const events = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let beginCalls = 0;
+  let flushCalls = 0;
+
+  const delays = { a: 45, b: 10, c: 25, d: 5 };
+  globalThis.lmsApiClient = {
+    beginBatchPersist() { beginCalls++; },
+    async flushSessionContext() { flushCalls++; },
+    async saveSingleComment({ studentId, commentText }) {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise(r => setTimeout(r, delays[studentId] || 5));
+      inFlight--;
+      return { success: true, status: 'VERIFIED', studentId, savedContent: commentText };
+    },
+    async verifySavedComments(_expected, items) {
+      return items.map(item => ({ studentId: item.studentId, verified: true }));
+    }
+  };
+
+  let state;
+  const service = createCommentService({ setState: async patch => { state = { ...state, ...patch }; }, appendLog: async () => {} });
+  await service.runFillBatch({
+    classId: 'C1',
+    slotId: 'S1',
+    sessionNumber: 3,
+    students: [
+      { id: 'a', name: 'A', comment: 'cA' },
+      { id: 'b', name: 'B', comment: 'cB' },
+      { id: 'c', name: 'C', comment: 'cC' },
+      { id: 'd', name: 'D', comment: 'cD' }
+    ]
+  }, new AbortController(), ev => events.push(ev));
+
+  assert.equal(beginCalls, 1);
+  assert.equal(flushCalls, 1);
+  assert.ok(maxInFlight > 1 && maxInFlight <= 3, `Expected concurrency in (1,3], got ${maxInFlight}`);
+  assert.deepEqual(state.lastReport.details.map(d => d.studentId), ['a', 'b', 'c', 'd']);
+  const done = events.find(e => e.type === 'DONE');
+  assert.equal(done.result.success, true);
+  assert.equal(done.savedCount, 4);
+});
+
+test('executeFillBatch dừng sạch khi gặp TOKEN_EXPIRED và gọi flushSessionContext', async () => {
+  const { default: createCommentService } = await import('../../extension/services/commentService.js');
+  const events = [];
+  let flushCalls = 0;
+  let calledIds = [];
+
+  globalThis.lmsApiClient = {
+    beginBatchPersist() {},
+    async flushSessionContext() { flushCalls++; },
+    async saveSingleComment({ studentId }) {
+      calledIds.push(studentId);
+      const err = new Error('Token expired');
+      err.errorCode = 'TOKEN_EXPIRED';
+      throw err;
+    }
+  };
+
+  let state;
+  const service = createCommentService({ setState: async patch => { state = { ...state, ...patch }; }, appendLog: async () => {} });
+  await service.runFillBatch({
+    classId: 'C1',
+    slotId: 'S1',
+    sessionNumber: 14,
+    students: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, comment: `c${i}` }))
+  }, new AbortController(), ev => events.push(ev));
+
+  assert.equal(flushCalls, 1);
+  assert.equal(state.state, 'SESSION_EXPIRED');
+  assert.ok(calledIds.length < 6, 'Should stop starting remaining students after TOKEN_EXPIRED');
+  const done = events.find(e => e.type === 'DONE');
+  assert.equal(done.result.code, 'TOKEN_EXPIRED');
+  assert.equal(done.result.success, false);
+});
+
+test('P3: background.js cung cấp API_FILL_JOURNAL theo tài khoản và apiBridge.js có route + clearLocalCaches', () => {
+  const bgSource = fs.readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8');
+  assert.ok(bgSource.includes("type === 'API_FILL_JOURNAL'"));
+  assert.ok(bgSource.includes('fillJournal.read(auth.userId'));
+  assert.ok(bgSource.includes('if (!fillJournal || !auth?.userId)'));
+
+  const bridgeSource = fs.readFileSync(new URL('../../js/services/apiBridge.js', import.meta.url), 'utf8');
+  assert.ok(bridgeSource.includes("path === '/api/automation/fill-journal'"));
+  assert.ok(bridgeSource.includes('export async function clearLocalCaches()'));
+});
+

@@ -5,14 +5,22 @@
 
 import { toast, showConfirm } from '../services/toast.js';
 import { ICONS } from '../services/icons.js';
-import { apiRequest } from '../services/apiBridge.js';
+import { apiRequest, clearLocalCaches } from '../services/apiBridge.js';
 import {
   migrateFromLocalStorageOnce,
   saveLmsConfig,
   loadLmsConfig,
   saveAiConfig,
-  loadAiConfig
+  loadAiConfig,
+  chromeStorageSet
 } from '../services/storageService.js';
+import {
+  exportPreferencesSnapshot,
+  validateBackupPayload,
+  restorePreferencesSnapshot,
+  collectStorageStats,
+  formatDiagnosticsReport
+} from '../services/backupService.js';
 import {
   CUSTOM_CRITERIA_TEMPLATES,
   DEFAULT_COMMENT_STYLE_CONFIG,
@@ -35,8 +43,12 @@ const DEFAULT_PROVIDER_MODELS = { gemini: 'auto', openai: 'auto', groq: 'auto', 
 
 let currentCommentStyleConfig = { ...DEFAULT_COMMENT_STYLE_CONFIG };
 let isCommentStyleBound = false;
+let isDiagnosticsBound = false;
 let manualProviderSelected = false;
 let autoFetchTimer = null;
+let aiKeyPersistTimer = null;
+let criteriaSaveTimer = null;
+let lastDiagnosticsData = { journalEntries: [], journalDropped: 0, logs: [] };
 let aiState = {
   provider: 'gemini',
   apiKeys: { ...DEFAULT_API_KEYS },
@@ -148,6 +160,7 @@ export async function initConfigTab() {
   }
   renderCommentStyleUI();
   bindCommentStyleEvents();
+  bindDiagnosticsAndBackupEvents();
 }
 
 function getInitials(name = '', email = '') {
@@ -359,6 +372,8 @@ function bindConfigEvents() {
       const isPass = geminiKeyInp.type === 'password';
       geminiKeyInp.type = isPass ? 'text' : 'password';
       toggleGeminiKey.innerHTML = isPass ? ICONS.eyeOff(16) : ICONS.eye(16);
+      toggleGeminiKey.setAttribute('aria-pressed', String(isPass));
+      toggleGeminiKey.setAttribute('aria-label', isPass ? 'Ẩn API Key' : 'Hiện API Key');
     };
   }
 
@@ -393,7 +408,7 @@ function bindConfigEvents() {
       nameInp.select();
     });
     nameInp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         commitTeacherName();
       } else if (e.key === 'Escape') {
@@ -472,6 +487,10 @@ function bindConfigEvents() {
 
     const activeProvider = aiState.provider || 'gemini';
     aiState.apiKeys[activeProvider] = cleanKey;
+    if (aiKeyPersistTimer) {
+      clearTimeout(aiKeyPersistTimer);
+      aiKeyPersistTimer = null;
+    }
     persistAiConfig();
 
     if (autoFetchTimer) clearTimeout(autoFetchTimer);
@@ -509,7 +528,11 @@ function bindConfigEvents() {
     geminiKeyInp.addEventListener('input', () => {
       const activeProvider = aiState.provider || 'gemini';
       aiState.apiKeys[activeProvider] = geminiKeyInp.value.trim();
-      persistAiConfig();
+      if (aiKeyPersistTimer) clearTimeout(aiKeyPersistTimer);
+      aiKeyPersistTimer = setTimeout(() => {
+        aiKeyPersistTimer = null;
+        persistAiConfig();
+      }, 250);
     });
 
     geminiKeyInp.addEventListener('paste', () => {
@@ -573,7 +596,7 @@ function bindConfigEvents() {
     disconnectLms.onclick = async () => {
       if (btnLoginLms?.disabled) return;
       const confirmed = await showConfirm('Xóa phiên và token gia hạn trong MeoHub? Bạn sẽ cần kết nối lại để đồng bộ LMS.', {
-        title: 'Ngắt kết nối MindX LMS', confirmText: 'Ngắt kết nối', cancelText: 'Hủy'
+        title: 'Ngắt kết nối MindX LMS', confirmText: 'Ngắt kết nối', cancelText: 'Hủy', danger: true
       });
       if (!confirmed) return;
       disconnectLms.disabled = true;
@@ -731,6 +754,10 @@ function bindCommentStyleEvents() {
 
   if (criteriaArea) {
     const handleCriteriaSave = async () => {
+      if (criteriaSaveTimer) {
+        clearTimeout(criteriaSaveTimer);
+        criteriaSaveTimer = null;
+      }
       currentCommentStyleConfig = await saveCommentStyleConfig({
         ...currentCommentStyleConfig,
         mode: 'custom',
@@ -745,7 +772,13 @@ function bindCommentStyleEvents() {
       }
       showStyleSavedBadge();
     };
-    criteriaArea.addEventListener('input', handleCriteriaSave);
+    criteriaArea.addEventListener('input', () => {
+      if (criteriaSaveTimer) clearTimeout(criteriaSaveTimer);
+      criteriaSaveTimer = setTimeout(() => {
+        criteriaSaveTimer = null;
+        handleCriteriaSave().catch(() => {});
+      }, 300);
+    });
     criteriaArea.addEventListener('change', handleCriteriaSave);
   }
 
@@ -779,6 +812,10 @@ function bindCommentStyleEvents() {
 
   if (btnSaveStyle) {
     btnSaveStyle.addEventListener('click', async () => {
+      if (criteriaSaveTimer) {
+        clearTimeout(criteriaSaveTimer);
+        criteriaSaveTimer = null;
+      }
       const latestCriteria = criteriaArea ? criteriaArea.value : currentCommentStyleConfig.customCriteria;
       const selectedFormat = (radioBullets && radioBullets.checked) ? 'bullets' : 'paragraph';
       const selectedLength = (radioLenShort && radioLenShort.checked)
@@ -794,6 +831,264 @@ function bindCommentStyleEvents() {
       renderCommentStyleUI();
       showStyleSavedBadge();
       toast.success('Đã lưu cấu hình tiêu chí nhận xét AI!');
+    });
+  }
+}
+
+function renderStorageStatsUI() {
+  const el = document.getElementById('cfg-storage-summary');
+  if (!el) return null;
+  const stats = collectStorageStats({
+    localStorageObj: typeof localStorage !== 'undefined' ? localStorage : null
+  });
+  el.textContent = `Tổng ${stats.totalKeys} khóa (~${stats.approxKb} KB) • Bản nháp: ${stats.activeDrafts} đang mở, ${stats.savedDrafts} đã lưu, ${stats.expiredDrafts} hết hạn • Tùy chỉnh giáo trình/SB: ${stats.overrideKeys}`;
+  return stats;
+}
+
+function formatJournalTimestamp(ts) {
+  if (!ts) return '--:--';
+  const d = new Date(ts);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function renderFillJournalUI(entries = [], dropped = 0) {
+  const container = document.getElementById('cfg-fill-journal-list');
+  if (!container) return;
+  container.textContent = '';
+
+  if (!Array.isArray(entries) || entries.length === 0) {
+    const empty = document.createElement('div');
+    empty.textContent = 'Chưa có lịch sử lưu nhận xét nào cho tài khoản hiện tại.';
+    container.appendChild(empty);
+    return;
+  }
+
+  if (dropped > 0) {
+    const note = document.createElement('div');
+    note.className = 'text-muted';
+    note.textContent = `(Đã tự động xoay vòng ${dropped} bản ghi cũ nhất)`;
+    container.appendChild(note);
+  }
+
+  for (const row of entries) {
+    const item = document.createElement('div');
+    item.className = 'diag-journal-row';
+
+    const main = document.createElement('span');
+    main.className = 'diag-journal-main';
+    const sessionPart = row.sessionNumber ? ` • B${row.sessionNumber}` : '';
+    main.textContent = `${row.classCode || row.classId || '-'}${sessionPart} — ${row.studentName || row.studentId || '-'}`;
+
+    const meta = document.createElement('span');
+    meta.className = 'diag-journal-meta';
+
+    const statusTag = document.createElement('span');
+    const statusText = String(row.status || row.phase || 'UNKNOWN').toUpperCase();
+    const isOk = /VERIFIED|SAVED|SUCCESS|OK/.test(statusText);
+    const isErr = /ERROR|FAIL|TIMEOUT|UNVERIFIED/.test(statusText);
+    statusTag.className = `tag ${isOk ? 'tag-green' : (isErr ? 'tag-red' : 'tag-gray')}`;
+    statusTag.textContent = row.errorCode ? `${statusText} (${row.errorCode})` : statusText;
+
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = formatJournalTimestamp(row.at);
+
+    meta.appendChild(statusTag);
+    meta.appendChild(timeSpan);
+    item.appendChild(main);
+    item.appendChild(meta);
+    container.appendChild(item);
+  }
+}
+
+function renderSystemLogsUI(logs = []) {
+  const codeEl = document.getElementById('cfg-system-logs-code');
+  if (!codeEl) return;
+  if (!Array.isArray(logs) || logs.length === 0) {
+    codeEl.textContent = '(Chưa có nhật ký hoạt động nền)';
+    return;
+  }
+  codeEl.textContent = logs
+    .map(entry => (typeof entry === 'string'
+      ? entry
+      : `[${entry?.time || '--:--:--'}] [${entry?.level || 'INFO'}] ${entry?.message || ''}`))
+    .join('\n');
+}
+
+async function loadDiagnosticsData({ silent = true } = {}) {
+  renderStorageStatsUI();
+  try {
+    const [journalRes, logsRes] = await Promise.all([
+      apiRequest('/api/automation/fill-journal?limit=30').catch(() => ({ success: false, entries: [], dropped: 0 })),
+      apiRequest('/api/automation/logs?limit=60').catch(() => ({ success: false, logs: [] }))
+    ]);
+    const journalEntries = Array.isArray(journalRes?.entries) ? journalRes.entries : [];
+    const journalDropped = Number(journalRes?.dropped || 0);
+    const logs = Array.isArray(logsRes?.logs) ? logsRes.logs : [];
+    lastDiagnosticsData = { journalEntries, journalDropped, logs };
+    renderFillJournalUI(journalEntries, journalDropped);
+    renderSystemLogsUI(logs);
+    if (!silent) toast.success('Đã cập nhật nhật ký hệ thống.');
+  } catch (err) {
+    if (!silent) toast.error(`Không tải được nhật ký: ${err.message}`);
+  }
+}
+
+function bindDiagnosticsAndBackupEvents() {
+  if (isDiagnosticsBound) return;
+  isDiagnosticsBound = true;
+
+  const detailsCard = document.getElementById('card-diagnostics-tools');
+  const btnExport = document.getElementById('btn-cfg-export-backup');
+  const btnImport = document.getElementById('btn-cfg-import-backup');
+  const fileInput = document.getElementById('cfg-import-backup-file');
+  const btnCleanup = document.getElementById('btn-cfg-cleanup-cache');
+  const btnRefresh = document.getElementById('btn-cfg-refresh-diagnostics');
+  const btnCopy = document.getElementById('btn-cfg-copy-diagnostics');
+
+  if (detailsCard) {
+    detailsCard.addEventListener('toggle', () => {
+      if (detailsCard.open) {
+        loadDiagnosticsData({ silent: true });
+      }
+    });
+  }
+
+  if (btnExport) {
+    btnExport.addEventListener('click', async () => {
+      try {
+        const version = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) || '1.5.6';
+        const snapshot = await exportPreferencesSnapshot({
+          localStorageObj: typeof localStorage !== 'undefined' ? localStorage : null,
+          loadCommentStyle: loadCommentStyleConfig,
+          appVersion: version
+        });
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateTag = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+        a.href = url;
+        a.download = `meohub-settings-backup-${dateTag}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast.success('Đã xuất tệp sao lưu cài đặt (không bao gồm API Key & token).');
+      } catch (err) {
+        toast.error(`Lỗi xuất sao lưu: ${err.message}`);
+      }
+    });
+  }
+
+  if (btnImport && fileInput) {
+    btnImport.addEventListener('click', () => {
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const check = validateBackupPayload(text);
+        if (!check.valid) {
+          toast.error(check.errors.join(' ') || 'Tệp sao lưu không hợp lệ.');
+          return;
+        }
+        const skippedNote = check.skippedKeys.length > 0
+          ? `\n\nSẽ tự động bỏ qua ${check.skippedKeys.length} khóa nhạy cảm/không hợp lệ.`
+          : '';
+        const ok = await showConfirm(
+          `Sẽ khôi phục các mục sau:\n• ${check.summary.join('\n• ')}${skippedNote}`,
+          { title: 'Xác nhận khôi phục cài đặt', confirmText: 'Khôi phục' }
+        );
+        if (!ok) return;
+
+        const res = await restorePreferencesSnapshot(text, {
+          localStorageObj: typeof localStorage !== 'undefined' ? localStorage : null,
+          saveCommentStyle: saveCommentStyleConfig,
+          chromeStorageSet
+        });
+        if (!res.success) {
+          toast.error(res.errors.join(' ') || 'Không thể khôi phục cài đặt.');
+          return;
+        }
+
+        if (res.restoredKeys.includes('commentStyleConfig')) {
+          currentCommentStyleConfig = await loadCommentStyleConfig();
+          renderCommentStyleUI();
+        }
+        if (res.restoredKeys.includes('mindx_teacher_name')) {
+          const restoredName = localStorage.getItem('mindx_teacher_name') || '';
+          const nameInp = document.getElementById('cfg-lms-name');
+          const nameDisplayEl = document.getElementById('cfg-account-name-display');
+          if (nameInp && restoredName) nameInp.value = restoredName;
+          if (nameDisplayEl && restoredName) nameDisplayEl.textContent = restoredName;
+          const greetingEl = document.getElementById('dash-greeting');
+          if (greetingEl && restoredName) greetingEl.textContent = `Xin chào, ${restoredName}!`;
+        }
+        renderStorageStatsUI();
+        toast.success(`Đã khôi phục ${res.restoredKeys.length} mục cài đặt.`);
+      } catch (err) {
+        toast.error(`Lỗi đọc tệp sao lưu: ${err.message}`);
+      } finally {
+        fileInput.value = '';
+      }
+    });
+  }
+
+  if (btnCleanup) {
+    btnCleanup.addEventListener('click', async () => {
+      const ok = await showConfirm(
+        'Dọn các bản nháp hết hạn (đã lưu > 7 ngày, nháp bỏ dở > 30 ngày) và xóa bộ nhớ đệm danh sách lớp/buổi học? Không ảnh hưởng API Key hay đăng nhập LMS.',
+        { title: 'Dọn dẹp bộ nhớ cục bộ', confirmText: 'Dọn dẹp ngay' }
+      );
+      if (!ok) return;
+      btnCleanup.disabled = true;
+      try {
+        const { cleanupExpiredSessionDrafts } = await import('./students.js');
+        const removedDrafts = cleanupExpiredSessionDrafts();
+        await clearLocalCaches();
+        renderStorageStatsUI();
+        toast.success(`Đã dọn ${removedDrafts} bản nháp hết hạn và làm sạch cache lớp/buổi học.`);
+      } catch (err) {
+        toast.error(`Lỗi dọn dẹp: ${err.message}`);
+      } finally {
+        btnCleanup.disabled = false;
+      }
+    });
+  }
+
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', () => {
+      loadDiagnosticsData({ silent: false });
+    });
+  }
+
+  if (btnCopy) {
+    btnCopy.addEventListener('click', async () => {
+      try {
+        if (lastDiagnosticsData.logs.length === 0 && lastDiagnosticsData.journalEntries.length === 0) {
+          await loadDiagnosticsData({ silent: true });
+        }
+        const version = (typeof chrome !== 'undefined' && chrome.runtime?.getManifest?.()?.version) || '1.5.6';
+        const aiCfg = getGeminiConfig();
+        const disconnectBtn = document.getElementById('btn-cfg-disconnect-lms');
+        const report = formatDiagnosticsReport({
+          appVersion: version,
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+          lmsConnected: Boolean(disconnectBtn && !disconnectBtn.hidden),
+          aiProvider: aiCfg.provider,
+          aiModel: aiCfg.model,
+          storageStats: collectStorageStats({ localStorageObj: typeof localStorage !== 'undefined' ? localStorage : null }),
+          journalEntries: lastDiagnosticsData.journalEntries,
+          journalDropped: lastDiagnosticsData.journalDropped,
+          logs: lastDiagnosticsData.logs
+        });
+        await navigator.clipboard.writeText(report);
+        toast.success('Đã sao chép báo cáo chẩn đoán (đã lọc toàn bộ khóa bí mật).');
+      } catch (err) {
+        toast.error(`Không sao chép được báo cáo: ${err.message}`);
+      }
     });
   }
 }

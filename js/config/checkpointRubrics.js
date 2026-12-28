@@ -154,7 +154,7 @@ export function inferRubricScoresFromStudent(student = {}) {
   const base = { ...(ratingMap[student.rating] || ratingMap['Khá']) };
 
   // Tinh chỉnh theo điểm Checkpoint thực tế (thang 5) nếu có
-  const cp = student.checkpointScores || student.checkpoint || null;
+  const cp = student.checkpointData || student.checkpointScores || student.checkpoint || null;
   if (cp && typeof cp === 'object') {
     const practiceLv = score5ToRubric10(cp.practiceScore ?? cp.totalScore);
     const qualityLv = score5ToRubric10(cp.checkpointScore ?? cp.totalScore);

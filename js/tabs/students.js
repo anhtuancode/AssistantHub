@@ -616,7 +616,7 @@ function formatSavedAtLabel(ts) {
 }
 
 let draftTimer;
-function scheduleDraft() {
+export function scheduleDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(flushDraft, 350);
 }
@@ -703,6 +703,7 @@ export function syncStudentStatusesToDraft(studentsList = null) {
 export function cleanupExpiredSessionDrafts() {
   try {
     if (typeof localStorage === 'undefined') return 0;
+    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
     const now = Date.now();
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -712,9 +713,10 @@ export function cleanupExpiredSessionDrafts() {
         const raw = localStorage.getItem(k);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        if (parsed?.status !== 'saved') continue;
-        const ts = Math.max(Number(parsed.savedAt || 0), Number(parsed.updatedAt || 0));
-        if (ts > 0 && (now - ts) > SEVEN_DAYS_MS) {
+        const ts = Math.max(Number(parsed?.savedAt || 0), Number(parsed?.updatedAt || 0));
+        if (!ts) continue;
+        const maxAge = parsed?.status === 'saved' ? SEVEN_DAYS_MS : THIRTY_DAYS_MS;
+        if ((now - ts) > maxAge) {
           keysToRemove.push(k);
         }
       } catch (_) {}
@@ -808,8 +810,12 @@ function tryRestoreDraftIfExists({ offline = false } = {}) {
         const nextSt = (!s.saveStatus && mappedStatus && mappedStatus !== 'pending')
           ? { ...s, saveStatus: mappedStatus }
           : { ...s };
-        nextSt.lmsCommentIssues = freshById.get(s.id)?.lmsCommentIssues || [];
+        const fresh = freshById.get(s.id);
+        nextSt.lmsCommentIssues = fresh?.lmsCommentIssues || [];
         if (nextSt.saveStatus === 'saving') { nextSt.saveStatus = 'unverified'; nextSt.saveError = 'Tác vụ bị gián đoạn. Hãy kiểm tra LMS.'; }
+        if (!offline && fresh) {
+          updateStudentAttendance(nextSt, fresh.attendance, isCp, isCurrentSession14(), fresh.attendanceLabel || '');
+        }
         if (nextSt.attendance === "ABSENT" && !nextSt.note && !nextSt.comment && !nextSt.saveStatus) {
           applyAbsentDefaults(nextSt, isCp, isCurrentSession14());
         }
@@ -863,6 +869,7 @@ export function resetStudentsWorkspace() {
   if (summaryBox) summaryBox.value = '';
   updateSummaryPreview('');
   updateHeaderInfo();
+  updateStudentsSummaryMeta();
   renderStudentsTable();
 }
 
@@ -1163,7 +1170,38 @@ function updateSummaryPreview(textOverride = null) {
   const compact = String(raw || '').replace(/\s+/g, ' ').trim();
   if (previewEl) {
     previewEl.textContent = compact || 'Chưa có tóm tắt buổi học (bấm để mở rộng)';
+    previewEl.classList.toggle('is-empty', !compact);
   }
+}
+
+function updateStudentsSummaryMeta() {
+  const metaEl = document.getElementById('students-attendance-summary');
+  if (!metaEl) return;
+  if (!Array.isArray(currentStudents) || currentStudents.length === 0) {
+    metaEl.textContent = '';
+    return;
+  }
+  const isCp = isCurrentSessionCheckpoint();
+  let present = 0;
+  let absent = 0;
+  let unmarked = 0;
+  let commentable = 0;
+  let noted = 0;
+  for (const st of currentStudents) {
+    if (!st) continue;
+    if (st.attendance === 'ABSENT') absent++;
+    else if (st.attendance === 'UNMARKED') unmarked++;
+    else present++;
+    if (isStudentCommentable(st, isCp)) {
+      commentable++;
+      if (String(st.note || '').trim()) noted++;
+    }
+  }
+  const parts = [`${present} có mặt`];
+  if (absent > 0) parts.push(`${absent} vắng`);
+  if (unmarked > 0) parts.push(`${unmarked} chưa điểm danh`);
+  parts.push(`${noted}/${commentable} đã ghi chú`);
+  metaEl.textContent = parts.join(' · ');
 }
 
 function renderStudentsErrorBanner(errorInfo = {}) {
@@ -1562,7 +1600,8 @@ function renderQuickNotePopoverContent(studentIdx) {
       const updatedNote = toggleQuickTagInNote(st.note, tagLabel);
       st.note = updatedNote;
       if (st.attendance === "ABSENT") st.comment = updatedNote;
-      saveCurrentDraft();
+      scheduleDraft();
+      updateStudentsSummaryMeta();
 
       const inp = document.querySelector(`#students-table-body .st-note-input[data-idx="${studentIdx}"]`);
       if (inp) inp.value = updatedNote;
@@ -1642,6 +1681,7 @@ function renderStudentsTable(rowIndex = null) {
   if (!tbody) return;
 
   if (countBadge) countBadge.textContent = currentStudents.length;
+  updateStudentsSummaryMeta();
   const historyButton = document.getElementById('btn-class-history');
   if (historyButton) {
     historyButton.hidden = !(canReadClassHistory(currentClass) && currentSession?.slotId && currentStudents.some(s => s.id && !/^st-\d+$/.test(s.id)));
@@ -1670,10 +1710,13 @@ function renderStudentsTable(rowIndex = null) {
   }
 
   const studentRow = (st, idx) => {
-    const isPresent = st.attendance === 'PRESENT';
     const isAbsent = st.attendance === 'ABSENT';
     const isUnmarked = st.attendance === 'UNMARKED';
-    const isEditable = true;
+    const attBadgeClass = isAbsent
+      ? 'tag-red'
+      : (isUnmarked ? 'tag-gray' : (st.attendanceLabel === 'Đi trễ' ? 'tag-amber' : 'tag-green'));
+    const attBadgeText = st.attendanceLabel || (isAbsent ? 'Vắng mặt' : (isUnmarked ? 'Chưa điểm danh' : 'Có mặt'));
+    const isEditable = isCp || !isAbsent;
     const disabledAttr = isEditable ? '' : 'disabled';
     const disabledStyle = isEditable ? '' : 'opacity: 0.55; cursor: not-allowed; background-color: #F1F5F9;';
 
@@ -1785,11 +1828,7 @@ function renderStudentsTable(rowIndex = null) {
           ${canReadClassHistory(currentClass) && currentSession?.slotId && st.id && !/^st-\d+$/.test(st.id) ? '<button type="button" class="dash-link progress-link" data-profile="'+idx+'">Xem tiến độ →</button>' : ''}
         </td>
         <td>
-          <select class="form-control st-attendance-select" data-idx="${idx}" style="width: 112px; ${isAbsent ? 'border-color: #FCA5A5; color: #DC2626; background: #FEF2F2; font-weight: 600;' : ''}">
-            <option value="UNMARKED" ${isUnmarked ? 'selected' : ''}>Chưa điểm danh</option>
-            <option value="PRESENT" ${isPresent ? 'selected' : ''}>Có mặt</option>
-            <option value="ABSENT" ${isAbsent ? 'selected' : ''}>Vắng mặt</option>
-          </select>
+          <span class="tag ${attBadgeClass} st-attendance-badge" title="Trạng thái điểm danh đọc từ MindX LMS">${escapeHtml(attBadgeText)}</span>
         </td>
         <td>
           <select class="form-control st-rating-select" data-idx="${idx}" ${disabledAttr} style="width: 132px; ${disabledStyle}">
@@ -1826,17 +1865,6 @@ function renderStudentsTable(rowIndex = null) {
     btn.onclick = async () => {
       const { openProgress } = await import('./progress.js');
       if (btn.isConnected) openProgress(currentClass,currentSession,currentStudents[Number(btn.dataset.profile)],getGeminiConfig(),currentStudents);
-    };
-  });
-
-  // Gắn sự kiện thay đổi điểm danh -> re-render ngay để khóa/mở khóa hàng + lưu nháp
-  scope.querySelectorAll('.st-attendance-select').forEach(sel => {
-    sel.onchange = () => {
-      const idx = parseInt(sel.getAttribute('data-idx'), 10);
-      updateStudentAttendance(currentStudents[idx], sel.value, isCp, isSession14);
-      toast.info("Điểm danh đã sửa trong bản nháp MeoHub.");
-      saveCurrentDraft();
-      renderStudentsTable(idx);
     };
   });
 
@@ -1908,7 +1936,7 @@ function renderStudentsTable(rowIndex = null) {
           currentFinalGradingConfig
         );
         syncFinalRowBadges(idx);
-        saveCurrentDraft();
+        scheduleDraft();
       };
     });
 
@@ -1943,7 +1971,7 @@ function renderStudentsTable(rowIndex = null) {
           ...(st.finalData.areaContents || {}),
           [areaId]: ta.value
         };
-        saveCurrentDraft();
+        scheduleDraft();
       };
     });
 
@@ -1987,7 +2015,7 @@ function renderStudentsTable(rowIndex = null) {
           practiceScore: val
         }, currentCheckpointAreas);
         syncInlineCpBadge(idx);
-        saveCurrentDraft();
+        scheduleDraft();
       };
     });
 
@@ -2005,7 +2033,7 @@ function renderStudentsTable(rowIndex = null) {
           checkpointQuestions: questions
         }, currentCheckpointAreas);
         syncInlineCpBadge(idx);
-        saveCurrentDraft();
+        scheduleDraft();
       };
     });
 
@@ -2023,10 +2051,23 @@ function renderStudentsTable(rowIndex = null) {
       currentStudents[idx].note = inp.value;
       if (currentStudents[idx].attendance === 'ABSENT') currentStudents[idx].comment = inp.value;
       scheduleDraft();
+      updateStudentsSummaryMeta();
       if (activeNotePopoverIdx === idx) {
         renderQuickNotePopoverContent(idx);
       }
     };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();
+      const inputs = Array.from(tbody.querySelectorAll('.st-note-input:not([disabled])'));
+      const pos = inputs.indexOf(inp);
+      if (pos === -1) return;
+      const target = inputs[pos + (e.shiftKey ? -1 : 1)];
+      if (target) {
+        target.focus();
+        target.scrollIntoView?.({ block: 'nearest' });
+      }
+    });
   });
 
   // + Tag button -> mở floating popover chọn nhanh nhận xét
@@ -2057,9 +2098,14 @@ export function applyAbsentDefaults(st, isCp, isFinal, preserveScores = false) {
   }
 }
 
-function updateStudentAttendance(st, attendance, isCp, isFinal) {
+function updateStudentAttendance(st, attendance, isCp, isFinal, attendanceLabel = null) {
   const previous = st.attendance;
   st.attendance = attendance;
+  if (attendanceLabel !== null) {
+    st.attendanceLabel = attendanceLabel;
+  } else if (attendance !== previous) {
+    st.attendanceLabel = attendance === 'ABSENT' ? 'Vắng mặt' : (attendance === 'UNMARKED' ? 'Chưa điểm danh' : 'Có mặt');
+  }
   st.canComment = isCp || attendance !== 'ABSENT';
   if (attendance === 'ABSENT' && previous !== 'ABSENT') applyAbsentDefaults(st, isCp, isFinal);
   if (attendance === 'PRESENT' && previous === 'ABSENT') {
@@ -2232,8 +2278,9 @@ function bindStudentsEvents() {
       }
 
       const geminiConfig = getGeminiConfig();
-      if (!geminiConfig.key && presentStudents.some(st => st.attendance !== 'ABSENT')) {
-        toast.error('Chưa cấu hình Gemini API Key. Vui lòng vào tab Cấu hình để nhập API Key trước khi tạo nhận xét.', 6000);
+      const canRunOfflineRobCp = isCpNow && classifyCourseGroup(getCurrentClassCode()) === 'ROB';
+      if (!geminiConfig.key && !canRunOfflineRobCp && presentStudents.some(st => st.attendance !== 'ABSENT')) {
+        toast.error('Chưa cấu hình API Key AI. Vui lòng vào tab Cấu hình để nhập API Key trước khi tạo nhận xét.', 6000);
         return;
       }
 
@@ -2311,12 +2358,32 @@ function bindStudentsQuickStyleEvents() {
   const btnLenBalanced = document.getElementById('btn-students-len-balanced');
   const btnLenDetailed = document.getElementById('btn-students-len-detailed');
 
+  const closeStylePopover = (returnFocus = false) => {
+    if (!popover || popover.style.display !== 'flex') return;
+    popover.style.display = 'none';
+    if (btnToggle) {
+      btnToggle.setAttribute('aria-expanded', 'false');
+      if (returnFocus) btnToggle.focus?.();
+    }
+  };
+
   if (btnToggle && popover) {
     btnToggle.addEventListener('click', (e) => {
       e.stopPropagation();
       const isOpen = popover.style.display === 'flex';
       popover.style.display = isOpen ? 'none' : 'flex';
       btnToggle.setAttribute('aria-expanded', String(!isOpen));
+    });
+    document.addEventListener('click', (e) => {
+      if (popover.style.display !== 'flex') return;
+      if (popover.contains(e.target) || btnToggle.contains(e.target)) return;
+      closeStylePopover(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && popover.style.display === 'flex') {
+        e.preventDefault();
+        closeStylePopover(true);
+      }
     });
   }
 
@@ -2369,6 +2436,7 @@ function openCheckpointCriteriaModal(studentIdx) {
   const btnSave = document.getElementById('btn-cp-modal-save');
   const student = currentStudents[studentIdx];
   if (!modal || !bodyEl || !student) return;
+  const previousFocus = document.activeElement;
 
   const cp = recalculateCheckpointData(
     student.checkpointData || buildAutoMappedCheckpointData(student.rating || 'Khá', currentCheckpointAreas),
@@ -2497,7 +2565,20 @@ function openCheckpointCriteriaModal(studentIdx) {
     };
   }
 
-  const close = () => { modal.style.display = 'none'; };
+  const onKeydown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  };
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    modal.style.display = 'none';
+    if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') {
+      previousFocus.focus();
+    }
+  };
+  document.addEventListener('keydown', onKeydown);
   if (btnClose) btnClose.onclick = close;
   if (btnCancel) btnCancel.onclick = close;
   modal.onclick = (e) => { if (e.target === modal) close(); };
@@ -2513,6 +2594,8 @@ function openCheckpointCriteriaModal(studentIdx) {
   }
 
   modal.style.display = 'flex';
+  const firstControl = bodyEl.querySelector('select, input, button') || btnClose;
+  firstControl?.focus?.();
 }
 
 function openFinalCriteriaModal(studentIdx) {
@@ -2525,6 +2608,7 @@ function openFinalCriteriaModal(studentIdx) {
   const btnClose = document.getElementById('btn-cp-modal-close');
   const student = currentStudents[studentIdx];
   if (!modal || !bodyEl || !student) return;
+  const previousFocus = document.activeElement;
 
   const fd = recalculateFinalData(
     student.finalData || buildAutoMappedFinalData(student.rating || 'Khá', currentFinalBundle, null, currentFinalGradingConfig),
@@ -2634,7 +2718,20 @@ function openFinalCriteriaModal(studentIdx) {
   bodyEl.querySelectorAll('.final-modal-demo-input').forEach(inp => { inp.oninput = updateSubPreview; });
   bodyEl.querySelectorAll('.final-modal-rate-select').forEach(sel => { sel.onchange = updateSubPreview; });
 
-  const close = () => { modal.style.display = 'none'; };
+  const onKeydown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  };
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    modal.style.display = 'none';
+    if (previousFocus && previousFocus.isConnected && typeof previousFocus.focus === 'function') {
+      previousFocus.focus();
+    }
+  };
+  document.addEventListener('keydown', onKeydown);
   if (btnClose) btnClose.onclick = close;
   if (btnCancel) btnCancel.onclick = close;
   modal.onclick = (e) => { if (e.target === modal) close(); };
@@ -2650,4 +2747,6 @@ function openFinalCriteriaModal(studentIdx) {
   }
 
   modal.style.display = 'flex';
+  const firstControl = bodyEl.querySelector('input, select, textarea, button') || btnClose;
+  firstControl?.focus?.();
 }

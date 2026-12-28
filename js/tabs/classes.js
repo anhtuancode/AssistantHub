@@ -323,10 +323,24 @@ export async function initClassesTab() {
 }
 
 function bindClassesEvents() {
-  const search = document.getElementById('class-search');
-  if (search) search.oninput = renderClassesList;
   if (isClassesEventsBound) return;
   isClassesEventsBound = true;
+  const search = document.getElementById('class-search');
+  if (search) {
+    let searchTimer = null;
+    search.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderClassesList, 150);
+    });
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && search.value) {
+        e.preventDefault();
+        clearTimeout(searchTimer);
+        search.value = '';
+        renderClassesList();
+      }
+    });
+  }
   const btnSync = document.getElementById('btn-sync-classes');
   if (btnSync) {
     btnSync.addEventListener('click', () => handleSyncClasses({ silent: false }));
@@ -852,7 +866,7 @@ function renderSessionsList() {
       <div class="session-card-item ${sessionStateClass}" data-session-idx="${origIdx}">
         <div>
           <div class="session-card-title">${escapeHtml(sess.title || `Buổi ${sess.sessionNumber}`)} ${statusBadge}${fillBadge}${roleSessionBadge}</div>
-          <div class="session-card-sub">${escapeHtml(sess.subtext || (isAvailable ? `Buổi ${sess.sessionNumber} | Sẵn sàng điểm danh & nhận xét` : `Buổi ${sess.sessionNumber} | Chưa diễn ra`))}</div>
+          <div class="session-card-sub">${escapeHtml(sess.subtext || (isAvailable ? `Buổi ${sess.sessionNumber} | Sẵn sàng nhận xét` : `Buổi ${sess.sessionNumber} | Chưa diễn ra`))}</div>
         </div>
         <div>
           <button type="button" class="btn ${isMySupplySession && isAvailable ? 'btn-primary' : 'btn-secondary'} btn-sm btn-view-session" data-session-idx="${origIdx}" ${!isAvailable ? 'disabled title="Buổi học chưa diễn ra"' : ''}>

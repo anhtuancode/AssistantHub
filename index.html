@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tuấn Mèo Hub — Trợ lý Giáo viên • v1.5.6</title>
   <link rel="icon" type="image/png" href="./icons/icon-48.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/styles.css">
   <link rel="stylesheet" href="./css/components.css">
 </head>
@@ -215,7 +212,7 @@
                   <label for="cfg-gemini-key">API Key (Bảo mật cục bộ)</label>
                   <div class="password-input-wrapper">
                     <input type="password" id="cfg-gemini-key" class="form-control" placeholder="AIzaSy••••••••••••••••••••••••••••••••">
-                    <button type="button" id="btn-toggle-gemini-key" class="password-toggle-btn" title="Ẩn/Hiện API Key"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button>
+                    <button type="button" id="btn-toggle-gemini-key" class="password-toggle-btn" title="Ẩn/Hiện API Key" aria-label="Hiện API Key" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg></button>
                   </div>
                 </div>
                 <div class="form-group">
@@ -294,6 +291,47 @@
               </div>
             </div>
           </div>
+
+          <!-- Card D: Bảo trì, Sao lưu & Nhật ký hệ thống -->
+          <details id="card-diagnostics-tools" class="card diag-disclosure-card">
+            <summary class="diag-disclosure-summary">
+              <span class="diag-summary-title">Bảo trì, Sao lưu &amp; Nhật ký hệ thống</span>
+              <span class="tag tag-gray hub-caption">Chẩn đoán &amp; Khôi phục</span>
+            </summary>
+            <div class="diag-panel-body">
+              <div class="diag-section">
+                <div class="diag-section-title">Sao lưu &amp; Khôi phục cài đặt</div>
+                <p class="diag-note">Chỉ xuất/nhập tùy chọn không nhạy cảm (tiêu chí AI, tên hiển thị, tùy chỉnh giáo trình/StudentBook, bố cục). API Key và phiên đăng nhập LMS <strong>không bao giờ</strong> được xuất.</p>
+                <div class="diag-actions-row">
+                  <button type="button" id="btn-cfg-export-backup" class="btn btn-secondary btn-sm">Xuất sao lưu (JSON)</button>
+                  <button type="button" id="btn-cfg-import-backup" class="btn btn-secondary btn-sm">Nhập sao lưu</button>
+                  <input type="file" id="cfg-import-backup-file" accept="application/json,.json" hidden>
+                </div>
+              </div>
+
+              <div class="diag-section">
+                <div class="diag-section-title">Bộ nhớ cục bộ &amp; Dọn dẹp</div>
+                <div id="cfg-storage-summary" class="diag-storage-summary">Đang đo dung lượng lưu trữ...</div>
+                <div class="diag-actions-row">
+                  <button type="button" id="btn-cfg-cleanup-cache" class="btn btn-secondary btn-sm">Dọn bản nháp cũ &amp; Cache lớp/buổi</button>
+                </div>
+              </div>
+
+              <div class="diag-section">
+                <div class="diag-section-header">
+                  <div class="diag-section-title">Nhật ký lưu LMS (Fill Audit) &amp; Chẩn đoán</div>
+                  <div class="diag-actions-row">
+                    <button type="button" id="btn-cfg-refresh-diagnostics" class="btn btn-secondary btn-xs">↻ Tải nhật ký</button>
+                    <button type="button" id="btn-cfg-copy-diagnostics" class="btn btn-secondary btn-xs">Sao chép báo cáo chẩn đoán</button>
+                  </div>
+                </div>
+                <div class="diag-sub-label">Lịch sử lưu nhận xét lên LMS gần đây (không lưu nội dung nhận xét)</div>
+                <div id="cfg-fill-journal-list" class="diag-journal-list">Mở mục này hoặc nhấn "Tải nhật ký" để xem.</div>
+                <div id="cfg-logs-caption" class="diag-sub-label">Nhật ký hoạt động nền</div>
+                <pre id="cfg-system-logs-pre" class="diag-logs-pre" role="region" aria-labelledby="cfg-logs-caption" tabindex="0"><code id="cfg-system-logs-code">Chưa tải nhật ký.</code></pre>
+              </div>
+            </div>
+          </details>
         </section>
 
         <!-- ========================================================
@@ -373,7 +411,7 @@
                 <span class="students-summary-bar-sep">—</span>
                 <span id="students-summary-preview" class="students-summary-preview">Chưa có tóm tắt buổi học (bấm để mở rộng)</span>
               </button>
-              <button type="button" id="btn-students-quick-style" class="students-style-pill-btn">
+              <button type="button" id="btn-students-quick-style" class="students-style-pill-btn" aria-expanded="false" aria-controls="students-style-popover">
                 <span id="students-style-summary" class="students-style-summary">✨ Tiêu chí tùy chỉnh (3 mục • Đoạn văn • Vừa phải)</span>
               </button>
             </div>
@@ -412,7 +450,10 @@
 
           <!-- Thanh tiêu đề Danh sách học viên + Đặt nhanh -->
           <div class="students-list-toolbar">
-            <h3 class="students-list-heading">Danh sách học viên (<span id="students-count-header">0</span>)</h3>
+            <div class="students-heading-group">
+              <h3 class="students-list-heading">Danh sách học viên (<span id="students-count-header">0</span>)</h3>
+              <span id="students-attendance-summary" class="students-meta-summary" aria-live="off"></span>
+            </div>
             <div class="hub-toolbar">
               <button type="button" class="btn btn-secondary btn-xs" id="btn-sync-attendance" title="Đọc điểm danh mới nhất từ LMS">↻ Đồng bộ điểm danh LMS</button>
               <button type="button" class="btn btn-secondary btn-xs" id="btn-class-history" hidden>Lịch sử nhận xét cả lớp</button>
@@ -432,12 +473,12 @@
                 <table id="students-main-table" class="students-table students-table-compact">
                   <thead>
                     <tr>
-                      <th class="hub-student-col">Học viên</th>
-                      <th class="hub-attendance-col">Điểm danh</th>
-                      <th class="hub-rating-col">Đánh giá</th>
-                      <th class="col-cp-scores hub-score-col">Điểm số</th>
-                      <th class="col-cp-rank">Rank</th>
-                      <th>Ghi chú &amp; Nhận xét</th>
+                      <th scope="col" class="hub-student-col">Học viên</th>
+                      <th scope="col" class="hub-attendance-col">Điểm danh</th>
+                      <th scope="col" class="hub-rating-col">Đánh giá</th>
+                      <th scope="col" class="col-cp-scores hub-score-col">Điểm số</th>
+                      <th scope="col" class="col-cp-rank">Rank</th>
+                      <th scope="col">Ghi chú &amp; Nhận xét</th>
                     </tr>
                   </thead>
                   <tbody id="students-table-body">
@@ -481,7 +522,12 @@
                 <span id="review-students-count-badge" class="tag tag-gray">0 HS có mặt</span>
               </div>
               <progress id="review-meter" hidden aria-label="Tiến độ lưu LMS"></progress>
-              <div id="review-students-left-list" class="ui-review-students-left-list">
+              <div id="review-filter-bar" class="review-filter-bar" role="toolbar" aria-label="Lọc danh sách học viên">
+                <button type="button" class="review-filter-pill active" data-review-filter="all" aria-pressed="true">Tất cả</button>
+                <button type="button" class="review-filter-pill" data-review-filter="unsaved" aria-pressed="false">Chưa lưu</button>
+                <button type="button" class="review-filter-pill" data-review-filter="attention" aria-pressed="false">Lỗi / Sửa</button>
+              </div>
+              <div id="review-students-left-list" class="ui-review-students-left-list" role="listbox" aria-label="Danh sách học viên cần duyệt">
                 <!-- Rendered dynamically -->
               </div>
             </div>
@@ -510,16 +556,37 @@
                     <h3 id="review-current-student-name" class="ui-review-current-student-name">-</h3>
                     <span id="review-current-student-rating" class="tag tag-green ui-review-current-student-rating">Tốt</span>
                   </div>
-                  <div>
+                  <div class="hub-row-tight hub-wrap">
+                    <div class="review-nav-controls">
+                      <button type="button" id="btn-review-prev" class="btn btn-secondary btn-xs" title="Học viên trước (Alt+↑)" aria-label="Học viên trước">‹</button>
+                      <span id="review-student-position" class="review-position-pill" aria-live="off">0/0</span>
+                      <button type="button" id="btn-review-next" class="btn btn-secondary btn-xs" title="Học viên tiếp theo (Alt+↓)" aria-label="Học viên tiếp theo">›</button>
+                    </div>
+                    <button type="button" id="btn-review-copy-single" class="btn btn-secondary btn-sm" title="Sao chép nhận xét của học viên này" aria-label="Sao chép nhận xét">
+                      Sao chép
+                    </button>
+                    <button type="button" id="btn-review-regen-single" class="btn btn-secondary btn-sm" title="Tạo lại nhận xét AI riêng cho học viên đang chọn">
+                      ✨ Viết lại bạn này
+                    </button>
                     <button type="button" id="btn-review-fill-single" class="btn btn-primary btn-sm">
                       Lưu học viên này
                     </button>
                   </div>
                 </div>
 
+                <div id="review-student-note-box" class="review-student-note-box" hidden>
+                  <span class="review-student-note-label">Ghi chú GV:</span>
+                  <span id="review-student-note-text" class="review-student-note-text"></span>
+                </div>
+
                 <div class="form-group hub-section-gap">
                   <label id="review-comment-label" for="review-current-student-comment" class="ui-review-comment-label">Nội dung nhận xét (chỉnh sửa trực tiếp):</label>
                   <textarea id="review-current-student-comment" class="form-control ui-review-current-student-comment" rows="5"></textarea>
+                  <div id="review-comment-meta" class="review-comment-meta">
+                    <span id="review-comment-stats" class="review-comment-stats" aria-live="off">0 từ · 0 ký tự</span>
+                    <span class="review-shortcut-hint">Phím tắt: Alt+↑/↓ chuyển HV · Ctrl+Enter lưu HV này</span>
+                  </div>
+                  <div id="review-comment-warnings" class="review-comment-warnings" hidden></div>
                 </div>
 
                 <!-- Khối Thư từ MindX (Chỉ hiện ở Buổi 14 Final) -->
@@ -820,7 +887,7 @@
                   <h3 class="hub-list-title">Lớp ROB (B4 / B8)</h3>
                   <span id="tp-rob-count-badge" class="tag tag-blue">0</span>
                 </div>
-                <button type="button" id="btn-tp-scan-rob" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp ROB từ LMS">
+                <button type="button" id="btn-tp-scan-rob" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp ROB từ LMS" aria-label="Quét lại lớp ROB từ LMS">
                   ↻
                 </button>
               </div>
@@ -907,11 +974,11 @@
                   <table class="students-table">
                     <thead>
                       <tr>
-                        <th class="hub-check-col"><input type="checkbox" id="chk-tp-select-all" checked></th>
-                        <th class="hub-index-col">STT</th>
-                        <th>HỌ VÀ TÊN HỌC VIÊN</th>
-                        <th class="hub-status-col">ĐIỂM DANH</th>
-                        <th class="hub-result-col">TRẠNG THÁI</th>
+                        <th scope="col" class="hub-check-col"><input type="checkbox" id="chk-tp-select-all" checked aria-label="Chọn tất cả học viên"></th>
+                        <th scope="col" class="hub-index-col">STT</th>
+                        <th scope="col">HỌ VÀ TÊN HỌC VIÊN</th>
+                        <th scope="col" class="hub-status-col">ĐIỂM DANH</th>
+                        <th scope="col" class="hub-result-col">TRẠNG THÁI</th>
                       </tr>
                     </thead>
                     <tbody id="tp-students-tbody"></tbody>
@@ -947,7 +1014,7 @@
                   <h3 class="hub-list-title">Lớp từ buổi 10</h3>
                   <span id="fp-classes-count-badge" class="tag tag-blue">0</span>
                 </div>
-                <button type="button" id="btn-fp-scan-classes" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp từ LMS">
+                <button type="button" id="btn-fp-scan-classes" class="btn btn-secondary btn-sm ui-btn-tp-scan-rob" title="Quét lại lớp từ LMS" aria-label="Quét lại lớp từ LMS">
                   ↻
                 </button>
               </div>
@@ -1021,13 +1088,13 @@
                       <table class="students-table">
                         <thead>
                           <tr>
-                            <th class="hub-number-col">STT</th>
-                            <th class="ui-btn-cfg-refresh-models">HỌ VÀ TÊN</th>
-                            <th class="ui-btn-cfg-refresh-models">CHỦ ĐỀ SẢN PHẨM</th>
-                            <th class="hub-progress-col">TÍNH NĂNG</th>
-                            <th class="hub-grade-col">BUỔI</th>
-                            <th class="hub-feedback-col">TIẾN ĐỘ</th>
-                            <th class="ui-btn-cfg-refresh-models">TRẠNG THÁI</th>
+                            <th scope="col" class="hub-number-col">STT</th>
+                            <th scope="col" class="ui-btn-cfg-refresh-models">HỌ VÀ TÊN</th>
+                            <th scope="col" class="ui-btn-cfg-refresh-models">CHỦ ĐỀ SẢN PHẨM</th>
+                            <th scope="col" class="hub-progress-col">TÍNH NĂNG</th>
+                            <th scope="col" class="hub-grade-col">BUỔI</th>
+                            <th scope="col" class="hub-feedback-col">TIẾN ĐỘ</th>
+                            <th scope="col" class="ui-btn-cfg-refresh-models">TRẠNG THÁI</th>
                           </tr>
                         </thead>
                         <tbody id="fp-students-tbody"></tbody>

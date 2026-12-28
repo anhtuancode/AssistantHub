@@ -9,9 +9,18 @@
 
   let activeClassContext = null;
   let activeSessionContext = null;
+  let sessionPersistDeferred = false;
+  let sessionPersistDirty = false;
 
   async function persistContext(key, value) {
-    if (key === SESSION_CTX_KEY && value && value !== activeSessionContext) return;
+    if (key === SESSION_CTX_KEY) {
+      if (value && value !== activeSessionContext) return;
+      if (sessionPersistDeferred && value) {
+        sessionPersistDirty = true;
+        return;
+      }
+      if (!value) sessionPersistDirty = false;
+    }
     const area = globalThis.chrome?.storage?.session || getSessionStorageArea();
     if (!area) return;
     await area.set({ [key]: value }).catch(() => console.warn('Không ghi được ngữ cảnh LMS.'));
@@ -754,7 +763,7 @@
         taughtByOtherSupply,
         otherSupplyTeacherName,
         title: `Buổi ${sessionNumber}${dateStr ? ` (${dateStr})` : ''}`,
-        subtext: dateStr ? `Buổi ${sessionNumber} | Ngày ${dateStr}` : `Buổi ${sessionNumber} | Sẵn sàng điểm danh & nhận xét`,
+        subtext: dateStr ? `Buổi ${sessionNumber} | Ngày ${dateStr}` : `Buổi ${sessionNumber} | Sẵn sàng nhận xét`,
         isAvailable,
         hasAttendance,
         isCompleted,
@@ -1183,23 +1192,21 @@
 
     const studentLettersByStudentId = new Map();
     if (isFinal && queries.FIND_ONE_STUDENT_LETTER_QUERY && rawAttendances.length > 0) {
-      await Promise.all(
-        rawAttendances.map(async (att) => {
-          const sid = att?.student?.id;
-          if (!sid) return;
-          const letterRes = await graphqlRequest(
-            LMS_GRAPHQL_URL,
-            'FindOneByCriteria',
-            { payload: { classId_equals: clsCtx.classId, studentId_equals: sid } },
-            queries.FIND_ONE_STUDENT_LETTER_QUERY,
-            { token: auth.token }
-          ).catch(err => optionalReadFallback(err, { findOneByCriteria: null }));
-          const letter = letterRes?.findOneByCriteria || null;
-          if (letter) {
-            studentLettersByStudentId.set(sid, letter);
-          }
-        })
-      );
+      await mapWithConcurrency(rawAttendances, 4, async (att) => {
+        const sid = att?.student?.id;
+        if (!sid) return;
+        const letterRes = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'FindOneByCriteria',
+          { payload: { classId_equals: clsCtx.classId, studentId_equals: sid } },
+          queries.FIND_ONE_STUDENT_LETTER_QUERY,
+          { token: auth.token }
+        ).catch(err => optionalReadFallback(err, { findOneByCriteria: null }));
+        const letter = letterRes?.findOneByCriteria || null;
+        if (letter) {
+          studentLettersByStudentId.set(sid, letter);
+        }
+      });
     }
 
     // Thu thập sẵn nội dung Khảo sát phụ huynh đã có từ bất kỳ học viên nào trong slot (nếu có)
@@ -1660,7 +1667,12 @@
   }
 
   async function hydrateCheckpointSchemaOnceIfMissing(sessCtx, auth) {
-    if (!sessCtx || sessCtx.checkpointSchemaLoaded || sessCtx.checkpointSession || sessCtx._hydratedCheckpointSchema || !sessCtx.classId) {
+    if (!sessCtx) return;
+    if (sessCtx._hydrateCpPromise) {
+      await sessCtx._hydrateCpPromise;
+      return;
+    }
+    if (sessCtx.checkpointSchemaLoaded || sessCtx.checkpointSession || sessCtx._hydratedCheckpointSchema || !sessCtx.classId) {
       return;
     }
     // Đánh dấu ngay trước khi gọi API để đảm bảo chỉ gọi tối đa 1 lần (tuyệt đối không lặp)
@@ -1669,76 +1681,81 @@
     const queries = getQueries();
     if (!queries.GET_CLASS_BY_ID_QUERY) return;
 
-    try {
-      const data = await graphqlRequest(
-        LMS_GRAPHQL_URL,
-        'GetClassById',
-        { id: sessCtx.classId },
-        queries.GET_CLASS_BY_ID_QUERY,
-        { token: auth.token }
-      );
-      const cls = data?.classesById;
-      if (!cls) return;
+    sessCtx._hydrateCpPromise = (async () => {
+      try {
+        const data = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClassById',
+          { id: sessCtx.classId },
+          queries.GET_CLASS_BY_ID_QUERY,
+          { token: auth.token }
+        );
+        const cls = data?.classesById;
+        if (!cls) return;
 
-      const primaryProcess = cls.courseProcess || cls.course?.courseProcess || {};
-      const fallbackProcess = cls.course?.courseProcess || {};
-      const checkpointSessions =
-        (Array.isArray(primaryProcess.checkpointSessions) && primaryProcess.checkpointSessions.length > 0)
-          ? primaryProcess.checkpointSessions
-          : (Array.isArray(fallbackProcess.checkpointSessions) ? fallbackProcess.checkpointSessions : []);
-      const configEvaluationRank = primaryProcess.configEvaluationRank || fallbackProcess.configEvaluationRank || null;
-      const gradingStandard =
-        (Array.isArray(primaryProcess.gradingStandard) && primaryProcess.gradingStandard.length > 0)
-          ? primaryProcess.gradingStandard
-          : (Array.isArray(fallbackProcess.gradingStandard) ? fallbackProcess.gradingStandard : []);
-      const checkpointGradeTrees =
-        (Array.isArray(primaryProcess.checkpointGradeTrees) && primaryProcess.checkpointGradeTrees.length > 0)
-          ? primaryProcess.checkpointGradeTrees
-          : (Array.isArray(fallbackProcess.checkpointGradeTrees) ? fallbackProcess.checkpointGradeTrees : []);
-      const scoreConfiguration = cls.scoreConfiguration || null;
+        const primaryProcess = cls.courseProcess || cls.course?.courseProcess || {};
+        const fallbackProcess = cls.course?.courseProcess || {};
+        const checkpointSessions =
+          (Array.isArray(primaryProcess.checkpointSessions) && primaryProcess.checkpointSessions.length > 0)
+            ? primaryProcess.checkpointSessions
+            : (Array.isArray(fallbackProcess.checkpointSessions) ? fallbackProcess.checkpointSessions : []);
+        const configEvaluationRank = primaryProcess.configEvaluationRank || fallbackProcess.configEvaluationRank || null;
+        const gradingStandard =
+          (Array.isArray(primaryProcess.gradingStandard) && primaryProcess.gradingStandard.length > 0)
+            ? primaryProcess.gradingStandard
+            : (Array.isArray(fallbackProcess.gradingStandard) ? fallbackProcess.gradingStandard : []);
+        const checkpointGradeTrees =
+          (Array.isArray(primaryProcess.checkpointGradeTrees) && primaryProcess.checkpointGradeTrees.length > 0)
+            ? primaryProcess.checkpointGradeTrees
+            : (Array.isArray(fallbackProcess.checkpointGradeTrees) ? fallbackProcess.checkpointGradeTrees : []);
+        const scoreConfiguration = cls.scoreConfiguration || null;
 
-      const matchedCpSession = findCheckpointSessionConfig(checkpointSessions, sessCtx.sessionNumber, sessCtx.slotIndex);
-      const fallbackCpAreas = getActiveCheckpointAreas(sessCtx.defaultCommentAreas || [], sessCtx.sessionNumber, sessCtx.slotIndex, sessCtx.slotId);
-      const cpBundle = extractCheckpointSessionBundle(matchedCpSession, fallbackCpAreas);
+        const matchedCpSession = findCheckpointSessionConfig(checkpointSessions, sessCtx.sessionNumber, sessCtx.slotIndex);
+        const fallbackCpAreas = getActiveCheckpointAreas(sessCtx.defaultCommentAreas || [], sessCtx.sessionNumber, sessCtx.slotIndex, sessCtx.slotId);
+        const cpBundle = extractCheckpointSessionBundle(matchedCpSession, fallbackCpAreas);
 
-      sessCtx.checkpointSessions = checkpointSessions;
-      sessCtx.checkpointSession = matchedCpSession;
-      if (cpBundle.allFlatAreas.length > 0) {
-        sessCtx.activeCheckpointAreas = cpBundle.allFlatAreas;
-      }
-      sessCtx.checkpointGradingConfig = resolveCheckpointGradingConfig({
-        checkpointGradeTrees,
-        scoreConfiguration,
-        configEvaluationRank,
-        gradingStandard,
-        sessionNumber: sessCtx.sessionNumber,
-        slotIndex: sessCtx.slotIndex,
-        competencyAreaIds: cpBundle.competencyAreas.map(a => a.id)
-      });
+        sessCtx.checkpointSessions = checkpointSessions;
+        sessCtx.checkpointSession = matchedCpSession;
+        if (cpBundle.allFlatAreas.length > 0) {
+          sessCtx.activeCheckpointAreas = cpBundle.allFlatAreas;
+        }
+        sessCtx.checkpointGradingConfig = resolveCheckpointGradingConfig({
+          checkpointGradeTrees,
+          scoreConfiguration,
+          configEvaluationRank,
+          gradingStandard,
+          sessionNumber: sessCtx.sessionNumber,
+          slotIndex: sessCtx.slotIndex,
+          competencyAreaIds: cpBundle.competencyAreas.map(a => a.id)
+        });
 
-      // Thu thập nội dung khảo sát phụ huynh từ slot hiện tại nếu có
-      const slots = Array.isArray(cls.slots) ? cls.slots : [];
-      const currentSlot = slots.find(sl => sl && sl._id === sessCtx.slotId);
-      if (currentSlot && Array.isArray(currentSlot.studentAttendance) && cpBundle.parentSurveyAreas.length > 0) {
-        const surveyIds = new Set(cpBundle.parentSurveyAreas.map(a => a.id).filter(Boolean));
-        sessCtx.slotSurveyContentMap = sessCtx.slotSurveyContentMap || {};
-        for (const att of currentSlot.studentAttendance) {
-          const list = Array.isArray(att?.commentByAreas) ? att.commentByAreas : [];
-          for (const item of list) {
-            if (item && item.commentAreaId && surveyIds.has(item.commentAreaId) && typeof item.content === 'string' && item.content.trim()) {
-              sessCtx.slotSurveyContentMap[item.commentAreaId] = item.content;
+        // Thu thập nội dung khảo sát phụ huynh từ slot hiện tại nếu có
+        const slots = Array.isArray(cls.slots) ? cls.slots : [];
+        const currentSlot = slots.find(sl => sl && sl._id === sessCtx.slotId);
+        if (currentSlot && Array.isArray(currentSlot.studentAttendance) && cpBundle.parentSurveyAreas.length > 0) {
+          const surveyIds = new Set(cpBundle.parentSurveyAreas.map(a => a.id).filter(Boolean));
+          sessCtx.slotSurveyContentMap = sessCtx.slotSurveyContentMap || {};
+          for (const att of currentSlot.studentAttendance) {
+            const list = Array.isArray(att?.commentByAreas) ? att.commentByAreas : [];
+            for (const item of list) {
+              if (item && item.commentAreaId && surveyIds.has(item.commentAreaId) && typeof item.content === 'string' && item.content.trim()) {
+                sessCtx.slotSurveyContentMap[item.commentAreaId] = item.content;
+              }
             }
           }
         }
-      }
 
-      await persistContext(SESSION_CTX_KEY, sessCtx);
-    } catch (err) {
-      if (err && (err.errorCode === 'TOKEN_EXPIRED' || err.code === 'TOKEN_EXPIRED')) {
-        throw err;
+        await persistContext(SESSION_CTX_KEY, sessCtx);
+      } catch (err) {
+        if (err && (err.errorCode === 'TOKEN_EXPIRED' || err.code === 'TOKEN_EXPIRED')) {
+          throw err;
+        }
+        // Không crash khi tự nạp bổ sung thất bại; giữ nguyên dữ liệu hiện có
+      } finally {
+        delete sessCtx._hydrateCpPromise;
       }
-      // Không crash khi tự nạp bổ sung thất bại; giữ nguyên dữ liệu hiện có
-    }
+    })();
+    await sessCtx._hydrateCpPromise;
   }
 
   async function saveCheckpointCommentGraphql(sessCtx, st, { commentText, rating = 'Khá', checkpointData = null }, auth) {
@@ -2012,7 +2029,14 @@
   }
 
   async function hydrateFinalSchemaOnceIfMissing(sessCtx, auth) {
-    if (!sessCtx || sessCtx.finalBundle || sessCtx._hydratedFinalSchema || !sessCtx.classId) {
+    if (!sessCtx || sessCtx.finalBundle || !sessCtx.classId) {
+      return;
+    }
+    if (sessCtx._hydrateFinalPromise) {
+      await sessCtx._hydrateFinalPromise;
+      return;
+    }
+    if (sessCtx._hydratedFinalSchema) {
       return;
     }
     sessCtx._hydratedFinalSchema = true;
@@ -2020,37 +2044,43 @@
     const queries = getQueries();
     if (!queries.GET_CLASS_BY_ID_QUERY) return;
 
-    try {
-      const data = await graphqlRequest(
-        LMS_GRAPHQL_URL,
-        'GetClassById',
-        { id: sessCtx.classId },
-        queries.GET_CLASS_BY_ID_QUERY,
-        { token: auth.token }
-      );
-      const cls = data?.classesById;
-      if (!cls) return;
+    sessCtx._hydrateFinalPromise = (async () => {
+      try {
+        const data = await graphqlRequest(
+          LMS_GRAPHQL_URL,
+          'GetClassById',
+          { id: sessCtx.classId },
+          queries.GET_CLASS_BY_ID_QUERY,
+          { token: auth.token }
+        );
+        const cls = data?.classesById;
+        if (!cls) return;
 
-      const primaryProcess = cls.courseProcess || cls.course?.courseProcess || {};
-      const fallbackProcess = cls.course?.courseProcess || {};
-      const finalSession = primaryProcess.finalSession || fallbackProcess.finalSession || null;
-      const configEvaluationRank = primaryProcess.configEvaluationRank || fallbackProcess.configEvaluationRank || null;
-      const gradingStandard = (Array.isArray(primaryProcess.gradingStandard) && primaryProcess.gradingStandard.length > 0)
-        ? primaryProcess.gradingStandard
-        : (Array.isArray(fallbackProcess.gradingStandard) ? fallbackProcess.gradingStandard : []);
-      const scoreConfiguration = cls.scoreConfiguration || null;
+        const primaryProcess = cls.courseProcess || cls.course?.courseProcess || {};
+        const fallbackProcess = cls.course?.courseProcess || {};
+        const finalSession = primaryProcess.finalSession || fallbackProcess.finalSession || null;
+        const configEvaluationRank = primaryProcess.configEvaluationRank || fallbackProcess.configEvaluationRank || null;
+        const gradingStandard = (Array.isArray(primaryProcess.gradingStandard) && primaryProcess.gradingStandard.length > 0)
+          ? primaryProcess.gradingStandard
+          : (Array.isArray(fallbackProcess.gradingStandard) ? fallbackProcess.gradingStandard : []);
+        const scoreConfiguration = cls.scoreConfiguration || null;
 
-      sessCtx.courseName = cls.course?.name || sessCtx.courseName || '';
-      sessCtx.courseProcessId = cls.courseProcessId || primaryProcess.id || fallbackProcess.id || sessCtx.courseProcessId;
-      sessCtx.finalBundle = extractFinalSessionBundle(finalSession);
-      sessCtx.finalGradingConfig = resolveFinalGradingConfig({
-        scoreConfiguration,
-        configEvaluationRank,
-        gradingStandard,
-        sessionNumber: sessCtx.sessionNumber
-      });
-      await persistContext(SESSION_CTX_KEY, sessCtx);
-    } catch (_) {}
+        sessCtx.courseName = cls.course?.name || sessCtx.courseName || '';
+        sessCtx.courseProcessId = cls.courseProcessId || primaryProcess.id || fallbackProcess.id || sessCtx.courseProcessId;
+        sessCtx.finalBundle = extractFinalSessionBundle(finalSession);
+        sessCtx.finalGradingConfig = resolveFinalGradingConfig({
+          scoreConfiguration,
+          configEvaluationRank,
+          gradingStandard,
+          sessionNumber: sessCtx.sessionNumber
+        });
+        await persistContext(SESSION_CTX_KEY, sessCtx);
+      } catch (_) {
+      } finally {
+        delete sessCtx._hydrateFinalPromise;
+      }
+    })();
+    await sessCtx._hydrateFinalPromise;
   }
 
   async function saveFinalCommentGraphql(sessCtx, st, { finalData = null, studentLetter = null, rating = 'Khá', commentText = '', retryLetterOnly = false } = {}, auth) {
@@ -2583,11 +2613,27 @@
     };
   }
 
+  function beginBatchPersist() {
+    sessionPersistDeferred = true;
+  }
+
+  async function flushSessionContext() {
+    sessionPersistDeferred = false;
+    if (!sessionPersistDirty || !activeSessionContext) {
+      sessionPersistDirty = false;
+      return;
+    }
+    sessionPersistDirty = false;
+    await persistContext(SESSION_CTX_KEY, activeSessionContext);
+  }
+
   function resetContexts() {
     classEpoch++;
     sessionEpoch++;
     activeClassContext = null;
     activeSessionContext = null;
+    sessionPersistDeferred = false;
+    sessionPersistDirty = false;
   }
 
   const client = {
@@ -2621,6 +2667,8 @@
     getActiveSessionMeta,
     refreshAttendanceForWrite,
     verifySavedComments,
+    beginBatchPersist,
+    flushSessionContext,
     resetContexts,
     isCheckpointSession,
     isStudentWorkSession,

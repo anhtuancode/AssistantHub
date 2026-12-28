@@ -48,6 +48,7 @@ export class CurriculumService {
   setStudentBookOverrides(data) {
     try {
       localStorage.setItem(STORAGE_KEY_STUDENTBOOK, JSON.stringify(data));
+      this.allCoursesData = null;
       return true;
     } catch (err) {
       console.error('[CurriculumService] Lỗi ghi localStorage StudentBook:', err);
@@ -73,6 +74,7 @@ export class CurriculumService {
   setSessionOverrides(data) {
     try {
       localStorage.setItem(STORAGE_KEY_SESSIONS, JSON.stringify(data));
+      this.allCoursesData = null;
       return true;
     } catch (err) {
       console.error('[CurriculumService] Lỗi ghi localStorage Sessions:', err);
@@ -151,7 +153,8 @@ export class CurriculumService {
   /**
    * Tải toàn bộ 28 khóa học và trả về cấu trúc sẵn sàng cho giao diện
    */
-  async getAllCourses() {
+  async getAllCourses({ forceRefresh = false } = {}) {
+    if (!forceRefresh && this.allCoursesData) return this.allCoursesData;
     const indexData = await this.getIndexData();
     if (!indexData) return { courses: {}, categories: {} };
 

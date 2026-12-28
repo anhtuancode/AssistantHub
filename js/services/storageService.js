@@ -156,10 +156,14 @@ export async function decryptSecret(cipherText) {
   const key = await getOrCreateAesKey();
   if (!ctx || !key) return '';
 
-  const iv = base64ToBytes(ivB64);
-  const cipherBytes = base64ToBytes(dataB64);
-  const plainBuf = await ctx.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
-  return new TextDecoder().decode(plainBuf);
+  try {
+    const iv = base64ToBytes(ivB64);
+    const cipherBytes = base64ToBytes(dataB64);
+    const plainBuf = await ctx.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipherBytes);
+    return new TextDecoder().decode(plainBuf);
+  } catch (_) {
+    return '';
+  }
 }
 
 export async function saveLmsConfig(config = {}) {

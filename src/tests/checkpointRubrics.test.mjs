@@ -46,6 +46,15 @@ test('inferRubricScoresFromStudent tinh chỉnh điểm từ xếp loại, đi�
   assert.equal(s2['Chất lượng bài làm'], 6);
   assert.equal(s2['Thái độ học tập'], 8);
   assert.equal(s2['Hợp tác nhóm'], 10);
+
+  const s3 = inferRubricScoresFromStudent({
+    rating: 'Khá',
+    checkpointData: { practiceScore: 2, checkpointScore: 5, competencyScore: 3 }
+  });
+  assert.equal(s3['Bài tập trên lớp'], 4);
+  assert.equal(s3['Chất lượng bài làm'], 10);
+  assert.equal(s3['Thái độ học tập'], 6);
+  assert.equal(s3['Hợp tác nhóm'], 8);
 });
 
 test('buildRubricAnchorHint và generateOfflineRobCheckpointComment tạo biến thể khác nhau giữa các học viên', () => {
